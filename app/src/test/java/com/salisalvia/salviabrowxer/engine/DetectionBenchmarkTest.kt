@@ -54,6 +54,41 @@ class DetectionBenchmarkTest {
         Case("https://example.com/preroll/intro.mp4", false),
         Case("ftp://example.com/file.mp4", false),
         Case("", false),
+        // --- Containers and manifest shapes seen in the field ---
+        Case("https://cdn.example.com/video/MOVIE.MP4", true),
+        Case("https://cdn.example.com/video/clip.mkv", true),
+        Case("https://cdn.example.com/video/clip.flv", true),
+        Case("https://cdn.example.com/video/clip.3gp", true),
+        Case("https://cdn.example.com/video/clip.ogv", true),
+        Case("https://cdn.example.com/audio/track.flac", true),
+        Case("https://cdn.example.com/audio/track.wav", true),
+        Case("https://cdn.example.com/audio/track.weba", true),
+        Case("https://cdn.example.com/hls/index.m3u8#t=30", true),
+        Case("https://cdn.example.com/hls/variant/index.m3u8?sig=abc%2Fdef", true),
+        Case("https://cdn.example.com/dash/stream.mpd?token=x", true),
+        Case("https://cdn.example.com/video/clip.webm?t=1#frag", true),
+        // Media named in an allowlisted query parameter rather than the path.
+        Case("https://cdn.example.com/download?file=movie.mp4", true),
+        Case("https://cdn.example.com/export?filename=clip.webm&quality=720", true),
+        Case("https://cdn.example.com/media?media=track.flac", true),
+        // Type signalled only in the query string.
+        Case("https://cdn.example.com/media?format=mp4", true),
+        Case("https://cdn.example.com/media?mime=audio%2Fmpeg", true),
+        Case("https://cdn.example.com/embed?type=audio", true),
+        // --- Near misses that must stay non-candidates ---
+        Case("https://cdn.example.com/poster.mp4.jpg", false),
+        Case("https://cdn.example.com/track.mp3.txt", false),
+        Case("https://cdn.example.com/thumbs/sprite.jpg?from=clip.mp4", false),
+        Case("https://cdn.example.com/redirect?url=https%3A%2F%2Fcdn.example.com%2Fa.mp4", false),
+        Case("https://cdn.example.com/api/proxy?u=https%3A%2F%2Fcdn.example.com%2Fa.mp4", false),
+        Case("https://cdn.example.com/page?share=https%3A%2F%2Fexample.com%2Fb.mp4", false),
+        // DASH initialisation segment: .mp4 extension, not a playable download.
+        Case("https://cdn.example.com/dash/init.mp4", false),
+        Case("https://cdn.example.com/dash/init-stream0.m4s", false),
+        Case("https://cdn.example.com/logo.svg", false),
+        Case("https://cdn.example.com/fonts/ui.woff2", false),
+        Case("about:blank", false),
+        Case("intent://scan/#Intent;scheme=zxing;end", false),
     )
 
     private data class PlatformCase(val page: String, val media: String, val expected: String)
@@ -71,9 +106,20 @@ class DetectionBenchmarkTest {
         PlatformCase("https://www.tiktok.com/@a/video/1", "https://example.com/a.mp4", "tiktok"),
         PlatformCase("https://x.com/a/status/1", "https://example.com/a.mp4", "twitter"),
         PlatformCase("https://example.com/page", "https://example.com/a.mp4", "web"),
+        PlatformCase("https://m.youtube.com/watch?v=1", "https://example.com/a.mp4", "youtube"),
+        PlatformCase("https://example.com/page", "https://rr4---sn-abc.googlevideo.com/videoplayback", "youtube"),
+        PlatformCase("https://fb.watch/abc", "https://example.com/a.mp4", "facebook"),
+        PlatformCase("https://www.facebook.com/watch/?v=1", "https://example.com/a.mp4", "facebook"),
+        PlatformCase("https://example.com/page", "https://scontent.xx.fbcdn.net/v/x.mp4", "facebook"),
+        PlatformCase("https://soundcloud.com/a/b", "https://example.com/a.mp3", "soundcloud"),
+        PlatformCase("https://example.com/page", "https://cf-media.sndcdn.com/a.mp3", "soundcloud"),
+        PlatformCase("https://www.instagram.com/reel/1", "https://example.com/a.mp4", "instagram"),
         // Look-alike hosts must not be attributed to a platform.
         PlatformCase("https://evil-aparat.com/v/1", "https://example.com/a.mp4", "web"),
         PlatformCase("https://notyoutube.com/watch", "https://example.com/a.mp4", "web"),
+        PlatformCase("https://www.facebook.com.evil.example/watch", "https://example.com/a.mp4", "web"),
+        PlatformCase("https://notsoundcloud.com/a", "https://example.com/a.mp4", "web"),
+        PlatformCase("https://fb.watch.evil.example/abc", "https://example.com/a.mp4", "web"),
     )
 
     @Test

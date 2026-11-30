@@ -66,6 +66,16 @@ object MediaPlatformDetector {
             label = "X (Twitter)",
             hosts = setOf("twitter.com", "x.com", "twimg.com"),
         ),
+        Rule(
+            id = "facebook",
+            label = "Facebook",
+            hosts = setOf("facebook.com", "fb.watch", "fbcdn.net"),
+        ),
+        Rule(
+            id = "soundcloud",
+            label = "SoundCloud",
+            hosts = setOf("soundcloud.com", "sndcdn.com", "soundcloud.app.goo.gl"),
+        ),
     )
 
     fun detect(pageUrl: String, mediaUrl: String): Match {

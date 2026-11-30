@@ -559,3 +559,17 @@ Baseline و inventory اولیه اکنون ثبت شده‌اند. بنابرا
 - `main` merge commit `1949b1b2d27a108c910319a8c664b59a3420f947`: Run `45080545310` — موفق در تمام مراحل اصلی و cleanup.
 - Artifact روی `main` (ساخت پیش از اصلاح نام‌گذاری): `SalviaBrowxser-APK`، حجم 33,592,625 bytes، SHA-256 `bbae95e0961120e2b30974403a6f0e909ffbaa0dbcf6610d195ba81903ce062b`. ساخت‌های بعدی با نام صحیح `SalviaBrowxer-APK` منتشر می‌شوند.
 - آزمون روی دستگاه فیزیکی هنوز جداگانه انجام نشده و نباید با CI اشتباه گرفته شود.
+
+## وضعیت اجرای فازهای ارتقا (P0–P3)
+
+| فاز | کار انجام‌شده | تأیید |
+|---|---|---|
+| P0 — تور ایمنی | `exportSchema = true` + شبکه `room.schemaLocation` → `app/schemas/…/6.json`؛ تست مهاجرت v2→v6 روی migrationهای واقعی؛ بنچمارک تشخیص با آستانه ۹۵٪ | ۱۴۷ تست سبز، `assembleDebug`/`assembleRelease` سبز |
+| P1 — release hygiene | `:app:lintDebug` به‌عنوان گیت CI؛ رفع ۷ خطای API-level (JobInfo، `RenderProcessGoneDetail#didCrash`، سرویس API 34)؛ `network_security_config.xml` جای `usesCleartextTraffic` | lint با ۰ error، debug+release سبز |
+| P2 — browser core | استخراج سه همکار خالص و قابل‌تست از `BrowserViewModel`: `engine/TabRetentionPolicy` (تصمیم eviction و تب بعدی)، `ui/DevToolsLogStore` (بافر حلقه‌ای Console/Network با یک lock)، `engine/BlockedStatsAccumulator` (شمارنده‌های دسته‌ای AdBlock) | ۲۳ تست جدید؛ رفتار ViewModel بدون تغییر |
+| P3 — detection | گسترش کورپوس به ۶۰+ مورد (کانتینرها، init segment، پارامترهای query، شبه‌ها)؛ تشخیص media در query با allowlist؛ حذف `init.mp4`؛ افزودن `.mkv/.flv/.3gp/.ogv/.wav/.flac/.weba`؛ قواعد Facebook و SoundCloud | recall ۱۰۰٪، precision ۱۰۰٪، platform accuracy ۱۰۰٪ |
+
+قیدهای حفظ‌شده:
+- هیچ قابلیت UI، دانلود، DevTools، Incognito یا AdBlock حذف یا تضعیف نشد؛ استخراج‌ها فقط جابه‌جایی منطق با همان قواعد بود.
+- پخش Media3، رفتار واقعی WebView و پروفایل خصوصی همچنان **روی دستگاه تأیید نشده‌اند**؛ ابزار emulator/KVM در این محیط وجود ندارد.
+- `ktlint`/`detekt` و انتقال JS به `assets/` عمداً انجام نشده‌اند تا بدون دستگاه/پایه‌گذار، تغییر پرریسک بی‌تأیید ایجاد نشود.

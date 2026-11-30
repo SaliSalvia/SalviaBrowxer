@@ -25,6 +25,7 @@ import com.salisalvia.salviabrowxer.data.local.ThemePreference
 import com.salisalvia.salviabrowxer.engine.AdBlockerEngine
 import com.salisalvia.salviabrowxer.engine.BlockCategory
 import com.salisalvia.salviabrowxer.engine.BlockDecision
+import com.salisalvia.salviabrowxer.engine.BlockedStatsAccumulator
 import com.salisalvia.salviabrowxer.engine.BridgeGuard
 import com.salisalvia.salviabrowxer.engine.BrowserScripts
 import com.salisalvia.salviabrowxer.engine.HttpsUpgradePolicy
@@ -37,6 +38,7 @@ import com.salisalvia.salviabrowxer.engine.WebViewConfigurator
 import com.salisalvia.salviabrowxer.engine.MediaRequestHeaderPolicy
 import com.salisalvia.salviabrowxer.engine.MediaRequestHeaderStore
 import com.salisalvia.salviabrowxer.engine.SitePermissionStore
+import com.salisalvia.salviabrowxer.engine.TabRetentionPolicy
 import com.salisalvia.salviabrowxer.engine.MseNetworkAttributionPolicy
 import com.salisalvia.salviabrowxer.engine.PlatformMediaExtractors
 import com.salisalvia.salviabrowxer.ui.i18n.AppStrings
@@ -71,10 +73,8 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     private val savedTabStates = ConcurrentHashMap<String, Bundle>()
     private val tabMruOrder = ArrayDeque<String>()
     private val pendingProbedUrls = ConcurrentHashMap.newKeySet<String>()
-    private val networkBuffers = ConcurrentHashMap<String, ArrayDeque<NetworkRequestEntry>>()
-    private val consoleBuffers = ConcurrentHashMap<String, ArrayDeque<ConsoleLogEntry>>()
-    private val pendingAdsDelta = java.util.concurrent.atomic.AtomicLong(0L)
-    private val pendingTrackersDelta = java.util.concurrent.atomic.AtomicLong(0L)
+    private val devToolsLogStore = DevToolsLogStore()
+    private val blockedStats = BlockedStatsAccumulator()
     private var statsFlushJob: kotlinx.coroutines.Job? = null
     @Volatile
     private var lastDevToolsSyncMs: Long = 0L
@@ -201,13 +201,12 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             }
         }
         val evictIds = synchronized(tabMruOrder) {
-            val liveOrdered = tabMruOrder.filter { webViews.containsKey(it) && it != activeId }
-            val allowedBackground = (maxLiveWebViews - 1).coerceAtLeast(1)
-            if (liveOrdered.size > allowedBackground) {
-                liveOrdered.drop(allowedBackground)
-            } else {
-                emptyList()
-            }
+            TabRetentionPolicy.evictableTabs(
+                mruOrder = tabMruOrder.toList(),
+                liveTabIds = webViews.keys.toSet(),
+                activeTabId = activeId,
+                maxLiveWebViews = maxLiveWebViews,
+            )
         }
         evictIds.forEach { hibernateWebView(it) }
     }
@@ -295,8 +294,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         val tabToClose = _tabs.value.firstOrNull { it.id == tabId } ?: return
         destroyWebView(tabId)
         savedTabStates.remove(tabId)
-        networkBuffers.remove(tabId)
-        consoleBuffers.remove(tabId)
+        devToolsLogStore.forgetTab(tabId)
         mediaRequestHeaderStore.clearTab(tabId)
         bridgeGuard.forgetTab(tabId)
         synchronized(tabMruOrder) { tabMruOrder.remove(tabId) }
@@ -310,9 +308,11 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             touchTabMru(fresh.id)
         } else {
             _tabs.value = remaining
-            if (_activeTabId.value == tabId) {
-                _activeTabId.value = remaining.last().id
-            }
+            TabRetentionPolicy.nextActiveTab(
+                remainingTabIds = remaining.map { it.id },
+                closedTabId = tabId,
+                currentActiveId = _activeTabId.value,
+            )?.let { nextId -> _activeTabId.value = nextId }
             touchTabMru(_activeTabId.value)
             syncWebViewLifecycleAndMemory(_activeTabId.value)
         }
@@ -324,8 +324,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         incognitoIds.forEach { id ->
             destroyWebView(id)
             savedTabStates.remove(id)
-            networkBuffers.remove(id)
-            consoleBuffers.remove(id)
+            devToolsLogStore.forgetTab(id)
             mediaRequestHeaderStore.clearTab(id)
             synchronized(tabMruOrder) { tabMruOrder.remove(id) }
             pendingProbedUrls.removeIf { it.startsWith("$id|") }
@@ -767,7 +766,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                     blockedTrackersCount = current.blockedTrackersCount + trkInc,
                 )
             }
-            if (isTracker) pendingTrackersDelta.incrementAndGet() else pendingAdsDelta.incrementAndGet()
+            blockedStats.record(isTracker)
             scheduleBlockedStatsFlush()
         }
 
@@ -781,11 +780,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             isMediaDetected = isCandidateMedia,
             headersSummary = MediaRequestHeaderPolicy.safeSummary(headers),
         )
-        val buf = networkBuffers.getOrPut(tabId) { ArrayDeque() }
-        synchronized(buf) {
-            buf.addFirst(entry)
-            while (buf.size > 120) buf.removeLast()
-        }
+        devToolsLogStore.addNetwork(tabId, entry)
         if (_activeSheet.value == ActiveSheet.DEVTOOLS && _activeTabId.value == tabId) {
             syncDevToolsBuffersThrottled(tabId)
         }
@@ -797,7 +792,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         updateTab(tabId) { current ->
             current.copy(blockedAdsCount = current.blockedAdsCount + 1)
         }
-        pendingAdsDelta.incrementAndGet()
+        blockedStats.recordAd()
         scheduleBlockedStatsFlush()
     }
 
@@ -816,10 +811,9 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     }
 
     private suspend fun flushBlockedStatsNow() {
-        val ads = pendingAdsDelta.getAndSet(0L)
-        val trackers = pendingTrackersDelta.getAndSet(0L)
-        if (ads > 0L || trackers > 0L) {
-            prefsRepository.incrementBlockedStats(ads, trackers)
+        val pending = blockedStats.drain()
+        if (!pending.isEmpty) {
+            prefsRepository.incrementBlockedStats(pending.ads, pending.trackers)
         }
     }
 
@@ -1158,11 +1152,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
 
     fun onConsoleLog(tabId: String, level: String, message: String, source: String) {
         val entry = ConsoleLogEntry(level = level, message = message, source = source)
-        val buf = consoleBuffers.getOrPut(tabId) { ArrayDeque() }
-        synchronized(buf) {
-            buf.addLast(entry)
-            while (buf.size > 200) buf.removeFirst()
-        }
+        devToolsLogStore.addConsole(tabId, entry)
         if (_activeSheet.value == ActiveSheet.DEVTOOLS && _activeTabId.value == tabId) {
             syncDevToolsBuffersThrottled(tabId)
         }
@@ -1201,13 +1191,13 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
 
     fun clearConsoleLogs() {
         val tabId = _activeTabId.value
-        consoleBuffers[tabId]?.let { synchronized(it) { it.clear() } }
+        devToolsLogStore.clearConsole(tabId)
         updateTab(tabId) { it.copy(consoleLogs = emptyList()) }
     }
 
     fun clearNetworkLogs() {
         val tabId = _activeTabId.value
-        networkBuffers[tabId]?.let { synchronized(it) { it.clear() } }
+        devToolsLogStore.clearNetwork(tabId)
         updateTab(tabId) { it.copy(networkRequests = emptyList()) }
     }
 
@@ -1228,8 +1218,8 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     }
 
     private fun syncDevToolsBuffers(tabId: String) {
-        val netSnapshot = networkBuffers[tabId]?.let { buf -> synchronized(buf) { buf.toList() } } ?: emptyList()
-        val conSnapshot = consoleBuffers[tabId]?.let { buf -> synchronized(buf) { buf.toList() } } ?: emptyList()
+        val netSnapshot = devToolsLogStore.networkSnapshot(tabId)
+        val conSnapshot = devToolsLogStore.consoleSnapshot(tabId)
         updateTab(tabId) { it.copy(networkRequests = netSnapshot, consoleLogs = conSnapshot) }
     }
 
@@ -1527,18 +1517,16 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             }
         }
 
-        val remainingAds = pendingAdsDelta.getAndSet(0L)
-        val remainingTrackers = pendingTrackersDelta.getAndSet(0L)
-        if (remainingAds > 0L || remainingTrackers > 0L) {
+        val remaining = blockedStats.drain()
+        if (!remaining.isEmpty) {
             // Process-wide scope: survives the ViewModel without leaking an unowned scope.
             DownloadRuntime.launchMaintenance {
-                prefsRepository.incrementBlockedStats(remainingAds, remainingTrackers)
+                prefsRepository.incrementBlockedStats(remaining.ads, remaining.trackers)
             }
         }
         httpsUpgradePolicy.clear()
         savedTabStates.clear()
-        networkBuffers.clear()
-        consoleBuffers.clear()
+        devToolsLogStore.clear()
         pendingProbedUrls.clear()
         super.onCleared()
     }

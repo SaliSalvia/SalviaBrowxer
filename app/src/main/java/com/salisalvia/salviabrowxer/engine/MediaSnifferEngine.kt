@@ -41,9 +41,30 @@ class MediaSnifferEngine {
         private const val MIN_VIDEO_SIZE_BYTES = 850_000L
         private const val MIN_AUDIO_SIZE_BYTES = 120_000L
 
-        private val videoExtensions = listOf(".mp4", ".m4v", ".webm", ".mov", ".m3u8", ".mpd")
-        private val audioExtensions = listOf(".mp3", ".m4a", ".aac", ".ogg", ".opus")
+        private val videoExtensions = listOf(
+            ".mp4", ".m4v", ".webm", ".mov", ".m3u8", ".mpd", ".mkv", ".flv", ".3gp", ".ogv",
+        )
+        private val audioExtensions = listOf(
+            ".mp3", ".m4a", ".aac", ".ogg", ".opus", ".wav", ".flac", ".weba",
+        )
         private val chunkSegmentExtensions = listOf(".ts", ".m4s", ".cmfv", ".cmfa")
+        private val initSegmentFileNames = setOf("init.mp4", "init.m4v", "init.webm", "init.mkv")
+
+        /**
+         * Query keys whose value may legitimately name a media file, e.g.
+         * `/download?file=movie.mp4`. Deliberately an allowlist: a redirect parameter such as
+         * `?url=https://cdn/x.mp4` must not turn an unrelated page request into a candidate.
+         */
+        private val mediaQueryParameterNames = setOf(
+            "file", "filename", "name", "media", "video", "audio", "src", "download",
+        )
+
+        /** Media type / container signalled in the query string, however it is encoded. */
+        private val queryMediaHints = listOf(
+            "mime=video", "mime=audio",
+            "type=video", "type=audio",
+            "format=mp4", "format=webm", "format=m3u8", "format=mpd", "format=mov",
+        )
     }
 
     fun isCandidateMediaUrl(url: String): Boolean {
@@ -58,19 +79,44 @@ class MediaSnifferEngine {
 
         val path = uri.path?.lowercase().orEmpty()
         if (chunkSegmentExtensions.any { path.endsWith(it) }) return false
+        // DASH/fMP4 initialisation segments share the .mp4 extension but are not playable files.
+        if (path.substringAfterLast('/') in initSegmentFileNames) return false
 
         val lower = url.lowercase()
         val hasVideoExt = videoExtensions.any { path.endsWith(it) || lower.contains("$it?") }
         val hasAudioExt = audioExtensions.any { path.endsWith(it) || lower.contains("$it?") }
-        val hasStreamingHint = lower.contains("mime=video") ||
-            lower.contains("mime%3dvideo") ||
-            lower.contains("type=video") ||
-            lower.contains("playlist.m3u8") ||
+        val hasStreamingHint = lower.contains("playlist.m3u8") ||
             lower.contains("master.m3u8") ||
             lower.contains("manifest.mpd") ||
-            lower.contains(".ism/manifest")
+            lower.contains(".ism/manifest") ||
+            queryCarriesMediaHint(uri)
 
         return hasVideoExt || hasAudioExt || hasStreamingHint
+    }
+
+    /**
+     * Recognises media signalled in the query string instead of the path.
+     *
+     * Two conservative shapes are accepted: an explicit type/container hint (`mime=video%2Fmp4`,
+     * `format=mp4`) and a media file name behind an allowlisted parameter (`?file=movie.mp4`).
+     * Anything else — redirect parameters, cache busters, tokens — is ignored so a page request
+     * that merely mentions a media URL is still not offered as a download.
+     */
+    private fun queryCarriesMediaHint(uri: Uri): Boolean {
+        val query = uri.query?.lowercase()?.replace("%3d", "=")?.replace("%2f", "/") ?: return false
+        if (query.isBlank()) return false
+        if (queryMediaHints.any { query.contains(it) }) return true
+
+        return uri.queryParameterNames.any { name ->
+            if (name.lowercase() !in mediaQueryParameterNames) return@any false
+            val value = runCatching { uri.getQueryParameter(name) }
+                .getOrNull()
+                ?.lowercase()
+                ?.substringBefore('#')
+                .orEmpty()
+            value.isNotBlank() &&
+                (videoExtensions.any { value.endsWith(it) } || audioExtensions.any { value.endsWith(it) })
+        }
     }
 
     /**
