@@ -568,8 +568,32 @@ Baseline و inventory اولیه اکنون ثبت شده‌اند. بنابرا
 | P1 — release hygiene | `:app:lintDebug` به‌عنوان گیت CI؛ رفع ۷ خطای API-level (JobInfo، `RenderProcessGoneDetail#didCrash`، سرویس API 34)؛ `network_security_config.xml` جای `usesCleartextTraffic` | lint با ۰ error، debug+release سبز |
 | P2 — browser core | استخراج سه همکار خالص و قابل‌تست از `BrowserViewModel`: `engine/TabRetentionPolicy` (تصمیم eviction و تب بعدی)، `ui/DevToolsLogStore` (بافر حلقه‌ای Console/Network با یک lock)، `engine/BlockedStatsAccumulator` (شمارنده‌های دسته‌ای AdBlock) | ۲۳ تست جدید؛ رفتار ViewModel بدون تغییر |
 | P3 — detection | گسترش کورپوس به ۶۰+ مورد (کانتینرها، init segment، پارامترهای query، شبه‌ها)؛ تشخیص media در query با allowlist؛ حذف `init.mp4`؛ افزودن `.mkv/.flv/.3gp/.ogv/.wav/.flac/.weba`؛ قواعد Facebook و SoundCloud | recall ۱۰۰٪، precision ۱۰۰٪، platform accuracy ۱۰۰٪ |
+| P4 — download lifecycle | `SalviaApplication` به‌عنوان مالک چرخه‌ی حیات process؛ `engine/DownloadLifecycle` (bootstrap یک‌باره)؛ `engine/DownloadRecoveryPolicy` (تصمیم خالص برای ردیف‌های نیمه‌کاره)؛ `engine/DirectDownloadRequestPolicy` (طبقه‌بندی hand-off مستقیم)؛ `DownloadRuntime.coordinator()` مشترک | تست واحد سبز؛ رفتار واقعی WorkManager/UIDT/نوتیفیکیشن روی دستگاه تأیید نشده |
 
 قیدهای حفظ‌شده:
 - هیچ قابلیت UI، دانلود، DevTools، Incognito یا AdBlock حذف یا تضعیف نشد؛ استخراج‌ها فقط جابه‌جایی منطق با همان قواعد بود.
 - پخش Media3، رفتار واقعی WebView و پروفایل خصوصی همچنان **روی دستگاه تأیید نشده‌اند**؛ ابزار emulator/KVM در این محیط وجود ندارد.
 - `ktlint`/`detekt` و انتقال JS به `assets/` عمداً انجام نشده‌اند تا بدون دستگاه/پایه‌گذار، تغییر پرریسک بی‌تأیید ایجاد نشود.
+
+### P4 — پایدارسازی موتور و چرخه‌ی حیات دانلود
+
+هدف: خارج کردن مالکیت چرخه‌ی حیات دانلود از `BrowserViewModel` و قابل‌تست کردن سیاست‌ها، بدون تغییر رفتار انتقال فایل.
+
+تغییرها:
+- `SalviaApplication` (ثبت‌شده در `AndroidManifest.xml`) زمان شروع process را ثبت و `DownloadLifecycle.bootstrap` را یک‌بار اجرا می‌کند؛ bootstrap روی `DownloadRuntime.launchMaintenance` و داخل `runCatching` سه کار را انجام می‌دهد: پاک‌سازی contextهای منقضی Media request، پاک‌سازی رکوردهای خصوصی کهنه (با cutoff زمان شروع process) و `recoverPendingDownloads`.
+- حذف sweep خصوصی از `BrowserViewModel.init`: بازسازی ViewModel دیگر نمی‌تواند دانلود خصوصی در حال اجرا را حذف کند؛ رکوردهای خصوصی نیمه‌کاره فقط یک‌بار در شروع process و با فیلتر `!isDownloadExecuting` پاک می‌شوند.
+- `DownloadRecoveryPolicy`: تصمیم خالص `KEEP_ACTIVE / RESCHEDULE_WORK / PAUSE_FOR_USER_RESUME / SKIP` بر اساس وضعیت ردیف، API level، اجرای فعال و وجود کار پلتفرم. اکشن «Resume» از نوتیفیکیشن عمداً اضافه نشد، چون روی API 34+ پایان کار UIDT نوتیفیکیشن را حذف می‌کند و بدون دستگاه قابل تأیید نبود؛ بنابراین ردیف نیمه‌کاره به PAUSED با پیام «از سر بگیر» می‌رود و کاربر از UI ادامه می‌دهد.
+- `recoverPendingDownloads` بازنویسی شد: یک `delay` مشترک (۱٫۵ ثانیه) برای کل batch به‌جای تأخیر به‌ازای هر ردیف، و نوشتن وضعیت PAUSED با `updateDownloadStatusIfNonTerminal` تا ردیف ترمینال بازنویسی نشود.
+- `DownloadRuntime.coordinator(context)` یک singleton همگام‌شده است؛ `DownloadActionReceiver` و `BrowserViewModel` همان instance را به اشتراک می‌گذارند.
+- `DirectDownloadRequestPolicy` تشخیص media (MIME + پسوند، با `java.net.URI` و fallback رشته‌ای، بدون وابستگی به Android `Uri`) و ساخت quality option را از ViewModel بیرون کشید؛ فهرست پسوندها از `MediaSnifferEngine` به‌صورت `internal` بازاستفاده می‌شود (بدون تکرار دانش).
+- `DownloadActionReceiver` خطای receiver را می‌گیرد تا process کرش نکند.
+
+حفظ هسته:
+- بدون تغییر Room schema/migration، بدون تغییر مسیر انتقال فایل، notification actions، Media Sniffer ranking، private profile یا AdBlock.
+- `catch`ها فقط دور عملیات lifecycle/receiver هستند و خطای واقعی دانلود را پنهان نمی‌کنند.
+
+تست‌ها:
+- `DownloadRecoveryPolicyTest` (۷ تست) و `DirectDownloadRequestPolicyTest` (۶ تست) → مجموع ۱۸۳ تست واحد.
+
+محدودیت‌ها:
+- رفتار واقعی WorkManager/JobScheduler/UIDT، بازیابی پس از process death و نوتیفیکیشن‌ها **روی دستگاه تأیید نشده** است؛ در این محیط emulator/KVM وجود ندارد.

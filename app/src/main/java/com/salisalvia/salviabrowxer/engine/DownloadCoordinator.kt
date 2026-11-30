@@ -153,30 +153,41 @@ class DownloadCoordinator(context: Context) {
     }
 
     /**
-     * Reattaches queued Room rows to the platform scheduler after app startup.
-     * A stale DOWNLOADING row with no active executor is marked PAUSED rather
-     * than silently restarted, so explicit user-stop/process-death states do
-     * not surprise the user. The user can resume from the existing Downloads UI.
+     * Reattaches durable Room rows to the platform scheduler after process start.
+     *
+     * Runs from [DownloadLifecycle] on the process scope, not from a ViewModel, so a
+     * pending transfer is recovered even when the browser UI is never opened. A row owned
+     * by a live executor or a pending platform job is left alone; a DOWNLOADING row with
+     * no owner is parked in PAUSED rather than silently restarted, so the user's explicit
+     * stop survives process death. Staged part files are always retained, so Resume
+     * continues from the stored offset.
      */
     suspend fun recoverPendingDownloads() = withContext(Dispatchers.IO) {
         val pending = repository.getPendingNormalDownloads()
-        pending.filter { it.status == "QUEUED" }.forEach { download ->
-            if (DownloadSchedulerPolicy.shouldRescheduleQueuedWorkOnAppStart(Build.VERSION.SDK_INT)) {
-                scheduleNormalDownload(download.id, replaceExisting = false)
-            } else if (!manager.isDownloadExecuting(download.id) && !hasPlatformWork(download.id)) {
-                // UIDT must be scheduled from a foreground, user-visible action.
-                // Do not silently recreate a job that the user/system may have stopped.
-                repository.updateDownloadStatus(download.id, "PAUSED")
-            }
+        if (pending.isEmpty()) return@withContext
+        if (DownloadRecoveryPolicy.needsStartupGrace(pending.map { it.status })) {
+            // One bounded wait for the whole batch, so recovery cost does not grow with
+            // the number of queued rows.
+            delay(DownloadRecoveryPolicy.STARTUP_GRACE_MS)
         }
-
-        pending.filter { it.status == "DOWNLOADING" }.forEach { download ->
-            // A live process or JobScheduler/WorkManager owns the transfer; otherwise
-            // retain its partial data and require an explicit Resume action.
-            delay(1_500L)
-            if (manager.isDownloadExecuting(download.id)) return@forEach
-            if (hasPlatformWork(download.id)) return@forEach
-            repository.updateDownloadStatus(download.id, "PAUSED")
+        pending.forEach { download ->
+            when (
+                DownloadRecoveryPolicy.actionFor(
+                    status = download.status,
+                    apiLevel = Build.VERSION.SDK_INT,
+                    isExecuting = manager.isDownloadExecuting(download.id),
+                    hasPlatformWork = hasPlatformWork(download.id),
+                )
+            ) {
+                DownloadRecoveryPolicy.Action.RESCHEDULE_WORK ->
+                    scheduleNormalDownload(download.id, replaceExisting = false)
+                DownloadRecoveryPolicy.Action.PAUSE_FOR_USER_RESUME ->
+                    // Non-terminal only: a transfer that finished during the grace window
+                    // must never be rewritten to PAUSED.
+                    repository.updateDownloadStatusIfNonTerminal(download.id, "PAUSED")
+                DownloadRecoveryPolicy.Action.KEEP_ACTIVE,
+                DownloadRecoveryPolicy.Action.SKIP -> Unit
+            }
         }
     }
 

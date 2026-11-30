@@ -41,10 +41,12 @@ class MediaSnifferEngine {
         private const val MIN_VIDEO_SIZE_BYTES = 850_000L
         private const val MIN_AUDIO_SIZE_BYTES = 120_000L
 
-        private val videoExtensions = listOf(
+        /// Shared with [DirectDownloadRequestPolicy] so a hand-off is classified by exactly
+        /// the same container list as network/DOM detection.
+        internal val videoExtensions = listOf(
             ".mp4", ".m4v", ".webm", ".mov", ".m3u8", ".mpd", ".mkv", ".flv", ".3gp", ".ogv",
         )
-        private val audioExtensions = listOf(
+        internal val audioExtensions = listOf(
             ".mp3", ".m4a", ".aac", ".ogg", ".opus", ".wav", ".flac", ".weba",
         )
         private val chunkSegmentExtensions = listOf(".ts", ".m4s", ".cmfv", ".cmfa")

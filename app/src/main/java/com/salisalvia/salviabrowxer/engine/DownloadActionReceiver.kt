@@ -21,11 +21,14 @@ class DownloadActionReceiver : BroadcastReceiver() {
             try {
                 val repository = DownloadRuntime.repository(context)
                 val download = repository.getDownloadById(downloadId) ?: return@launchMaintenance
-                val coordinator = DownloadCoordinator(context)
+                val coordinator = DownloadRuntime.coordinator(context)
                 when (action) {
                     ACTION_PAUSE -> coordinator.pause(download)
                     ACTION_CANCEL -> coordinator.cancel(download)
                 }
+            } catch (_: Exception) {
+                // A deleted row or a transient scheduler failure must never crash the process
+                // from a notification action; the durable row keeps its last known state.
             } finally {
                 (context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager)
                     ?.cancel(DownloadNotificationHelper.notificationId(downloadId))

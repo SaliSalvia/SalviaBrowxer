@@ -27,6 +27,9 @@ object DownloadRuntime {
     @Volatile
     private var managerInstance: MediaDownloadManager? = null
 
+    @Volatile
+    private var coordinatorInstance: DownloadCoordinator? = null
+
     private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     fun repository(context: Context): BrowserRepository {
@@ -46,6 +49,19 @@ object DownloadRuntime {
                 repository(context.applicationContext),
                 applicationScope,
             ).also { managerInstance = it }
+        }
+    }
+
+    /**
+     * Single coordinator per process. The coordinator is stateless, but sharing one instance
+     * keeps the scheduler facade identical for the UI, the notification receiver and the
+     * startup recovery path.
+     */
+    fun coordinator(context: Context): DownloadCoordinator {
+        coordinatorInstance?.let { return it }
+        return synchronized(lock) {
+            coordinatorInstance ?: DownloadCoordinator(context.applicationContext)
+                .also { coordinatorInstance = it }
         }
     }
 

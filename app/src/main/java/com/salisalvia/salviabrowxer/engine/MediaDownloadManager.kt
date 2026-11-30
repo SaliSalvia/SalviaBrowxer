@@ -252,12 +252,18 @@ class MediaDownloadManager(
     }
 
     /**
-     * Cancels all active private downloads, removes partial files, and deletes
-     * their Room metadata before the dedicated private WebView profile is removed.
-     * Completed files intentionally published to MediaStore are retained.
+     * Cancels active private downloads, removes partial files, and deletes their Room
+     * metadata before the dedicated private WebView profile is removed. Completed files
+     * intentionally published to MediaStore are retained.
+     *
+     * [staleBefore] narrows the sweep to rows created before that wall-clock instant, which
+     * is how process start discards only leftovers from a previous process. The default
+     * covers every private row, as needed when a live private session is being closed.
      */
-    suspend fun clearIncognitoDownloads() {
-        val privateDownloads = repository.getIncognitoDownloads()
+    suspend fun clearIncognitoDownloads(staleBefore: Long = Long.MAX_VALUE) {
+        val privateDownloads = repository.getIncognitoDownloads().filter { download ->
+            download.createdAt < staleBefore && !isDownloadExecuting(download.id)
+        }
         privateDownloads.forEach { download ->
             pausedIds.remove(download.id)
             activeJobs.remove(download.id)?.cancelAndJoin()

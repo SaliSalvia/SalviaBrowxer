@@ -30,7 +30,7 @@ import com.salisalvia.salviabrowxer.engine.BridgeGuard
 import com.salisalvia.salviabrowxer.engine.BrowserScripts
 import com.salisalvia.salviabrowxer.engine.HttpsUpgradePolicy
 import com.salisalvia.salviabrowxer.engine.ExtensionEngine
-import com.salisalvia.salviabrowxer.engine.DownloadCoordinator
+import com.salisalvia.salviabrowxer.engine.DirectDownloadRequestPolicy
 import com.salisalvia.salviabrowxer.engine.DownloadRuntime
 import com.salisalvia.salviabrowxer.engine.MediaSnifferEngine
 import com.salisalvia.salviabrowxer.engine.UrlInputNormalizer
@@ -65,7 +65,9 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     private val prefsRepository = PreferencesRepository(application)
     private val mediaSniffer = MediaSnifferEngine()
     private val mediaRequestHeaderStore = MediaRequestHeaderStore()
-    private val downloadCoordinator = DownloadCoordinator(application)
+    // Process-wide coordinator: the notification receiver and startup recovery use the
+    // same scheduler facade, so no download state lives in this ViewModel.
+    private val downloadCoordinator = DownloadRuntime.coordinator(application)
 
     private val webViews = ConcurrentHashMap<String, WebView>()
     private val bridgeGuard = BridgeGuard()
@@ -130,7 +132,9 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             WebViewConfigurator.clearIncognitoAndVolatileData(application, clearCookiesToo = false)
         }
         viewModelScope.launch(Dispatchers.IO) {
-            downloadCoordinator.clearIncognitoDownloads()
+            // Leftover private downloads are swept once per process by DownloadLifecycle with a
+            // process-start cutoff. Deleting every private row here could remove a transfer that
+            // is still running while this ViewModel is being recreated.
             repository.ensureSeeded()
         }
     }
@@ -1008,24 +1012,16 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         val guessedName = android.webkit.URLUtil.guessFileName(url, contentDisposition, mimeType)
         val tab = getCurrentTab()
         val ua = WebViewConfigurator.resolveUserAgent(getApplication(), tab.isDesktopMode)
-        val lower = url.lowercase()
         val strings = s()
-        val opt = MediaQualityOption(
-            label = strings.directDownloadLabel,
-            resolutionHeight = 0,
+        // Classification and the request entry are engine policy, not UI policy.
+        val opt = DirectDownloadRequestPolicy.qualityOption(
             url = url,
-            format = guessedName.substringAfterLast('.', "BIN").uppercase(),
-            mimeType = mimeType.ifBlank { "application/octet-stream" },
-            isHls = lower.contains(".m3u8"),
-            isDash = lower.contains(".mpd"),
+            fileName = guessedName,
+            mimeType = mimeType,
+            label = strings.directDownloadLabel,
         )
         val sessionCookieManager = cookieManagerForTab(tab)
-        val lowerPath = runCatching { Uri.parse(url).path?.lowercase().orEmpty() }.getOrDefault("")
-        val isMediaDownload = mimeType.substringBefore(";").trim().lowercase().let {
-            it.startsWith("video/") || it.startsWith("audio/") ||
-                it.contains("mpegurl") || it.contains("dash+xml")
-        } || listOf(".m3u8", ".mpd", ".mp4", ".m4v", ".webm", ".mov", ".mp3", ".m4a", ".aac", ".ogg")
-            .any(lowerPath::endsWith)
+        val isMediaDownload = DirectDownloadRequestPolicy.isMediaResponse(mimeType, url)
         if (isMediaDownload) mediaRequestHeaderStore.markMedia(tab.id, url)
         val requestHeadersByOrigin = if (isMediaDownload) {
             mediaRequestHeaderStore.snapshot(tab.id, url)
