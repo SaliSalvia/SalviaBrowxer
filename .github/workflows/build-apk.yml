@@ -114,6 +114,11 @@ jobs:
             echo "::notice::${line}"
           done || true
 
+      # Real quality gate: lint errors (API-level misuse, manifest problems, resource issues)
+      # fail the build instead of only appearing in a report nobody opens.
+      - name: Run Android Lint
+        run: gradle :app:lintDebug --no-daemon --console=plain
+
       - name: Build Debug APK
         run: gradle :app:assembleDebug --no-daemon --console=plain
 

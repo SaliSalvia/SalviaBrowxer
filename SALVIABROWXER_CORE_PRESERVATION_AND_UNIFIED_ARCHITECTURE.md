@@ -44,8 +44,8 @@ SalviaBrowxer تنها مخزن مادر، محصول اصلی و مرجع نه�
 | Gradle modules | فقط :app |
 | Language / UI | Kotlin، Jetpack Compose، Material 3 |
 | Browser | Android System WebView |
-| namespace | com.example |
-| applicationId | com.aistudio.navabrowser.qxmkzt |
+| namespace | com.salisalvia.salviabrowxer |
+| applicationId | com.salisalvia.salviabrowxer |
 | minSdk / targetSdk | 24 / 36 |
 | compileSdk | 36.1 |
 | CI toolchain | JDK 21، Gradle 9.3.1، Android SDK 36.1 |
@@ -74,6 +74,12 @@ SalviaBrowxer تنها مخزن مادر، محصول اصلی و مرجع نه�
 
 تغییر applicationId می‌تواند امکان Update نصب‌های قبلی را از بین ببرد. تغییر شناسه، کلید امضا، DB name یا storage layout باید طرح مهاجرت جداگانه داشته باشد.
 
+**تصمیم هویت (2026-11-29):** به درخواست صریح مالک مخزن، همه ردپای قالب اولیه و سرویس‌های ابری همراه آن از پروژه حذف شد و شناسه برنامه به `com.salisalvia.salviabrowxer` تغییر یافت؛ `namespace` با `applicationId` یکسان است.
+- پیامد: نصب‌های قبلی با applicationId قدیمی Update دریافت نمی‌کنند؛ این نسخه یک نصب مستقل است و Room/DataStore قبلی به آن منتقل نمی‌شود.
+- signing identity دست‌نخورده ماند؛ همان کلید `upload` و همان متغیرهای CI (`KEYSTORE_PATH`، `STORE_PASSWORD`، `KEY_PASSWORD`) استفاده می‌شوند.
+- حذف‌شده‌ها: پلاگین‌های سرویس ابری و مدیریت رمز متغیرهای محیطی، فایل `.env.example` و پوشه تصاویر قالب اولیه (تصاویر بدون ارجاع به `docs/screenshots/` منتقل شدند).
+- هیچ قابلیت مرورگر، تشخیص رسانه، دانلود، AdBlock، افزونه یا DevTools تغییر یا تضعیف نشد؛ تغییر فقط هویت بسته و مسیر package است.
+
 ---
 
 ## 3. موجودی قابلیت‌های حفاظت‌شده هسته
@@ -86,7 +92,7 @@ SalviaBrowxer تنها مخزن مادر، محصول اصلی و مرجع نه�
 
 | ID | قابلیت | مالک فعلی | وضعیت و الزام حفاظت |
 |---|---|---|---|
-| CORE-APP-01 | راه‌اندازی و Activity | app/src/main/java/com/example/MainActivity.kt | موجود؛ نقطه ورود و چرخه عمر حفظ شود |
+| CORE-APP-01 | راه‌اندازی و Activity | app/src/main/java/com/salisalvia/salviabrowxer/MainActivity.kt | موجود؛ نقطه ورود و چرخه عمر حفظ شود |
 | CORE-BRW-01 | WebView و تنظیمات Chromium | ui/components/WebViewContainer.kt، engine/WebViewConfigurator.kt | موجود؛ UA، JavaScript، DOM storage، Safe Browsing، Zoom، فایل و Popup حفظ شوند |
 | CORE-TAB-01 | مدیریت تب‌ها | ui/BrowserViewModel.kt، ui/BrowserModels.kt، TabSwitcherScreen.kt | موجود؛ شناسه‌ها، انتخاب تب، MRU، وضعیت هر تب و رفتار بازگشت حفظ شوند |
 | CORE-MEM-01 | Hibernation و حافظه تب | BrowserViewModel.kt | موجود؛ سقف 2 WebView زنده در دستگاه کم‌رم و 3 در دستگاه معمولی، Pause، saveState و restore حفظ شوند |
