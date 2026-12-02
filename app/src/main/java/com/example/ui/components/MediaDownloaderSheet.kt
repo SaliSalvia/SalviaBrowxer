@@ -1,6 +1,8 @@
 package com.example.ui.components
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -14,6 +16,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -334,17 +337,25 @@ private fun DetectedMediaCard(
                 ) {
                     downloadableQualities.forEach { quality ->
                         val isSelected = selectedQuality?.id == quality.id
+                        val qualityContainer by animateColorAsState(
+                            targetValue = if (isSelected) SalviaTokens.tint18(SalviaTokens.Colors.Blue) else MaterialTheme.colorScheme.surface,
+                            animationSpec = tween(160),
+                            label = "media_quality_surface_${quality.id}",
+                        )
+                        val qualityBorder by animateColorAsState(
+                            targetValue = if (isSelected) SalviaTokens.Colors.Blue.copy(alpha = 0.60f) else MaterialTheme.colorScheme.outline.copy(alpha = 0.4f),
+                            animationSpec = tween(160),
+                            label = "media_quality_border_${quality.id}",
+                        )
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
+                                .heightIn(min = 48.dp)
                                 .clip(RoundedCornerShape(12.dp))
-                                .background(
-                                    if (isSelected) MaterialTheme.colorScheme.primaryContainer
-                                    else MaterialTheme.colorScheme.surface,
-                                )
+                                .background(qualityContainer)
                                 .border(
                                     width = 1.dp,
-                                    color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.4f),
+                                    color = qualityBorder,
                                     shape = RoundedCornerShape(12.dp),
                                 )
                                 .clickable { selectedQuality = quality }

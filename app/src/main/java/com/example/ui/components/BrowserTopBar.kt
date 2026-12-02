@@ -1,11 +1,13 @@
 package com.example.ui.components
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -54,7 +56,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -68,11 +69,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalFocusManager
@@ -149,24 +153,20 @@ fun BrowserTopBar(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    // Shield / Incognito / Security Icon Pill
+                    // Shield colour communicates protection state; the existing site-info action is unchanged.
+                    val shieldAccent = when {
+                        tab.isIncognito -> SalviaTokens.Colors.Violet
+                        !tab.isSecureHttps && !tab.isStartPage -> SalviaTokens.Colors.Rose
+                        adBlockEnabled -> SalviaTokens.Colors.Green
+                        else -> SalviaTokens.Colors.Amber
+                    }
                     Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = if (tab.isIncognito) {
-                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f)
-                        } else if (adBlockEnabled) {
-                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f)
-                        } else {
-                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f)
-                        },
+                        shape = SalviaTokens.Shapes.Chip,
+                        color = shieldAccent.copy(alpha = 0.14f),
+                        border = BorderStroke(1.dp, shieldAccent.copy(alpha = 0.34f)),
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
-                            .clip(RoundedCornerShape(16.dp))
-                            .border(
-                                0.9.dp,
-                                if (adBlockEnabled) ElectricCyan.copy(alpha = 0.45f) else MaterialTheme.colorScheme.outline.copy(alpha = 0.3f),
-                                RoundedCornerShape(16.dp),
-                            )
+                            .clip(SalviaTokens.Shapes.Chip)
                             .clickable { onOpenSheet(ActiveSheet.SITE_INFO) }
                             .testTag("site_shield_button"),
                     ) {
@@ -182,23 +182,28 @@ fun BrowserTopBar(
                                     else -> Icons.Default.Warning
                                 },
                                 contentDescription = s.securityStatusDesc,
-                                tint = when {
-                                    tab.isIncognito -> MaterialTheme.colorScheme.primary
-                                    tab.isSecureHttps || tab.isStartPage -> ElectricCyan
-                                    else -> MaterialTheme.colorScheme.tertiary
-                                },
+                                tint = shieldAccent,
                                 modifier = Modifier.size(18.dp),
                             )
-                            if (tab.totalBlockedOnTab > 0) {
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text(
-                                    text = tab.totalBlockedOnTab.toString(),
-                                    style = MaterialTheme.typography.labelSmall.copy(
-                                        fontFamily = JetBrainsMonoFontFamily,
-                                        fontWeight = FontWeight.Bold,
-                                    ),
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                )
+                            AnimatedContent(
+                                targetState = tab.totalBlockedOnTab,
+                                label = "shield_blocked_count",
+                            ) { blockedCount ->
+                                if (blockedCount > 0) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text(
+                                            text = blockedCount.toString(),
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontFamily = JetBrainsMonoFontFamily,
+                                                fontWeight = FontWeight.Bold,
+                                            ),
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -371,14 +376,10 @@ fun BrowserTopBar(
             ) {
                 Column {
                     Spacer(modifier = Modifier.height(4.dp))
-                    LinearProgressIndicator(
-                        progress = { animatedProgress },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(2.5.dp)
-                            .clip(RoundedCornerShape(2.dp)),
-                        color = ElectricCyan,
-                        trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                    SalviaBrowserProgressTrack(
+                        progress = animatedProgress,
+                        isIncognito = tab.isIncognito,
+                        modifier = Modifier.fillMaxWidth(),
                     )
                 }
             }
@@ -593,5 +594,61 @@ private fun BrowserMenuRow(
             color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.weight(1f),
         )
+    }
+}
+
+
+@Composable
+private fun SalviaBrowserProgressTrack(
+    progress: Float,
+    isIncognito: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val accent = if (isIncognito) SalviaTokens.Colors.Violet else SalviaTokens.Colors.Blue
+    val trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.07f)
+    Canvas(modifier = modifier.height(12.dp)) {
+        val centerY = size.height / 2f
+        val thickness = 3.dp.toPx()
+        drawLine(
+            color = trackColor,
+            start = Offset(0f, centerY),
+            end = Offset(size.width, centerY),
+            strokeWidth = thickness,
+            cap = StrokeCap.Round,
+        )
+        val fillWidth = size.width * progress.coerceIn(0f, 1f)
+        if (fillWidth > 0f) {
+            val startX = if (isRtl) size.width else 0f
+            val endX = if (isRtl) size.width - fillWidth else fillWidth
+            val gradient = Brush.linearGradient(
+                colors = if (isIncognito) {
+                    listOf(SalviaTokens.Colors.Violet, SalviaTokens.Colors.Pink)
+                } else {
+                    listOf(SalviaTokens.Colors.Cyan, SalviaTokens.Colors.Blue)
+                },
+                start = Offset(startX, centerY),
+                end = Offset(endX, centerY),
+            )
+            drawLine(
+                brush = gradient,
+                start = Offset(startX, centerY),
+                end = Offset(endX, centerY),
+                strokeWidth = thickness,
+                cap = StrokeCap.Round,
+            )
+            val sparkCenter = Offset(endX, centerY)
+            val sparkRadius = 10.dp.toPx()
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(accent.copy(alpha = 0.52f), Color.Transparent),
+                    center = sparkCenter,
+                    radius = sparkRadius,
+                ),
+                radius = sparkRadius,
+                center = sparkCenter,
+            )
+            drawCircle(color = Color.White, radius = 1.5.dp.toPx(), center = sparkCenter)
+        }
     }
 }

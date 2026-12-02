@@ -28,7 +28,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.animation.core.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.Alignment
@@ -323,35 +322,59 @@ fun SalviaSegmented(
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val reduceMotion = rememberReduceMotion()
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val safeIndex = selectedIndex.coerceIn(0, (labels.size - 1).coerceAtLeast(0))
+    val indicatorPosition by animateFloatAsState(
+        targetValue = safeIndex.toFloat(),
+        animationSpec = if (reduceMotion) tween(SalviaMotion.Duration.Micro) else SalviaMotion.move(220),
+        label = "salvia_segment_indicator",
+    )
+
     Row(
         modifier = modifier
             .clip(RoundedCornerShape(20.dp))
             .background(SalviaTokens.Colors.Surface1)
             .border(1.dp, SalviaTokens.Colors.HairlineSoft, RoundedCornerShape(20.dp))
-            .padding(4.dp),
+            .padding(4.dp)
+            .drawBehind {
+                if (labels.isNotEmpty()) {
+                    val gap = 4.dp.toPx()
+                    val segmentWidth = (size.width - gap * (labels.size - 1)) / labels.size
+                    val logicalIndex = indicatorPosition.coerceIn(0f, (labels.size - 1).toFloat())
+                    val left = if (isRtl) {
+                        size.width - segmentWidth - logicalIndex * (segmentWidth + gap)
+                    } else {
+                        logicalIndex * (segmentWidth + gap)
+                    }
+                    val topLeft = androidx.compose.ui.geometry.Offset(left, 0f)
+                    val indicatorSize = androidx.compose.ui.geometry.Size(segmentWidth, size.height)
+                    val radius = androidx.compose.ui.geometry.CornerRadius(16.dp.toPx())
+                    drawRoundRect(
+                        color = SalviaTokens.Colors.Surface3,
+                        topLeft = topLeft,
+                        size = indicatorSize,
+                        cornerRadius = radius,
+                    )
+                    drawRoundRect(
+                        color = SalviaTokens.Colors.Blue.copy(alpha = 0.45f),
+                        topLeft = topLeft,
+                        size = indicatorSize,
+                        cornerRadius = radius,
+                        style = Stroke(width = 1.dp.toPx()),
+                    )
+                }
+            },
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         labels.forEachIndexed { index, label ->
-            val selected = index == selectedIndex
+            val selected = index == safeIndex
             val source = remember(index) { MutableInteractionSource() }
-            val reduceMotion = rememberReduceMotion()
-            val segmentSurface by animateColorAsState(
-                targetValue = if (selected) SalviaTokens.Colors.Surface3 else Color.Transparent,
-                animationSpec = if (reduceMotion) tween(SalviaMotion.Duration.Micro) else SalviaMotion.move(SalviaMotion.Duration.Short),
-                label = "salvia_segment_surface_$index",
-            )
-            val segmentBorder by animateColorAsState(
-                targetValue = if (selected) SalviaTokens.Colors.Blue.copy(alpha = 0.45f) else Color.Transparent,
-                animationSpec = if (reduceMotion) tween(SalviaMotion.Duration.Micro) else SalviaMotion.move(SalviaMotion.Duration.Short),
-                label = "salvia_segment_border_$index",
-            )
             Box(
                 modifier = Modifier
                     .weight(1f)
                     .heightIn(min = 48.dp)
                     .clip(RoundedCornerShape(16.dp))
-                    .background(segmentSurface)
-                    .border(if (selected) 1.dp else 0.dp, segmentBorder, RoundedCornerShape(16.dp))
                     .pressScale(source)
                     .clickable(interactionSource = source, indication = null) { onSelect(index) }
                     .padding(horizontal = 8.dp, vertical = 11.dp),

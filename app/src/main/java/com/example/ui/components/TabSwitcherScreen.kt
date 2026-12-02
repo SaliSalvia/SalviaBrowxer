@@ -3,7 +3,6 @@ package com.example.ui.components
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -22,6 +21,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -84,6 +84,8 @@ import com.example.ui.theme.SapphireBlue
 import com.example.ui.theme.SapphireGlow
 import com.example.ui.theme.StarlightWhite
 import com.example.ui.theme.StealthViolet
+import com.example.ui.theme.SalviaMotion
+import com.example.ui.theme.rememberReduceMotion
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.sign
@@ -309,6 +311,7 @@ private fun TabGridCard(
     var cardWidthPx by remember(tab.id) { mutableFloatStateOf(0f) }
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
+    val reduceMotion = rememberReduceMotion()
     val targetBorder = when {
         isActive && tab.isIncognito -> StealthViolet
         isActive -> ElectricCyan
@@ -316,7 +319,7 @@ private fun TabGridCard(
     }
     val borderColor by animateColorAsState(
         targetValue = targetBorder,
-        animationSpec = tween(180),
+        animationSpec = if (reduceMotion) tween(SalviaMotion.Duration.Micro) else SalviaMotion.move(SalviaMotion.Duration.Short),
         label = "tab_border",
     )
     val cardBrush = when {
@@ -352,27 +355,39 @@ private fun TabGridCard(
                         if (cardWidthPx > 0f && abs(distance) >= cardWidthPx * 0.35f) {
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             scope.launch {
-                                swipeOffset.animateTo(
-                                    targetValue = sign(distance) * cardWidthPx * 1.15f,
-                                    animationSpec = tween(150),
-                                )
-                                onClose()
+                                if (reduceMotion) {
+                                    onClose()
+                                } else {
+                                    swipeOffset.animateTo(
+                                        targetValue = sign(distance) * cardWidthPx * 1.15f,
+                                        animationSpec = SalviaMotion.exit(150),
+                                    )
+                                    onClose()
+                                }
                             }
                         } else {
                             scope.launch {
-                                swipeOffset.animateTo(
-                                    targetValue = 0f,
-                                    animationSpec = spring(dampingRatio = 0.78f, stiffness = 520f),
-                                )
+                                if (reduceMotion) {
+                                    swipeOffset.snapTo(0f)
+                                } else {
+                                    swipeOffset.animateTo(
+                                        targetValue = 0f,
+                                        animationSpec = SalviaMotion.settle(),
+                                    )
+                                }
                             }
                         }
                     },
                     onDragCancel = {
                         scope.launch {
-                            swipeOffset.animateTo(
-                                targetValue = 0f,
-                                animationSpec = spring(dampingRatio = 0.78f, stiffness = 520f),
-                            )
+                            if (reduceMotion) {
+                                swipeOffset.snapTo(0f)
+                            } else {
+                                swipeOffset.animateTo(
+                                    targetValue = 0f,
+                                    animationSpec = SalviaMotion.settle(),
+                                )
+                            }
                         }
                     },
                 )
@@ -427,7 +442,7 @@ private fun TabGridCard(
                 }
                 IconButton(
                     onClick = onClose,
-                    modifier = Modifier.size(28.dp),
+                    modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
                 ) {
                     Icon(
                         imageVector = Icons.Default.Close,

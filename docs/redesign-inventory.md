@@ -115,3 +115,14 @@ No add-bookmark callback exists on the start page today; the HTML “+” speed-
 - Phase 8 uses the existing sheet/screen callbacks only. Bookmarks now has an explicit localized empty state; no synthetic counts or bookmark samples were introduced.
 - Phase 10 adds ≥48dp hit regions to shared icon buttons/chips/switches/segments, toggle haptics on the existing switch callback, press feedback that becomes alpha-only under Reduce Motion, and logical-start progress rendering.
 - Build/test/lint and rendered UI parity are still unverified in this environment: Java 21 is present, but system Gradle and Android SDK are not installed. No claim of compilation or on-device performance is made.
+
+
+## Phase 11 progress (2026-12-03)
+
+- [x] Animated shield count and state-based security tint (A).
+- [x] Gradient loading track with a small endpoint spark (A).
+- [x] Bottom-bar tab-count transition (A).
+- [x] Quality selection colour transition with the existing local selection state (A).
+- [x] Segmented indicator now slides in logical start/end direction (A).
+- [x] Tab-card swipe close/reset obeys Reduce Motion; the close button has a 48dp target (A).
+- [ ] Remaining motion polish: animated theme palette transition, gesture-compatible sheet/menu staggering, card reflow/thumbnail hero treatment, media completion ring/particles. Completion of those details is limited by current source hooks/state; unsupported states are not fabricated.
