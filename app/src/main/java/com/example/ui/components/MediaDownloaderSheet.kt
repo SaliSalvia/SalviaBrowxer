@@ -60,6 +60,7 @@ import coil.compose.AsyncImage
 import com.example.ui.DetectedMedia
 import com.example.ui.MediaQualityOption
 import com.example.ui.i18n.LocalAppStrings
+import com.example.ui.theme.SalviaTokens
 import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.EmeraldShield
 import com.example.ui.theme.JetBrainsMonoFontFamily
@@ -81,6 +82,9 @@ fun MediaDownloaderSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surface,
+        shape = SalviaTokens.Shapes.Sheet,
+        scrimColor = SalviaTokens.Colors.Scrim,
+        dragHandle = { MediaSheetDragHandle() },
     ) {
         Column(
             modifier = Modifier
@@ -450,4 +454,16 @@ fun formatBytes(bytes: Long, unknownLabel: String = "Unknown"): String {
         mb >= 1.0 -> String.format(Locale.US, "%.1f MB", mb)
         else -> String.format(Locale.US, "%.0f KB", kb)
     }
+}
+
+
+@Composable
+private fun MediaSheetDragHandle() {
+    Box(
+        modifier = Modifier
+            .padding(vertical = 12.dp)
+            .size(width = 40.dp, height = 4.dp)
+            .clip(RoundedCornerShape(2.dp))
+            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.22f)),
+    )
 }

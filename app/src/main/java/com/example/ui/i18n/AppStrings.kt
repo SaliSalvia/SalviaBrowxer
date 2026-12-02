@@ -301,6 +301,8 @@ data class AppStrings(
     val startQuickAccessTitle: String get() = extra.startQuickAccessTitle
     val startProtectionTitle: String get() = extra.startProtectionTitle
     val startProtectionActive: String get() = extra.startProtectionActive
+    val bookmarksEmptyTitle: String get() = extra.bookmarksEmptyTitle
+    val bookmarksEmptySubtitle: String get() = extra.bookmarksEmptySubtitle
 
     fun devToolsTabLabel(tab: DevToolsTab): String = when (tab) {
         DevToolsTab.CONSOLE -> if (isPersian) "کنسول JS" else "Console"
@@ -416,6 +418,8 @@ data class AppStringsExtra(
     val startQuickAccessTitle: String,
     val startProtectionTitle: String,
     val startProtectionActive: String,
+    val bookmarksEmptyTitle: String,
+    val bookmarksEmptySubtitle: String,
 )
 
 val EnglishStrings = AppStrings(
@@ -696,6 +700,8 @@ val EnglishStrings = AppStrings(
         startQuickAccessTitle = "Quick access",
         startProtectionTitle = "Your protection",
         startProtectionActive = "Active",
+        bookmarksEmptyTitle = "No bookmarks yet",
+        bookmarksEmptySubtitle = "Bookmark important pages to keep them close.",
     ),
 )
 
@@ -977,6 +983,8 @@ val PersianStrings = AppStrings(
         startQuickAccessTitle = "دسترسی سریع",
         startProtectionTitle = "محافظت شما",
         startProtectionActive = "فعال",
+        bookmarksEmptyTitle = "هنوز نشانکی نداری",
+        bookmarksEmptySubtitle = "صفحه‌های مهم را نشانک کن تا همیشه دم دست باشند.",
     ),
 )
 
