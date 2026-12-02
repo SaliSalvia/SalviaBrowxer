@@ -296,6 +296,13 @@ data class AppStrings(
     val jsDialogOk: String get() = extra.jsDialogOk
     val jsDialogSuppress: String get() = extra.jsDialogSuppress
     val toastSafeBrowsingBlocked: String get() = extra.toastSafeBrowsingBlocked
+    val startGreeting: String get() = extra.startGreeting
+    val startBrandSubtitle: String get() = extra.startBrandSubtitle
+    val startQuickAccessTitle: String get() = extra.startQuickAccessTitle
+    val startProtectionTitle: String get() = extra.startProtectionTitle
+    val startProtectionActive: String get() = extra.startProtectionActive
+    val bookmarksEmptyTitle: String get() = extra.bookmarksEmptyTitle
+    val bookmarksEmptySubtitle: String get() = extra.bookmarksEmptySubtitle
 
     fun devToolsTabLabel(tab: DevToolsTab): String = when (tab) {
         DevToolsTab.CONSOLE -> if (isPersian) "کنسول JS" else "Console"
@@ -406,6 +413,13 @@ data class AppStringsExtra(
     val jsDialogOk: String,
     val jsDialogSuppress: String,
     val toastSafeBrowsingBlocked: String,
+    val startGreeting: String,
+    val startBrandSubtitle: String,
+    val startQuickAccessTitle: String,
+    val startProtectionTitle: String,
+    val startProtectionActive: String,
+    val bookmarksEmptyTitle: String,
+    val bookmarksEmptySubtitle: String,
 )
 
 val EnglishStrings = AppStrings(
@@ -681,6 +695,13 @@ val EnglishStrings = AppStrings(
         jsDialogOk = "OK",
         jsDialogSuppress = "Block further dialogs from this page",
         toastSafeBrowsingBlocked = "Dangerous site blocked by Safe Browsing.",
+        startGreeting = "Where to today?",
+        startBrandSubtitle = "Fast & secure browser",
+        startQuickAccessTitle = "Quick access",
+        startProtectionTitle = "Your protection",
+        startProtectionActive = "Active",
+        bookmarksEmptyTitle = "No bookmarks yet",
+        bookmarksEmptySubtitle = "Bookmark important pages to keep them close.",
     ),
 )
 
@@ -957,6 +978,13 @@ val PersianStrings = AppStrings(
         jsDialogOk = "تأیید",
         jsDialogSuppress = "جلوگیری از پنجره‌های بیشتر این صفحه",
         toastSafeBrowsingBlocked = "سایت خطرناک توسط مرور ایمن مسدود شد.",
+        startGreeting = "امروز کجا می‌رویم؟",
+        startBrandSubtitle = "مرورگر سریع و امن",
+        startQuickAccessTitle = "دسترسی سریع",
+        startProtectionTitle = "محافظت شما",
+        startProtectionActive = "فعال",
+        bookmarksEmptyTitle = "هنوز نشانکی نداری",
+        bookmarksEmptySubtitle = "صفحه‌های مهم را نشانک کن تا همیشه دم دست باشند.",
     ),
 )
 

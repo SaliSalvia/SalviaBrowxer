@@ -11,24 +11,24 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
 private val SalviaDarkColorScheme = darkColorScheme(
-    primary = ElectricCyan,
-    onPrimary = Color(0xFF031524),
-    primaryContainer = ElectricCyanContainer,
-    onPrimaryContainer = Color(0xFFE0F2FE),
-    secondary = SapphireGlow,
+    primary = SalviaTokens.Colors.Blue,
+    onPrimary = Color.White,
+    primaryContainer = SalviaTokens.Colors.Blue.copy(alpha = 0.22f),
+    onPrimaryContainer = SalviaTokens.Colors.TextPrimary,
+    secondary = SalviaTokens.Colors.Violet,
     onSecondary = Color.White,
-    secondaryContainer = CosmicVioletContainer,
-    onSecondaryContainer = Color(0xFFE9D5FF),
-    tertiary = ChromeSilver,
-    onTertiary = Color(0xFF0F172A),
-    background = ObsidianBg,
-    onBackground = TextLight,
-    surface = ObsidianSurface,
-    onSurface = TextLight,
-    surfaceVariant = ObsidianElevated,
-    onSurfaceVariant = TextLightSecondary,
-    outline = ObsidianBorder,
-    error = RoseDanger,
+    secondaryContainer = SalviaTokens.Colors.Violet.copy(alpha = 0.22f),
+    onSecondaryContainer = Color(0xFFE9DFFF),
+    tertiary = SalviaTokens.Colors.Cyan,
+    onTertiary = Color(0xFF031524),
+    background = SalviaTokens.Colors.Bg,
+    onBackground = SalviaTokens.Colors.TextPrimary,
+    surface = SalviaTokens.Colors.Surface1,
+    onSurface = SalviaTokens.Colors.TextPrimary,
+    surfaceVariant = SalviaTokens.Colors.Surface2,
+    onSurfaceVariant = SalviaTokens.Colors.TextSecondary,
+    outline = SalviaTokens.Colors.Hairline,
+    error = SalviaTokens.Colors.Rose,
     onError = Color.White,
 )
 
@@ -78,8 +78,8 @@ private val SalviaLightColorScheme = lightColorScheme(
 
 val NavaShapes = Shapes(
     extraSmall = RoundedCornerShape(8.dp),
-    small = RoundedCornerShape(12.dp),
-    medium = RoundedCornerShape(16.dp),
+    small = RoundedCornerShape(14.dp),
+    medium = RoundedCornerShape(20.dp),
     large = RoundedCornerShape(22.dp),
     extraLarge = RoundedCornerShape(28.dp),
 )

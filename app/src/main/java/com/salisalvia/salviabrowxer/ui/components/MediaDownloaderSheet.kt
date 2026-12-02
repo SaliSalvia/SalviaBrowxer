@@ -1,6 +1,8 @@
 package com.salisalvia.salviabrowxer.ui.components
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -14,6 +16,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -42,10 +45,12 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -56,10 +61,14 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import coil.compose.AsyncImage
 import com.salisalvia.salviabrowxer.ui.DetectedMedia
 import com.salisalvia.salviabrowxer.ui.MediaQualityOption
 import com.salisalvia.salviabrowxer.ui.i18n.LocalAppStrings
+import com.salisalvia.salviabrowxer.ui.theme.SalviaMotion
+import com.salisalvia.salviabrowxer.ui.theme.SalviaTokens
+import com.salisalvia.salviabrowxer.ui.theme.rememberReduceMotion
 import com.salisalvia.salviabrowxer.ui.theme.ElectricCyan
 import com.salisalvia.salviabrowxer.ui.theme.EmeraldShield
 import com.salisalvia.salviabrowxer.ui.theme.JetBrainsMonoFontFamily
@@ -81,6 +90,9 @@ fun MediaDownloaderSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surface,
+        shape = SalviaTokens.Shapes.Sheet,
+        scrimColor = SalviaTokens.Colors.Scrim,
+        dragHandle = { SalviaSheetDragHandle() },
     ) {
         Column(
             modifier = Modifier
@@ -205,6 +217,27 @@ private fun DetectedMediaCard(
     onDownload: (String, MediaQualityOption) -> Unit,
 ) {
     val s = LocalAppStrings.current
+    val reduceMotion = rememberReduceMotion()
+    val downloadableQualities = media.downloadableQualities
+    var detectionFlashPlayed by rememberSaveable(media.id) { mutableStateOf(false) }
+    var detectionFlashVisible by remember(media.id) { mutableStateOf(false) }
+    LaunchedEffect(media.id, reduceMotion) {
+        if (!reduceMotion && !detectionFlashPlayed) {
+            detectionFlashPlayed = true
+            detectionFlashVisible = true
+            delay(SalviaMotion.Duration.DetectionFlash.toLong())
+            detectionFlashVisible = false
+        }
+    }
+    val cardContainer by animateColorAsState(
+        targetValue = if (detectionFlashVisible && !reduceMotion) {
+            SalviaTokens.Colors.Blue.copy(alpha = 0.18f)
+        } else {
+            MaterialTheme.colorScheme.surfaceVariant
+        },
+        animationSpec = tween(if (reduceMotion) SalviaMotion.Duration.Micro else SalviaMotion.Duration.Short),
+        label = "media_detection_flash",
+    )
     val downloadableQualities = media.downloadableQualities
     var selectedQuality by remember(media.id, downloadableQualities) {
         mutableStateOf(downloadableQualities.firstOrNull())
@@ -215,7 +248,7 @@ private fun DetectedMediaCard(
 
     Surface(
         shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant,
+        color = cardContainer,
         modifier = Modifier
             .fillMaxWidth()
             .border(
@@ -330,17 +363,25 @@ private fun DetectedMediaCard(
                 ) {
                     downloadableQualities.forEach { quality ->
                         val isSelected = selectedQuality?.id == quality.id
+                        val qualityContainer by animateColorAsState(
+                            targetValue = if (isSelected) SalviaTokens.tint18(SalviaTokens.Colors.Blue) else MaterialTheme.colorScheme.surface,
+                            animationSpec = tween(if (reduceMotion) SalviaMotion.Duration.Micro else SalviaMotion.Duration.Quality),
+                            label = "media_quality_surface_${quality.id}",
+                        )
+                        val qualityBorder by animateColorAsState(
+                            targetValue = if (isSelected) SalviaTokens.Colors.Blue.copy(alpha = 0.60f) else MaterialTheme.colorScheme.outline.copy(alpha = 0.4f),
+                            animationSpec = tween(if (reduceMotion) SalviaMotion.Duration.Micro else SalviaMotion.Duration.Quality),
+                            label = "media_quality_border_${quality.id}",
+                        )
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
+                                .heightIn(min = 48.dp)
                                 .clip(RoundedCornerShape(12.dp))
-                                .background(
-                                    if (isSelected) MaterialTheme.colorScheme.primaryContainer
-                                    else MaterialTheme.colorScheme.surface,
-                                )
+                                .background(qualityContainer)
                                 .border(
                                     width = 1.dp,
-                                    color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.4f),
+                                    color = qualityBorder,
                                     shape = RoundedCornerShape(12.dp),
                                 )
                                 .clickable { selectedQuality = quality }
@@ -451,3 +492,4 @@ fun formatBytes(bytes: Long, unknownLabel: String = "Unknown"): String {
         else -> String.format(Locale.US, "%.0f KB", kb)
     }
 }
+

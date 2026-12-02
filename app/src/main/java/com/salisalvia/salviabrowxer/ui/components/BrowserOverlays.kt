@@ -1,12 +1,15 @@
 package com.salisalvia.salviabrowxer.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
@@ -20,12 +23,15 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.salisalvia.salviabrowxer.ui.PageLoadError
 import com.salisalvia.salviabrowxer.ui.i18n.LocalAppStrings
+import com.salisalvia.salviabrowxer.ui.theme.SalviaTokens
 
 /** Browser-owned error page for failed main-frame loads and renderer crashes. */
 @Composable
@@ -43,12 +49,21 @@ fun BrowserErrorPage(
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Icon(
-            imageVector = if (error.isRendererCrash) Icons.Default.ErrorOutline else Icons.Default.CloudOff,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.error,
-            modifier = Modifier.size(56.dp),
-        )
+        Box(
+            modifier = Modifier
+                .size(76.dp)
+                .clip(SalviaTokens.Shapes.Card)
+                .background(MaterialTheme.colorScheme.error.copy(alpha = 0.12f))
+                .border(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.24f), SalviaTokens.Shapes.Card),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = if (error.isRendererCrash) Icons.Default.ErrorOutline else Icons.Default.CloudOff,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.error,
+                modifier = Modifier.size(34.dp),
+            )
+        }
         Spacer(Modifier.height(16.dp))
         Text(
             text = if (error.isRendererCrash) s.errorPageCrashTitle else s.errorPageTitle,
@@ -57,14 +72,18 @@ fun BrowserErrorPage(
         )
         Spacer(Modifier.height(8.dp))
         if (error.url.isNotBlank()) {
-            Text(
-                text = error.url,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center,
-            )
+            androidx.compose.runtime.CompositionLocalProvider(
+                androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr,
+            ) {
+                Text(
+                    text = error.url,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center,
+                )
+            }
             Spacer(Modifier.height(8.dp))
         }
         Text(
@@ -74,7 +93,13 @@ fun BrowserErrorPage(
             textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(24.dp))
-        Button(onClick = onRetry) { Text(s.errorPageRetry) }
+        Button(
+            onClick = onRetry,
+            shape = SalviaTokens.Shapes.Tile,
+            modifier = Modifier.heightIn(min = 48.dp),
+        ) {
+            Text(s.errorPageRetry, fontSize = 14.sp)
+        }
     }
 }
 
@@ -101,6 +126,8 @@ fun PageContextMenuDialog(
     val image = target.imageUrl
     AlertDialog(
         onDismissRequest = onDismiss,
+        shape = SalviaTokens.Shapes.Card,
+        containerColor = MaterialTheme.colorScheme.surface,
         title = {
             Text(
                 text = link ?: image.orEmpty(),
@@ -149,6 +176,8 @@ fun ExternalAppDialog(
     val s = LocalAppStrings.current
     AlertDialog(
         onDismissRequest = onDismiss,
+        shape = SalviaTokens.Shapes.Card,
+        containerColor = MaterialTheme.colorScheme.surface,
         title = { Text(s.externalAppTitle) },
         text = { Text(String.format(s.externalAppBodyFormat, targetLabel)) },
         confirmButton = { Button(onClick = onOpen) { Text(s.externalAppOpen) } },

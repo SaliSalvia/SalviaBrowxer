@@ -4,7 +4,7 @@
   "repository": "https://github.com/SaliSalvia/SalviaBrowxer",
   "android": {
     "namespace": "com.salisalvia.salviabrowxer",
-    "applicationId": "com.salisalvia.salviabrowxer",
+    "applicationId": "com.aistudio.navabrowser.qxmkzt",
     "minSdk": 24,
     "targetSdk": 36
   }

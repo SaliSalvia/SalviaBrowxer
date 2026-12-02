@@ -1,12 +1,7 @@
 package com.salisalvia.salviabrowxer.ui.components
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -58,6 +53,8 @@ import com.salisalvia.salviabrowxer.ui.theme.ObsidianSurface
 import com.salisalvia.salviabrowxer.ui.theme.SapphireBlue
 import com.salisalvia.salviabrowxer.ui.theme.SapphireGlow
 import com.salisalvia.salviabrowxer.ui.theme.StarlightWhite
+import com.salisalvia.salviabrowxer.ui.theme.SalviaMotion
+import com.salisalvia.salviabrowxer.ui.theme.rememberReduceMotion
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -78,6 +75,7 @@ fun FloatingDownloadBubble(
     val s = LocalAppStrings.current
     val density = LocalDensity.current
     val haptic = LocalHapticFeedback.current
+    val reduceMotion = rememberReduceMotion()
     val scope = rememberCoroutineScope()
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
@@ -113,19 +111,18 @@ fun FloatingDownloadBubble(
             }
         }
 
-        val pulseTransition = rememberInfiniteTransition(label = "bubble_pulse")
-        val glowScale by pulseTransition.animateFloat(
-            initialValue = 1f,
-            targetValue = if (hasMedia) 1.09f else 1f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 850),
-                repeatMode = RepeatMode.Reverse,
-            ),
-            label = "glow_scale",
+        val presenceScale by animateFloatAsState(
+            targetValue = when {
+                isDragging && !reduceMotion -> 1.12f
+                hasMedia && !reduceMotion -> 1.04f
+                else -> 1f
+            },
+            animationSpec = if (reduceMotion) tween(100) else SalviaMotion.enter(180),
+            label = "bubble_presence_scale",
         )
         val dragScale by animateFloatAsState(
-            targetValue = if (isDragging) 1.15f else 1f,
-            animationSpec = spring(dampingRatio = 0.65f, stiffness = 400f),
+            targetValue = if (isDragging && !reduceMotion) 1.15f else 1f,
+            animationSpec = if (reduceMotion) tween(SalviaMotion.Duration.Micro) else SalviaMotion.playful(),
             label = "drag_scale",
         )
 
@@ -145,7 +142,7 @@ fun FloatingDownloadBubble(
             modifier = Modifier
                 .offset { IntOffset(offsetX.value.roundToInt(), offsetY.value.roundToInt()) }
                 .size(bubbleSizeDp)
-                .scale(dragScale * glowScale)
+                .scale(dragScale * presenceScale)
                 .alpha(if (hasMedia || isDragging) 1f else 0.78f)
                 .shadow(
                     elevation = if (hasMedia || isDragging) 16.dp else 6.dp,
@@ -175,11 +172,16 @@ fun FloatingDownloadBubble(
                             isDragging = false
                             val center = offsetX.value + bubbleSizePx / 2f
                             val targetEdgeX = if (center < maxWidthPx / 2f) minX else maxX
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             scope.launch {
-                                offsetX.animateTo(
-                                    targetValue = targetEdgeX,
-                                    animationSpec = spring(dampingRatio = 0.68f, stiffness = 360f),
-                                )
+                                if (reduceMotion) {
+                                    offsetX.snapTo(targetEdgeX)
+                                } else {
+                                    offsetX.animateTo(
+                                        targetValue = targetEdgeX,
+                                        animationSpec = SalviaMotion.settle(),
+                                    )
+                                }
                             }
                         },
                         onDragCancel = {
@@ -187,10 +189,14 @@ fun FloatingDownloadBubble(
                             val center = offsetX.value + bubbleSizePx / 2f
                             val targetEdgeX = if (center < maxWidthPx / 2f) minX else maxX
                             scope.launch {
-                                offsetX.animateTo(
-                                    targetValue = targetEdgeX,
-                                    animationSpec = spring(dampingRatio = 0.68f, stiffness = 360f),
-                                )
+                                if (reduceMotion) {
+                                    offsetX.snapTo(targetEdgeX)
+                                } else {
+                                    offsetX.animateTo(
+                                        targetValue = targetEdgeX,
+                                        animationSpec = SalviaMotion.settle(),
+                                    )
+                                }
                             }
                         },
                     )
