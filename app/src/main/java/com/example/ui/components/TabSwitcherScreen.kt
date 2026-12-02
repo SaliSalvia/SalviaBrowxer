@@ -41,9 +41,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -140,31 +137,20 @@ fun TabSwitcherScreen(
                 }
             }
 
-            // Segmented Normal vs Incognito Switcher
-            SingleChoiceSegmentedButtonRow(
+            // Salvia segmented filter — local state and original test tags are preserved.
+            SalviaSegmented(
+                labels = listOf(
+                    String.format(s.normalTabsSegmentFormat, normalTabs.size),
+                    String.format(s.incognitoTabsSegmentFormat, incognitoTabs.size),
+                ),
+                selectedIndex = if (showIncognitoOnly) 1 else 0,
+                onSelect = { showIncognitoOnly = it == 1 },
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp),
-            ) {
-                SegmentedButton(
-                    selected = !showIncognitoOnly,
-                    onClick = { showIncognitoOnly = false },
-                    shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
-                    icon = { Icon(Icons.Default.Language, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                    modifier = Modifier.testTag("segment_normal_tabs"),
-                ) {
-                    Text(String.format(s.normalTabsSegmentFormat, normalTabs.size))
-                }
-                SegmentedButton(
-                    selected = showIncognitoOnly,
-                    onClick = { showIncognitoOnly = true },
-                    shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
-                    icon = { Icon(Icons.Default.VisibilityOff, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                    modifier = Modifier.testTag("segment_incognito_tabs"),
-                ) {
-                    Text(String.format(s.incognitoTabsSegmentFormat, incognitoTabs.size))
-                }
-            }
+                icons = listOf(Icons.Default.Language, Icons.Default.VisibilityOff),
+                itemTestTags = listOf("segment_normal_tabs", "segment_incognito_tabs"),
+            )
 
             Spacer(modifier = Modifier.height(12.dp))
 

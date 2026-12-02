@@ -166,3 +166,11 @@ No add-bookmark callback exists on the start page today; the HTML “+” speed-
 - [ ] TalkBack, 1.3× font scale, 360dp, landscape, light/incognito, and keyboard-open QA — not run on a device/emulator.
 - [ ] adb shell dumpsys gfxinfo, janky-frame percentage and cold-start comparison — no Android device/emulator or Android SDK available.
 - [x] Static scope check: edits in this work remain limited to UI components, theme, i18n and this inventory. Confirm again against main in the final report.
+
+
+## Phase 13 correction — tab filter parity
+
+- Replaced the remaining Material 3 SegmentedButton in TabSwitcherScreen with the shared SalviaSegmented control, matching the custom design language.
+- Kept the same local Normal/Incognito selection state, localized count labels and both existing test tags.
+- Added optional icon and testTag lists to SalviaSegmented with default values (source-compatible), plus radio-group/radio-button semantics and the existing onSelect callback.
+- Tier B segmented haptic is now wired to the existing selection callback and only fires when the selected index changes.

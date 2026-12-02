@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -47,6 +49,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -330,10 +333,13 @@ fun SalviaSegmented(
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    icons: List<ImageVector?> = emptyList(),
+    itemTestTags: List<String?> = emptyList(),
 ) {
     val reduceMotion = rememberReduceMotion()
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val safeIndex = selectedIndex.coerceIn(0, (labels.size - 1).coerceAtLeast(0))
+    val haptics = rememberSalviaHaptics()
     val indicatorPosition by animateFloatAsState(
         targetValue = safeIndex.toFloat(),
         animationSpec = if (reduceMotion) tween(SalviaMotion.Duration.Micro) else SalviaMotion.move(SalviaMotion.Duration.SegmentSlide),
@@ -342,6 +348,7 @@ fun SalviaSegmented(
 
     Row(
         modifier = modifier
+            .selectableGroup()
             .clip(RoundedCornerShape(20.dp))
             .background(SalviaTokens.Colors.Surface1)
             .border(1.dp, SalviaTokens.Colors.HairlineSoft, RoundedCornerShape(20.dp))
@@ -379,22 +386,45 @@ fun SalviaSegmented(
         labels.forEachIndexed { index, label ->
             val selected = index == safeIndex
             val source = remember(index) { MutableInteractionSource() }
+            val itemTag = itemTestTags.getOrNull(index)
             Box(
                 modifier = Modifier
                     .weight(1f)
                     .heightIn(min = 48.dp)
                     .clip(RoundedCornerShape(16.dp))
                     .pressScale(source)
-                    .clickable(interactionSource = source, indication = null) { onSelect(index) }
+                    .selectable(
+                        selected = selected,
+                        role = Role.RadioButton,
+                        interactionSource = source,
+                        indication = null,
+                    ) {
+                        if (index != safeIndex) haptics.tick()
+                        onSelect(index)
+                    }
+                    .then(if (itemTag != null) Modifier.testTag(itemTag) else Modifier)
                     .padding(horizontal = 8.dp, vertical = 11.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(
-                    label,
-                    fontSize = 13.sp,
-                    color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    icons.getOrNull(index)?.let { icon ->
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = null,
+                            tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                    Text(
+                        label,
+                        fontSize = 13.sp,
+                        color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                    )
+                }
             }
         }
     }
