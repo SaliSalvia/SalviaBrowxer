@@ -1,7 +1,12 @@
 package com.example.ui.components
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -19,7 +24,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.filled.DeveloperMode
 import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material3.Icon
@@ -29,25 +33,19 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.ui.BrowserTab
 import com.example.ui.i18n.LocalAppStrings
-import com.example.ui.theme.ChromeSilver
-import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.JetBrainsMonoFontFamily
-import com.example.ui.theme.NebulaMagenta
-import com.example.ui.theme.SapphireGlow
+import com.example.ui.theme.SalviaMotion
+import com.example.ui.theme.SalviaTokens
+import com.example.ui.theme.rememberReduceMotion
 
 @Composable
 fun BrowserBottomBar(
@@ -61,157 +59,114 @@ fun BrowserBottomBar(
     onOpenDevTools: () -> Unit,
 ) {
     val s = LocalAppStrings.current
-    val haptic = LocalHapticFeedback.current
-    val homeScale by animateFloatAsState(
-        targetValue = if (tab.isStartPage) 1.14f else 1f,
-        animationSpec = spring(dampingRatio = 0.65f, stiffness = 420f),
-        label = "home_scale",
-    )
-    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.25f
-    val dockColor = if (!isDark) {
-        MaterialTheme.colorScheme.surface
-    } else if (tab.isStartPage) {
-        MaterialTheme.colorScheme.surface.copy(alpha = 0.66f)
-    } else {
-        MaterialTheme.colorScheme.surface.copy(alpha = 0.96f)
-    }
-
+    val reduceMotion = rememberReduceMotion()
+    val canGoBack = !tab.isStartPage || tab.canGoBack
     Surface(
-        color = dockColor,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .padding(bottom = 14.dp)
+            .navigationBarsPadding()
+            .height(64.dp),
+        color = SalviaTokens.Colors.Surface2.copy(alpha = 0.96f),
+        shape = SalviaTokens.Shapes.Pill,
         tonalElevation = 0.dp,
-        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
-        modifier = Modifier.fillMaxWidth(),
+        shadowElevation = 8.dp,
     ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            PrismHairline(isIncognito = tab.isIncognito, height = 1.dp, alpha = 0.8f)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .padding(horizontal = 10.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 5.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceEvenly,
+        ) {
+            IconButton(
+                onClick = onBack,
+                enabled = canGoBack,
+                modifier = Modifier.weight(1f).size(48.dp).testTag("nav_back_button"),
             ) {
-                IconButton(
-                    onClick = onBack,
-                    enabled = !tab.isStartPage || tab.canGoBack,
-                    modifier = Modifier.testTag("nav_back_button"),
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = s.navBackDesc,
-                        tint = if (!tab.isStartPage || tab.canGoBack) {
-                            MaterialTheme.colorScheme.onSurface
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
-                        },
-                    )
-                }
-
-                IconButton(
-                    onClick = onForward,
-                    enabled = tab.canGoForward,
-                    modifier = Modifier.testTag("nav_forward_button"),
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                        contentDescription = s.navForwardDesc,
-                        tint = if (tab.canGoForward) {
-                            MaterialTheme.colorScheme.onSurface
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
-                        },
-                    )
-                }
-
-                IconButton(
-                    onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onHome()
-                    },
-                    modifier = Modifier.testTag("nav_home_button"),
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(
-                            imageVector = Icons.Default.Home,
-                            contentDescription = s.navHomeDesc,
-                            tint = if (tab.isStartPage) ElectricCyan else MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.scale(homeScale),
-                        )
-                        if (tab.isStartPage) {
-                            Box(
-                                modifier = Modifier
-                                    .padding(top = 2.dp)
-                                    .size(4.dp)
-                                    .clip(CircleShape)
-                                    .background(ElectricCyan),
-                            )
-                        }
-                    }
-                }
-
-                IconButton(
-                    onClick = onOpenExtensions,
-                    modifier = Modifier.testTag("nav_extensions_button"),
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Extension,
-                        contentDescription = s.navExtensionsDesc,
-                        tint = if (tab.isIncognito) MaterialTheme.colorScheme.primary else NebulaMagenta,
-                    )
-                }
-
-                // Tab Switcher Pill [ N ]
+                Icon(
+                    Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = s.navBackDesc,
+                    tint = if (canGoBack) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
+                )
+            }
+            IconButton(
+                onClick = onForward,
+                enabled = tab.canGoForward,
+                modifier = Modifier.weight(1f).size(48.dp).testTag("nav_forward_button"),
+            ) {
+                Icon(
+                    Icons.AutoMirrored.Filled.ArrowForward,
+                    contentDescription = s.navForwardDesc,
+                    tint = if (tab.canGoForward) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
+                )
+            }
+            IconButton(
+                onClick = onHome,
+                modifier = Modifier.weight(1f).size(48.dp).testTag("nav_home_button"),
+            ) {
                 Box(
                     modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .clip(RoundedCornerShape(10.dp))
-                        .clickable {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onOpenTabSwitcher()
-                        }
-                        .padding(8.dp)
-                        .testTag("tab_switcher_button"),
+                        .size(44.dp)
+                        .clip(CircleShape)
+                        .background(if (tab.isStartPage) SalviaTokens.tint18(SalviaTokens.Colors.Blue) else Color.Transparent),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(26.dp)
-                            .border(
-                                width = 1.6.dp,
-                                brush = Brush.linearGradient(
-                                    if (tab.isIncognito) {
-                                        listOf(MaterialTheme.colorScheme.primary, NebulaMagenta)
-                                    } else {
-                                        listOf(ChromeSilver, ElectricCyan, SapphireGlow)
-                                    },
-                                ),
-                                shape = RoundedCornerShape(8.dp),
-                            ),
-                        contentAlignment = Alignment.Center,
-                    ) {
+                    Icon(
+                        Icons.Default.Home,
+                        contentDescription = s.navHomeDesc,
+                        tint = if (tab.isStartPage) SalviaTokens.Colors.Blue else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .minimumInteractiveComponentSize()
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable(onClick = onOpenTabSwitcher)
+                    .testTag("tab_switcher_button"),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(26.dp)
+                        .border(2.dp, MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f), RoundedCornerShape(8.dp)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    AnimatedContent(
+                        targetState = tabCount,
+                        transitionSpec = {
+                            if (reduceMotion) {
+                                fadeIn(tween(SalviaMotion.Duration.Micro)) togetherWith fadeOut(tween(SalviaMotion.Duration.Micro))
+                            } else {
+                                (slideInVertically(tween(SalviaMotion.Duration.Counter)) { height -> height / 2 } + fadeIn(tween(SalviaMotion.Duration.Counter))) togetherWith
+                                    (slideOutVertically(tween(SalviaMotion.Duration.CounterExit)) { height -> -height / 2 } + fadeOut(tween(SalviaMotion.Duration.CounterExit)))
+                            }
+                        },
+                        label = "bottom_bar_tab_count",
+                    ) { count ->
                         Text(
-                            text = tabCount.toString(),
+                            count.toString(),
+                            color = MaterialTheme.colorScheme.onSurface,
                             style = MaterialTheme.typography.labelMedium.copy(
                                 fontFamily = JetBrainsMonoFontFamily,
                                 fontWeight = FontWeight.Bold,
                             ),
-                            color = if (tab.isIncognito) MaterialTheme.colorScheme.primary else ElectricCyan,
                         )
                     }
                 }
-
-                // Quick DevTools Button
-                IconButton(
-                    onClick = onOpenDevTools,
-                    modifier = Modifier.testTag("nav_devtools_button"),
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.DeveloperMode,
-                        contentDescription = s.navDevToolsDesc,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+            }
+            IconButton(
+                onClick = onOpenExtensions,
+                modifier = Modifier.weight(1f).size(48.dp).testTag("nav_extensions_button"),
+            ) {
+                Icon(
+                    Icons.Default.Extension,
+                    contentDescription = s.navExtensionsDesc,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
     }

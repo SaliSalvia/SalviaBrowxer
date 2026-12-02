@@ -38,6 +38,8 @@ import com.example.ui.theme.ObsidianSurface
 import com.example.ui.theme.SapphireBlue
 import com.example.ui.theme.SapphireGlow
 import com.example.ui.theme.StealthViolet
+import com.example.ui.theme.IncognitoBg
+import com.example.ui.theme.SalviaTokens
 
 /**
  * Full-bleed deep cosmic space backdrop using the bespoke starfield nebula image,
@@ -52,111 +54,36 @@ fun CosmicSpaceBackdrop(
     content: @Composable BoxScope.() -> Unit,
 ) {
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.25f
-    val accentPrimary = if (isIncognito) StealthViolet else SapphireBlue
-    val accentSecondary = if (isIncognito) NebulaMagenta else ElectricCyan
-
+    val background = when {
+        !isDark -> MaterialTheme.colorScheme.background
+        isIncognito -> IncognitoBg
+        else -> SalviaTokens.Colors.Bg
+    }
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(if (isDark) ObsidianBg else MaterialTheme.colorScheme.background),
-    ) {
-        // The starfield is the browser's canvas in both themes: full strength on the dark
-        // cosmic chrome, and a faint veil behind the light theme's light scrim so content
-        // stays perfectly readable.
-        Image(
-            painter = painterResource(id = R.drawable.bg_cosmic_space),
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier
-                .fillMaxSize()
-                .alpha(
-                    when {
-                        !isDark -> 0.20f
-                        isIncognito -> 0.74f
-                        else -> 0.94f
-                    },
-                ),
-        )
-
-        if (isDark) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .drawBehind {
-                        drawRect(
-                            brush = Brush.radialGradient(
-                                colors = listOf(
-                                    accentPrimary.copy(alpha = if (isIncognito) 0.20f else 0.16f),
-                                    Color.Transparent,
-                                ),
-                                center = Offset(size.width * 0.5f, size.height * 0.20f),
-                                radius = size.maxDimension * 0.56f,
-                            ),
-                        )
-                        drawRect(
-                            brush = Brush.radialGradient(
-                                colors = listOf(
-                                    accentSecondary.copy(alpha = 0.10f),
-                                    Color.Transparent,
-                                ),
-                                center = Offset(size.width * 0.85f, size.height * 0.58f),
-                                radius = size.maxDimension * 0.44f,
-                            ),
-                        )
-                        drawRect(
-                            brush = Brush.verticalGradient(
-                                colors = listOf(
-                                    ObsidianBg.copy(alpha = 0.34f),
-                                    Color.Transparent,
-                                    ObsidianBg.copy(alpha = 0.56f),
-                                ),
-                            ),
-                        )
-                    },
-            )
-        } else {
-            // Light theme keeps the starfield as a subtle texture instead of a dark canvas.
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(
-                                MaterialTheme.colorScheme.background.copy(alpha = 0.88f),
-                                MaterialTheme.colorScheme.background.copy(alpha = 0.80f),
-                                MaterialTheme.colorScheme.background.copy(alpha = 0.90f),
-                            ),
+            .background(background)
+            .drawBehind {
+                if (isDark) {
+                    val violet = if (isIncognito) StealthViolet else SalviaTokens.Colors.Violet
+                    val blue = if (isIncognito) NebulaMagenta else SalviaTokens.Colors.Blue
+                    drawRect(
+                        brush = Brush.radialGradient(
+                            colors = listOf(violet.copy(alpha = if (isIncognito) 0.38f else 0.32f), Color.Transparent),
+                            center = Offset(0f, -40.dp.toPx()),
+                            radius = 380.dp.toPx(),
                         ),
-                    ),
-            )
-        }
-
-        if (showEmblemWatermark) {
-            val blurModifier = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                Modifier.blur(2.4.dp)
-            } else {
-                Modifier
-            }
-            Image(
-                painter = painterResource(id = R.drawable.salvia_emblem_transparent),
-                contentDescription = null,
-                contentScale = ContentScale.Fit,
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .fillMaxWidth(0.95f)
-                    .widthIn(max = 460.dp)
-                    .aspectRatio(1f)
-                    .then(blurModifier)
-                    .alpha(
-                        when {
-                            !isDark -> 0.08f
-                            isIncognito -> 0.11f
-                            else -> 0.145f
-                        },
-                    ),
-            )
-        }
-
+                    )
+                    drawRect(
+                        brush = Brush.radialGradient(
+                            colors = listOf(blue.copy(alpha = if (isIncognito) 0.28f else 0.22f), Color.Transparent),
+                            center = Offset(size.width, size.height * 0.55f),
+                            radius = 320.dp.toPx(),
+                        ),
+                    )
+                }
+            },
+    ) {
         content()
     }
 }

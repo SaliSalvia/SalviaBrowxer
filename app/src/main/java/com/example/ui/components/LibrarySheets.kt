@@ -58,7 +58,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -88,6 +87,7 @@ import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.EmeraldShield
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.RoseDanger
+import com.example.ui.theme.SalviaTokens
 
 @Composable
 fun DownloadsSheet(
@@ -291,38 +291,46 @@ fun BookmarksSheet(
             }
         },
     ) {
-        LazyColumn(
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-            modifier = Modifier.fillMaxSize(),
-        ) {
-            items(bookmarks, key = { it.id }) { bm ->
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .then(glassCardModifier(cornerRadius = 16.dp))
-                        .clickable {
-                            onOpenUrl(bm.url)
-                            onDismiss()
-                        },
-                ) {
-                    Row(
-                        modifier = Modifier.padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
+        if (bookmarks.isEmpty()) {
+            EmptyStateBox(
+                icon = Icons.Default.Bookmark,
+                title = s.bookmarksEmptyTitle,
+                subtitle = s.bookmarksEmptySubtitle,
+            )
+        } else {
+            LazyColumn(
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                items(bookmarks, key = { it.id }) { bm ->
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .then(glassCardModifier(cornerRadius = 16.dp))
+                            .clickable {
+                                onOpenUrl(bm.url)
+                                onDismiss()
+                            },
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(bm.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(
-                                bm.url,
-                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        IconButton(onClick = { onDeleteBookmark(bm.id) }) {
-                            Icon(Icons.Default.Delete, contentDescription = s.removeBookmarkDesc)
+                        Row(
+                            modifier = Modifier.padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(bm.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(
+                                    bm.url,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            IconButton(onClick = { onDeleteBookmark(bm.id) }) {
+                                Icon(Icons.Default.Delete, contentDescription = s.removeBookmarkDesc)
+                            }
                         }
                     }
                 }
@@ -343,7 +351,7 @@ fun BookmarksSheet(
                     OutlinedTextField(value = url, onValueChange = { url = it }, label = { Text(s.bookmarkUrlLabel) }, singleLine = true)
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
                         Text(s.pinStartPageLabel)
-                        Switch(checked = pinned, onCheckedChange = { pinned = it })
+                        SalviaSwitch(checked = pinned, onCheckedChange = { pinned = it })
                     }
                 }
             },
@@ -447,7 +455,13 @@ fun SiteInfoSheet(
     val host = remember(tab.url) { runCatching { Uri.parse(tab.url).host.orEmpty() }.getOrDefault("") }
     val shieldActiveForSite = adBlockEnabled && !isSiteWhitelisted
 
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surface) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surface,
+        shape = SalviaTokens.Shapes.Sheet,
+        scrimColor = SalviaTokens.Colors.Scrim,
+        dragHandle = { SalviaSheetDragHandle() },
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -479,8 +493,9 @@ fun SiteInfoSheet(
             }
 
             Surface(
-                shape = RoundedCornerShape(16.dp),
+                shape = SalviaTokens.Shapes.Card,
                 color = MaterialTheme.colorScheme.surfaceVariant,
+                border = androidx.compose.foundation.BorderStroke(1.dp, SalviaTokens.Colors.HairlineSoft),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Row(
@@ -508,8 +523,9 @@ fun SiteInfoSheet(
 
             if (!tab.isStartPage && host.isNotBlank()) {
                 Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                    shape = SalviaTokens.Shapes.Tile,
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    border = androidx.compose.foundation.BorderStroke(1.dp, SalviaTokens.Colors.HairlineSoft),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Row(
@@ -532,7 +548,7 @@ fun SiteInfoSheet(
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
-                        Switch(
+                        SalviaSwitch(
                             checked = shieldActiveForSite,
                             onCheckedChange = {
                                 onToggleSiteAdBlock(host)
@@ -694,7 +710,7 @@ fun SettingsSheet(
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
                 Text(s.whitelistModeLabel, style = MaterialTheme.typography.bodySmall)
-                Switch(checked = newRuleIsWhitelist, onCheckedChange = { newRuleIsWhitelist = it })
+                SalviaSwitch(checked = newRuleIsWhitelist, onCheckedChange = { newRuleIsWhitelist = it })
             }
             customAdRules.forEach { rule ->
                 Row(
@@ -743,7 +759,10 @@ private fun FullSheetScaffold(
     content: @Composable () -> Unit,
 ) {
     val s = LocalAppStrings.current
-    CosmicSpaceBackdrop {
+    Surface(
+        modifier = Modifier.fillMaxSize(),
+        color = MaterialTheme.colorScheme.surface,
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -753,14 +772,29 @@ private fun FullSheetScaffold(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.65f))
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Icon(icon, contentDescription = null, tint = ElectricCyan)
-                    Text(title, style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(SalviaTokens.Shapes.Chip)
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f))
+                            .border(1.dp, SalviaTokens.Colors.HairlineSoft, SalviaTokens.Shapes.Chip),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    }
+                    Text(
+                        title,
+                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     trailingAction()
@@ -769,7 +803,7 @@ private fun FullSheetScaffold(
                     }
                 }
             }
-            PrismHairline(alpha = 0.8f)
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.22f))
             Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                 content()
             }
@@ -783,10 +817,30 @@ private fun EmptyStateBox(
     title: String,
     subtitle: String,
 ) {
-    Box(modifier = Modifier.fillMaxSize().padding(28.dp), contentAlignment = Alignment.Center) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(52.dp))
-            Text(title, style = MaterialTheme.typography.titleMedium)
+    Box(
+        modifier = Modifier.fillMaxSize().padding(28.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(76.dp)
+                    .clip(SalviaTokens.Shapes.Card)
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
+                    .border(1.dp, SalviaTokens.Colors.HairlineSoft, SalviaTokens.Shapes.Card),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    icon,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(32.dp),
+                )
+            }
+            Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
@@ -819,6 +873,7 @@ private fun SettingsSwitchRow(
             Text(title, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium))
             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
+        SalviaSwitch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }
+

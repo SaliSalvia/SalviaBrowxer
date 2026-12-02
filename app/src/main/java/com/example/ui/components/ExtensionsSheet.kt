@@ -44,7 +44,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -298,7 +297,7 @@ private fun ExtensionCard(
                     )
                 }
                 if (extension.isInstalled) {
-                    Switch(
+                    SalviaSwitch(
                         checked = extension.isEnabled,
                         onCheckedChange = onToggleEnabled,
                         modifier = Modifier.testTag("switch_ext_${extension.id}"),

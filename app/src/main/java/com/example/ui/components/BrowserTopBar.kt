@@ -1,11 +1,17 @@
 package com.example.ui.components
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -16,6 +22,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -47,14 +55,13 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
@@ -65,16 +72,21 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -89,7 +101,11 @@ import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.SapphireBlue
 import com.example.ui.theme.SapphireGlow
+import com.example.ui.theme.SalviaMotion
+import com.example.ui.theme.SalviaTokens
+import com.example.ui.theme.rememberReduceMotion
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BrowserTopBar(
     tab: BrowserTab,
@@ -111,6 +127,7 @@ fun BrowserTopBar(
     onToggleReaderMode: () -> Unit = {},
 ) {
     val s = LocalAppStrings.current
+    val reduceMotion = rememberReduceMotion()
     val focusManager = LocalFocusManager.current
     var urlInput by remember(tab.id, tab.url) { mutableStateOf(tab.url) }
     var isFocused by remember { mutableStateOf(false) }
@@ -123,13 +140,7 @@ fun BrowserTopBar(
     }
 
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.25f
-    val barColor = if (!isDark) {
-        MaterialTheme.colorScheme.surface
-    } else if (tab.isStartPage) {
-        MaterialTheme.colorScheme.surface.copy(alpha = 0.62f)
-    } else {
-        MaterialTheme.colorScheme.surface.copy(alpha = 0.96f)
-    }
+    val barColor = if (!isDark) MaterialTheme.colorScheme.surface else SalviaTokens.Colors.Bg.copy(alpha = 0.94f)
 
     Surface(
         color = barColor,
@@ -148,24 +159,20 @@ fun BrowserTopBar(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    // Shield / Incognito / Security Icon Pill
+                    // Shield colour communicates protection state; the existing site-info action is unchanged.
+                    val shieldAccent = when {
+                        tab.isIncognito -> SalviaTokens.Colors.Violet
+                        !tab.isSecureHttps && !tab.isStartPage -> SalviaTokens.Colors.Rose
+                        adBlockEnabled -> SalviaTokens.Colors.Green
+                        else -> SalviaTokens.Colors.Amber
+                    }
                     Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = if (tab.isIncognito) {
-                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f)
-                        } else if (adBlockEnabled) {
-                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f)
-                        } else {
-                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f)
-                        },
+                        shape = SalviaTokens.Shapes.Chip,
+                        color = shieldAccent.copy(alpha = 0.14f),
+                        border = BorderStroke(1.dp, shieldAccent.copy(alpha = 0.34f)),
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
-                            .clip(RoundedCornerShape(16.dp))
-                            .border(
-                                0.9.dp,
-                                if (adBlockEnabled) ElectricCyan.copy(alpha = 0.45f) else MaterialTheme.colorScheme.outline.copy(alpha = 0.3f),
-                                RoundedCornerShape(16.dp),
-                            )
+                            .clip(SalviaTokens.Shapes.Chip)
                             .clickable { onOpenSheet(ActiveSheet.SITE_INFO) }
                             .testTag("site_shield_button"),
                     ) {
@@ -181,23 +188,36 @@ fun BrowserTopBar(
                                     else -> Icons.Default.Warning
                                 },
                                 contentDescription = s.securityStatusDesc,
-                                tint = when {
-                                    tab.isIncognito -> MaterialTheme.colorScheme.primary
-                                    tab.isSecureHttps || tab.isStartPage -> ElectricCyan
-                                    else -> MaterialTheme.colorScheme.tertiary
-                                },
+                                tint = shieldAccent,
                                 modifier = Modifier.size(18.dp),
                             )
-                            if (tab.totalBlockedOnTab > 0) {
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text(
-                                    text = tab.totalBlockedOnTab.toString(),
-                                    style = MaterialTheme.typography.labelSmall.copy(
-                                        fontFamily = JetBrainsMonoFontFamily,
-                                        fontWeight = FontWeight.Bold,
-                                    ),
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                )
+                            AnimatedContent(
+                                targetState = tab.totalBlockedOnTab,
+                                transitionSpec = {
+                                    if (reduceMotion) {
+                                        fadeIn(tween(SalviaMotion.Duration.Micro)) togetherWith fadeOut(tween(SalviaMotion.Duration.Micro))
+                                    } else {
+                                        (slideInVertically(tween(SalviaMotion.Duration.Counter)) { height -> height / 3 } + fadeIn(tween(SalviaMotion.Duration.Counter))) togetherWith
+                                            (slideOutVertically(tween(SalviaMotion.Duration.Micro)) { height -> -height / 3 } + fadeOut(tween(SalviaMotion.Duration.Micro)))
+                                    }
+                                },
+                                label = "shield_blocked_count",
+                            ) { blockedCount ->
+                                if (blockedCount > 0) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text(
+                                            text = blockedCount.toString(),
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontFamily = JetBrainsMonoFontFamily,
+                                                fontWeight = FontWeight.Bold,
+                                            ),
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -205,21 +225,21 @@ fun BrowserTopBar(
                     // Omnibox URL / Search Field
                     val omniboxBorderColor by animateColorAsState(
                         targetValue = if (isFocused) ElectricCyan else SapphireGlow.copy(alpha = 0.45f),
-                        animationSpec = tween(180),
+                        animationSpec = tween(SalviaMotion.Duration.Short),
                         label = "omnibox_border",
                     )
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .height(44.dp)
-                            .clip(RoundedCornerShape(22.dp))
-                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (tab.isStartPage && isDark) 0.78f else 0.96f))
+                            .height(48.dp)
+                            .clip(SalviaTokens.Shapes.Field)
+                            .background(SalviaTokens.Colors.Surface2)
                             .border(
                                 width = if (isFocused) 1.5.dp else 1.dp,
                                 color = omniboxBorderColor,
-                                shape = RoundedCornerShape(22.dp),
+                                shape = SalviaTokens.Shapes.Field,
                             )
-                            .padding(horizontal = 12.dp),
+                            .padding(start = 16.dp, end = 8.dp),
                         contentAlignment = Alignment.CenterStart,
                     ) {
                         Row(
@@ -318,129 +338,6 @@ fun BrowserTopBar(
                     }
                 }
 
-                // Overflow Menu
-                Box {
-                    IconButton(
-                        onClick = { menuExpanded = true },
-                        modifier = Modifier.testTag("browser_menu_button"),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.MoreVert,
-                            contentDescription = s.browserMenuDesc,
-                            tint = MaterialTheme.colorScheme.onSurface,
-                        )
-                    }
-
-                    DropdownMenu(
-                        expanded = menuExpanded,
-                        onDismissRequest = { menuExpanded = false },
-                        containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                    ) {
-                        DropdownMenuItem(
-                            text = { Text(s.menuNewIncognitoTab) },
-                            leadingIcon = { Icon(Icons.Default.VisibilityOff, contentDescription = null) },
-                            onClick = {
-                                menuExpanded = false
-                                onCreateIncognitoTab()
-                            },
-                        )
-                        if (!tab.isStartPage) {
-                            DropdownMenuItem(
-                                text = { Text(if (isBookmarked) s.menuRemoveBookmark else s.menuAddBookmark) },
-                                leadingIcon = {
-                                    Icon(
-                                        if (isBookmarked) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
-                                        contentDescription = null,
-                                    )
-                                },
-                                onClick = {
-                                    menuExpanded = false
-                                    onToggleBookmark()
-                                },
-                            )
-                            DropdownMenuItem(
-                                text = { Text(if (tab.isDesktopMode) s.menuMobileView else s.menuDesktopView) },
-                                leadingIcon = {
-                                    Icon(
-                                        if (tab.isDesktopMode) Icons.Default.PhoneAndroid else Icons.Default.Computer,
-                                        contentDescription = null,
-                                    )
-                                },
-                                onClick = {
-                                    menuExpanded = false
-                                    onToggleDesktopMode()
-                                },
-                            )
-                            DropdownMenuItem(
-                                text = { Text(s.menuFindInPage) },
-                                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                                onClick = {
-                                    menuExpanded = false
-                                    onOpenSheet(ActiveSheet.FIND_IN_PAGE)
-                                },
-                            )
-                            DropdownMenuItem(
-                                text = { Text(if (tab.isReaderMode) s.menuExitReaderMode else s.menuReaderMode) },
-                                leadingIcon = { Icon(Icons.AutoMirrored.Filled.ChromeReaderMode, contentDescription = null) },
-                                onClick = {
-                                    menuExpanded = false
-                                    onToggleReaderMode()
-                                },
-                            )
-                            DropdownMenuItem(
-                                text = { Text(s.menuSharePage) },
-                                leadingIcon = { Icon(Icons.Default.Share, contentDescription = null) },
-                                onClick = {
-                                    menuExpanded = false
-                                    onSharePage()
-                                },
-                            )
-                        }
-                        HorizontalDivider()
-                        DropdownMenuItem(
-                            text = { Text(s.menuBookmarks) },
-                            leadingIcon = { Icon(Icons.Default.Bookmark, contentDescription = null) },
-                            onClick = {
-                                menuExpanded = false
-                                onOpenSheet(ActiveSheet.BOOKMARKS)
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text(s.menuHistory) },
-                            leadingIcon = { Icon(Icons.Default.History, contentDescription = null) },
-                            onClick = {
-                                menuExpanded = false
-                                onOpenSheet(ActiveSheet.HISTORY)
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text(s.menuDownloads) },
-                            leadingIcon = { Icon(Icons.Default.Download, contentDescription = null) },
-                            onClick = {
-                                menuExpanded = false
-                                onOpenSheet(ActiveSheet.DOWNLOADS)
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text(s.menuDevTools) },
-                            leadingIcon = { Icon(Icons.Default.DeveloperMode, contentDescription = null) },
-                            onClick = {
-                                menuExpanded = false
-                                onOpenSheet(ActiveSheet.DEVTOOLS)
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text(s.menuSettings) },
-                            leadingIcon = { Icon(Icons.Default.Settings, contentDescription = null) },
-                            onClick = {
-                                menuExpanded = false
-                                onOpenSheet(ActiveSheet.SETTINGS)
-                            },
-                        )
-                    }
-                }
-            }
-
             // Find in page inline bar
             AnimatedVisibility(visible = findInPageActive) {
                 Row(
@@ -483,7 +380,7 @@ fun BrowserTopBar(
             // Smooth animated loading progress line
             val animatedProgress by animateFloatAsState(
                 targetValue = (tab.progress.coerceIn(5, 100)) / 100f,
-                animationSpec = tween(durationMillis = 160),
+                animationSpec = tween(durationMillis = SalviaMotion.Duration.Progress),
                 label = "page_progress",
             )
             AnimatedVisibility(
@@ -493,19 +390,314 @@ fun BrowserTopBar(
             ) {
                 Column {
                     Spacer(modifier = Modifier.height(4.dp))
-                    LinearProgressIndicator(
-                        progress = { animatedProgress },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(2.5.dp)
-                            .clip(RoundedCornerShape(2.dp)),
-                        color = ElectricCyan,
-                        trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                    SalviaBrowserProgressTrack(
+                        progress = animatedProgress,
+                        isIncognito = tab.isIncognito,
+                        modifier = Modifier.fillMaxWidth(),
                     )
                 }
             }
         }
             PrismHairline(isIncognito = tab.isIncognito, height = 1.dp, alpha = 0.8f)
+        }
+    }
+    if (menuExpanded) {
+        BrowserMenuSheet(
+            tab = tab,
+            isBookmarked = isBookmarked,
+            onDismiss = { menuExpanded = false },
+            onOpenSheet = onOpenSheet,
+            onToggleBookmark = onToggleBookmark,
+            onToggleDesktopMode = onToggleDesktopMode,
+            onCreateIncognitoTab = onCreateIncognitoTab,
+            onSharePage = onSharePage,
+            onToggleReaderMode = onToggleReaderMode,
+        )
+    }
+
+}
+
+
+private data class BrowserMenuTileSpec(
+    val icon: ImageVector,
+    val title: String,
+    val onClick: () -> Unit,
+)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun BrowserMenuSheet(
+    tab: BrowserTab,
+    isBookmarked: Boolean,
+    onDismiss: () -> Unit,
+    onOpenSheet: (ActiveSheet) -> Unit,
+    onToggleBookmark: () -> Unit,
+    onToggleDesktopMode: () -> Unit,
+    onCreateIncognitoTab: () -> Unit,
+    onSharePage: () -> Unit,
+    onToggleReaderMode: () -> Unit,
+) {
+    val s = LocalAppStrings.current
+    val reduceMotion = rememberReduceMotion()
+    var menuItemsVisible by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { menuItemsVisible = true }
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    fun perform(action: () -> Unit) {
+        onDismiss()
+        action()
+    }
+
+    val tiles = listOf(
+        BrowserMenuTileSpec(Icons.Default.Bookmark, s.menuBookmarks) { perform { onOpenSheet(ActiveSheet.BOOKMARKS) } },
+        BrowserMenuTileSpec(Icons.Default.History, s.menuHistory) { perform { onOpenSheet(ActiveSheet.HISTORY) } },
+        BrowserMenuTileSpec(Icons.Default.Download, s.menuDownloads) { perform { onOpenSheet(ActiveSheet.DOWNLOADS) } },
+        BrowserMenuTileSpec(Icons.Default.Extension, s.extensionsDesc) { perform { onOpenSheet(ActiveSheet.EXTENSIONS) } },
+        BrowserMenuTileSpec(Icons.Default.DeveloperMode, s.menuDevTools) { perform { onOpenSheet(ActiveSheet.DEVTOOLS) } },
+        BrowserMenuTileSpec(
+            if (tab.isDesktopMode) Icons.Default.PhoneAndroid else Icons.Default.Computer,
+            if (tab.isDesktopMode) s.menuMobileView else s.menuDesktopView,
+        ) { perform(onToggleDesktopMode) },
+        BrowserMenuTileSpec(Icons.Default.Share, s.menuSharePage) { perform(onSharePage) },
+        BrowserMenuTileSpec(Icons.Default.Settings, s.menuSettings) { perform { onOpenSheet(ActiveSheet.SETTINGS) } },
+    )
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surface,
+        shape = SalviaTokens.Shapes.Sheet,
+        scrimColor = SalviaTokens.Colors.Scrim,
+        dragHandle = { SalviaSheetDragHandle() },
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = s.browserMenuDesc,
+                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = "SalviaBrowxer",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                SalviaIconButton(
+                    icon = Icons.Default.Close,
+                    contentDescription = s.closeDesc,
+                    onClick = onDismiss,
+                )
+            }
+
+            PrismHairline(height = 1.dp, alpha = 0.55f)
+
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                tiles.chunked(4).forEachIndexed { rowIndex, rowTiles ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        rowTiles.forEachIndexed { columnIndex, tile ->
+                            val itemIndex = rowIndex * 4 + columnIndex
+                            val delay = if (reduceMotion) 0 else SalviaMotion.Duration.MenuStaggerStart + itemIndex * SalviaMotion.Duration.MenuStaggerStep
+                            AnimatedVisibility(
+                                visible = menuItemsVisible,
+                                modifier = Modifier.weight(1f),
+                                enter = if (reduceMotion) {
+                                    fadeIn(tween(SalviaMotion.Duration.Micro))
+                                } else {
+                                    fadeIn(tween(SalviaMotion.Duration.Short, delayMillis = delay)) +
+                                        slideInVertically(
+                                            animationSpec = tween(SalviaMotion.Duration.MenuEnter, delayMillis = delay),
+                                        ) { fullHeight -> fullHeight / 7 }
+                                },
+                            ) {
+                                BrowserMenuTile(
+                                    tile = tile,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            AnimatedVisibility(
+                visible = menuItemsVisible,
+                enter = if (reduceMotion) {
+                    fadeIn(tween(SalviaMotion.Duration.Micro))
+                } else {
+                    fadeIn(
+                        tween(
+                            SalviaMotion.Duration.Short,
+                            delayMillis = SalviaMotion.Duration.MenuStaggerStart +
+                                8 * SalviaMotion.Duration.MenuStaggerStep,
+                        ),
+                    )
+                },
+            ) {
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    shape = SalviaTokens.Shapes.Card,
+                    border = BorderStroke(1.dp, SalviaTokens.Colors.HairlineSoft),
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+                    BrowserMenuRow(
+                        icon = Icons.Default.VisibilityOff,
+                        title = s.menuNewIncognitoTab,
+                        onClick = { perform(onCreateIncognitoTab) },
+                    )
+                    if (!tab.isStartPage) {
+                        BrowserMenuRow(
+                            icon = if (isBookmarked) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
+                            title = if (isBookmarked) s.menuRemoveBookmark else s.menuAddBookmark,
+                            onClick = { perform(onToggleBookmark) },
+                        )
+                        BrowserMenuRow(
+                            icon = Icons.Default.Search,
+                            title = s.menuFindInPage,
+                            onClick = { perform { onOpenSheet(ActiveSheet.FIND_IN_PAGE) } },
+                        )
+                        BrowserMenuRow(
+                            icon = Icons.AutoMirrored.Filled.ChromeReaderMode,
+                            title = if (tab.isReaderMode) s.menuExitReaderMode else s.menuReaderMode,
+                            onClick = { perform(onToggleReaderMode) },
+                        )
+                    }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BrowserMenuTile(
+    tile: BrowserMenuTileSpec,
+    modifier: Modifier = Modifier,
+) {
+    val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    Column(
+        modifier = modifier
+            .heightIn(min = 88.dp)
+            .clip(SalviaTokens.Shapes.Tile)
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f), SalviaTokens.Shapes.Tile)
+            .clickable(interactionSource = source, indication = null, role = Role.Button, onClick = tile.onClick)
+            .padding(horizontal = 8.dp, vertical = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(38.dp)
+                .clip(RoundedCornerShape(13.dp))
+                .background(MaterialTheme.colorScheme.primaryContainer),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(tile.icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+        }
+        Text(
+            text = tile.title,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        )
+    }
+}
+
+@Composable
+private fun BrowserMenuRow(
+    icon: ImageVector,
+    title: String,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 52.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+        Text(
+            text = title,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+
+@Composable
+private fun SalviaBrowserProgressTrack(
+    progress: Float,
+    isIncognito: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val accent = if (isIncognito) SalviaTokens.Colors.Violet else SalviaTokens.Colors.Blue
+    val trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.07f)
+    Canvas(modifier = modifier.height(12.dp)) {
+        val centerY = size.height / 2f
+        val thickness = 3.dp.toPx()
+        drawLine(
+            color = trackColor,
+            start = Offset(0f, centerY),
+            end = Offset(size.width, centerY),
+            strokeWidth = thickness,
+            cap = StrokeCap.Round,
+        )
+        val fillWidth = size.width * progress.coerceIn(0f, 1f)
+        if (fillWidth > 0f) {
+            val startX = if (isRtl) size.width else 0f
+            val endX = if (isRtl) size.width - fillWidth else fillWidth
+            val gradient = Brush.linearGradient(
+                colors = if (isIncognito) {
+                    listOf(SalviaTokens.Colors.Violet, SalviaTokens.Colors.Pink)
+                } else {
+                    listOf(SalviaTokens.Colors.Cyan, SalviaTokens.Colors.Blue)
+                },
+                start = Offset(startX, centerY),
+                end = Offset(endX, centerY),
+            )
+            drawLine(
+                brush = gradient,
+                start = Offset(startX, centerY),
+                end = Offset(endX, centerY),
+                strokeWidth = thickness,
+                cap = StrokeCap.Round,
+            )
+            val sparkCenter = Offset(endX, centerY)
+            val sparkRadius = 10.dp.toPx()
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(accent.copy(alpha = 0.52f), Color.Transparent),
+                    center = sparkCenter,
+                    radius = sparkRadius,
+                ),
+                radius = sparkRadius,
+                center = sparkCenter,
+            )
+            drawCircle(color = Color.White, radius = 1.5.dp.toPx(), center = sparkCenter)
         }
     }
 }

@@ -2,11 +2,13 @@ package com.example.ui.components
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,6 +21,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -38,25 +41,29 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -74,6 +81,11 @@ import com.example.ui.theme.SapphireBlue
 import com.example.ui.theme.SapphireGlow
 import com.example.ui.theme.StarlightWhite
 import com.example.ui.theme.StealthViolet
+import com.example.ui.theme.SalviaMotion
+import com.example.ui.theme.rememberReduceMotion
+import kotlinx.coroutines.launch
+import kotlin.math.abs
+import kotlin.math.sign
 
 @Composable
 fun TabSwitcherScreen(
@@ -125,31 +137,20 @@ fun TabSwitcherScreen(
                 }
             }
 
-            // Segmented Normal vs Incognito Switcher
-            SingleChoiceSegmentedButtonRow(
+            // Salvia segmented filter — local state and original test tags are preserved.
+            SalviaSegmented(
+                labels = listOf(
+                    String.format(s.normalTabsSegmentFormat, normalTabs.size),
+                    String.format(s.incognitoTabsSegmentFormat, incognitoTabs.size),
+                ),
+                selectedIndex = if (showIncognitoOnly) 1 else 0,
+                onSelect = { showIncognitoOnly = it == 1 },
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp),
-            ) {
-                SegmentedButton(
-                    selected = !showIncognitoOnly,
-                    onClick = { showIncognitoOnly = false },
-                    shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
-                    icon = { Icon(Icons.Default.Language, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                    modifier = Modifier.testTag("segment_normal_tabs"),
-                ) {
-                    Text(String.format(s.normalTabsSegmentFormat, normalTabs.size))
-                }
-                SegmentedButton(
-                    selected = showIncognitoOnly,
-                    onClick = { showIncognitoOnly = true },
-                    shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
-                    icon = { Icon(Icons.Default.VisibilityOff, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                    modifier = Modifier.testTag("segment_incognito_tabs"),
-                ) {
-                    Text(String.format(s.incognitoTabsSegmentFormat, incognitoTabs.size))
-                }
-            }
+                icons = listOf(Icons.Default.Language, Icons.Default.VisibilityOff),
+                itemTestTags = listOf("segment_normal_tabs", "segment_incognito_tabs"),
+            )
 
             Spacer(modifier = Modifier.height(12.dp))
 
@@ -292,6 +293,11 @@ private fun TabGridCard(
 ) {
     val s = LocalAppStrings.current
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.25f
+    val swipeOffset = remember(tab.id) { Animatable(0f) }
+    var cardWidthPx by remember(tab.id) { mutableFloatStateOf(0f) }
+    val scope = rememberCoroutineScope()
+    val haptic = LocalHapticFeedback.current
+    val reduceMotion = rememberReduceMotion()
     val targetBorder = when {
         isActive && tab.isIncognito -> StealthViolet
         isActive -> ElectricCyan
@@ -299,7 +305,7 @@ private fun TabGridCard(
     }
     val borderColor by animateColorAsState(
         targetValue = targetBorder,
-        animationSpec = tween(180),
+        animationSpec = if (reduceMotion) tween(SalviaMotion.Duration.Micro) else SalviaMotion.move(SalviaMotion.Duration.Short),
         label = "tab_border",
     )
     val cardBrush = when {
@@ -312,7 +318,66 @@ private fun TabGridCard(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(148.dp)
+            .height(156.dp)
+            .onSizeChanged { cardWidthPx = it.width.toFloat() }
+            .graphicsLayer {
+                translationX = swipeOffset.value
+                alpha = if (cardWidthPx > 0f) {
+                    1f - (abs(swipeOffset.value) / cardWidthPx).coerceIn(0f, 1f) * 0.28f
+                } else 1f
+            }
+            .pointerInput(tab.id, cardWidthPx) {
+                detectHorizontalDragGestures(
+                    onHorizontalDrag = { change, dragAmount ->
+                        change.consume()
+                        scope.launch {
+                            swipeOffset.snapTo(
+                                (swipeOffset.value + dragAmount).coerceIn(-cardWidthPx, cardWidthPx),
+                            )
+                        }
+                    },
+                    onDragEnd = {
+                        val distance = swipeOffset.value
+                        if (cardWidthPx > 0f && abs(distance) >= cardWidthPx * 0.35f) {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            scope.launch {
+                                if (reduceMotion) {
+                                    onClose()
+                                } else {
+                                    swipeOffset.animateTo(
+                                        targetValue = sign(distance) * cardWidthPx * 1.15f,
+                                        animationSpec = SalviaMotion.exit(150),
+                                    )
+                                    onClose()
+                                }
+                            }
+                        } else {
+                            scope.launch {
+                                if (reduceMotion) {
+                                    swipeOffset.snapTo(0f)
+                                } else {
+                                    swipeOffset.animateTo(
+                                        targetValue = 0f,
+                                        animationSpec = SalviaMotion.settle(),
+                                    )
+                                }
+                            }
+                        }
+                    },
+                    onDragCancel = {
+                        scope.launch {
+                            if (reduceMotion) {
+                                swipeOffset.snapTo(0f)
+                            } else {
+                                swipeOffset.animateTo(
+                                    targetValue = 0f,
+                                    animationSpec = SalviaMotion.settle(),
+                                )
+                            }
+                        }
+                    },
+                )
+            }
             .clip(RoundedCornerShape(20.dp))
             .background(cardBrush)
             .border(
@@ -363,7 +428,7 @@ private fun TabGridCard(
                 }
                 IconButton(
                     onClick = onClose,
-                    modifier = Modifier.size(28.dp),
+                    modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
                 ) {
                     Icon(
                         imageVector = Icons.Default.Close,
