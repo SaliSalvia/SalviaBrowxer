@@ -1,0 +1,103 @@
+package com.example.ui.theme
+
+import android.provider.Settings
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+
+object SalviaMotion {
+    object Duration {
+        const val Micro = 100
+        const val Short = 180
+        const val Medium = 280
+        const val Long = 400
+    }
+
+    val EmphasizedDecelerate = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
+    val EmphasizedAccelerate = CubicBezierEasing(0.3f, 0f, 0.8f, 0.15f)
+    val Standard = CubicBezierEasing(0.2f, 0f, 0f, 1f)
+
+    fun <T> enter(ms: Int = Duration.Medium) = tween<T>(ms, easing = EmphasizedDecelerate)
+    fun <T> exit(ms: Int = Duration.Short) = tween<T>(ms, easing = EmphasizedAccelerate)
+    fun <T> move(ms: Int = Duration.Medium) = tween<T>(ms, easing = Standard)
+    fun <T> settle() = spring<T>(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow)
+    fun <T> playful() = spring<T>(dampingRatio = 0.60f, stiffness = Spring.StiffnessMedium)
+    fun <T> press() = spring<T>(dampingRatio = 0.70f, stiffness = Spring.StiffnessHigh)
+}
+
+@Composable
+fun rememberReduceMotion(): Boolean {
+    val context = LocalContext.current
+    return remember(context) {
+        runCatching {
+            Settings.Global.getFloat(
+                context.contentResolver,
+                Settings.Global.ANIMATOR_DURATION_SCALE,
+                1f,
+            ) == 0f
+        }.getOrDefault(false)
+    }
+}
+
+fun Modifier.pressScale(
+    source: MutableInteractionSource,
+    pressed: Float = 0.96f,
+): Modifier = composed {
+    val isPressed by source.collectIsPressedAsState()
+    val reduceMotion = rememberReduceMotion()
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed && !reduceMotion) pressed else 1f,
+        animationSpec = SalviaMotion.press(),
+        label = "salvia_press_scale",
+    )
+    graphicsLayer {
+        scaleX = scale
+        scaleY = scale
+    }
+}
+
+fun Modifier.aura(
+    color: Color = SalviaTokens.Colors.Blue,
+    spread: Dp = 28.dp,
+    alpha: Float = 0.45f,
+): Modifier = drawBehind {
+    val radius = size.maxDimension / 2f + spread.toPx()
+    drawCircle(
+        brush = Brush.radialGradient(
+            colors = listOf(color.copy(alpha = alpha), Color.Transparent),
+            center = center,
+            radius = radius,
+        ),
+        radius = radius,
+    )
+}
+
+class SalviaHaptics(private val feedback: HapticFeedback) {
+    fun tick() = feedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+    fun strong() = feedback.performHapticFeedback(HapticFeedbackType.LongPress)
+}
+
+@Composable
+fun rememberSalviaHaptics(): SalviaHaptics {
+    val feedback = LocalHapticFeedback.current
+    return remember(feedback) { SalviaHaptics(feedback) }
+}
