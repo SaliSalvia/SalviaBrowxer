@@ -51,6 +51,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.tooling.preview.Preview
+import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.theme.SalviaMotion
 import com.example.ui.theme.SalviaTokens
 import com.example.ui.theme.pressScale
@@ -271,6 +272,7 @@ fun SalviaSheetHeader(
     subtitle: String? = null,
     onClose: () -> Unit,
 ) {
+    val strings = LocalAppStrings.current
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -284,7 +286,7 @@ fun SalviaSheetHeader(
         }
         SalviaIconButton(
             icon = androidx.compose.material.icons.Icons.Default.Close,
-            contentDescription = null,
+            contentDescription = strings.closeDesc,
             onClick = onClose,
         )
     }
@@ -334,7 +336,7 @@ fun SalviaSegmented(
     val safeIndex = selectedIndex.coerceIn(0, (labels.size - 1).coerceAtLeast(0))
     val indicatorPosition by animateFloatAsState(
         targetValue = safeIndex.toFloat(),
-        animationSpec = if (reduceMotion) tween(SalviaMotion.Duration.Micro) else SalviaMotion.move(220),
+        animationSpec = if (reduceMotion) tween(SalviaMotion.Duration.Micro) else SalviaMotion.move(SalviaMotion.Duration.SegmentSlide),
         label = "salvia_segment_indicator",
     )
 

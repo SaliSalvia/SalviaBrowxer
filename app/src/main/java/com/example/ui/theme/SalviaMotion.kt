@@ -30,6 +30,15 @@ object SalviaMotion {
         const val Short = 180
         const val Medium = 280
         const val Long = 400
+        const val Counter = 160
+        const val CounterExit = 120
+        const val SegmentSlide = 220
+        const val MenuEnter = 180
+        const val MenuStaggerStart = 40
+        const val MenuStaggerStep = 20
+        const val DetectionFlash = 600
+        const val Quality = 160
+        const val Progress = 160
     }
 
     val EmphasizedDecelerate = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)

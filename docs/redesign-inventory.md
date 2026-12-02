@@ -133,3 +133,36 @@ No add-bookmark callback exists on the start page today; the HTML “+” speed-
 - [x] Browser menu's eight existing action tiles enter with a short stagger (A); Reduce Motion uses a simple 100ms fade.
 - [ ] Start-page entrance, tab grid reflow and media-download completion choreography remain unverified/incomplete: the code needs device/render comparison and, for completion rings/checkmarks, a progress/completion callback that is not exposed by the current sheet.
 - [x] Shared UI kit has 390×844 dp dark previews for both Persian RTL and English LTR. These previews are source additions only; they have not been rendered in Android Studio in this environment.
+
+
+## Phase 13 progress and acceptance record (2026-12-03)
+
+### A — visual and motion work
+- [x] Shared SalviaSwitch now covers the remaining Extensions toggle.
+- [x] New-media cards flash the Salvia blue tint once per media ID, only when Reduce Motion is off; the animation is driven by the existing detected-media list and does not invent download progress.
+- [x] Quality selection and tab/shield counters use the shared duration tokens and simplify to 100ms fades under Reduce Motion.
+- [x] Shared header close button uses the localized closeDesc string.
+- [x] Menu grid corrected to 4 columns × 2 rows; eight action tiles stagger in at 20ms intervals and the action rows follow after the tiles.
+- [x] Shared UI kit includes 390×844 dp dark previews for FA/RTL and EN/LTR.
+
+### B — additive interactions using existing paths
+- [x] Switch haptic: SalviaSwitch.onCheckedChange (existing toggle callback).
+- [x] Segmented haptic: SalviaSegmented.onSelect(index) (existing local selection callback; only fires when the selected index changes).
+- [x] Tab swipe-close haptic: existing swipe threshold and onClose() callback.
+- [x] Bubble edge-snap haptic: existing drag release handler; no navigation or download behavior changed.
+- [ ] Tabs/back long-press shortcuts are skipped: current bottom bar does not expose a New Tab callback or a page-history stack callback.
+- [ ] Bar auto-hide is skipped: no existing WebView scroll callback is wired to the browser bars.
+
+### C — follow-ups only (not implemented)
+- Undo close-tab, paste-and-go, smart default download quality, tab groups, first-run onboarding, suggestion ranking, and new settings toggles.
+- Download ring/progress/checkmark, completion haptic/snackbar, and bubble progress ring/particles require a real download-progress/completion callback; the current media-card callback only starts a download.
+- TalkBack announcements for download milestones and tab-close confirmation require explicit state/events that are not exposed by the current UI contracts.
+- Theme-wide colour cross-fade, tab-grid reflow/hero transitions, and sheet drag-handle feedback still need device tuning and/or supported state hooks.
+
+### Verification status
+- [ ] gradle :app:testDebugUnitTest :app:assembleDebug — not run: system Gradle is unavailable in this environment.
+- [ ] gradle :app:lintDebug — not run: system Gradle is unavailable in this environment.
+- [ ] Android Studio previews and visual HTML parity — not rendered here.
+- [ ] TalkBack, 1.3× font scale, 360dp, landscape, light/incognito, and keyboard-open QA — not run on a device/emulator.
+- [ ] adb shell dumpsys gfxinfo, janky-frame percentage and cold-start comparison — no Android device/emulator or Android SDK available.
+- [x] Static scope check: edits in this work remain limited to UI components, theme, i18n and this inventory. Confirm again against main in the final report.

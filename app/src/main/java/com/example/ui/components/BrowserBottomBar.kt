@@ -1,6 +1,12 @@
 package com.example.ui.components
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -37,7 +43,9 @@ import androidx.compose.ui.unit.dp
 import com.example.ui.BrowserTab
 import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.theme.JetBrainsMonoFontFamily
+import com.example.ui.theme.SalviaMotion
 import com.example.ui.theme.SalviaTokens
+import com.example.ui.theme.rememberReduceMotion
 
 @Composable
 fun BrowserBottomBar(
@@ -51,6 +59,7 @@ fun BrowserBottomBar(
     onOpenDevTools: () -> Unit,
 ) {
     val s = LocalAppStrings.current
+    val reduceMotion = rememberReduceMotion()
     val canGoBack = !tab.isStartPage || tab.canGoBack
     Surface(
         modifier = Modifier
@@ -128,6 +137,14 @@ fun BrowserBottomBar(
                 ) {
                     AnimatedContent(
                         targetState = tabCount,
+                        transitionSpec = {
+                            if (reduceMotion) {
+                                fadeIn(tween(SalviaMotion.Duration.Micro)) togetherWith fadeOut(tween(SalviaMotion.Duration.Micro))
+                            } else {
+                                (slideInVertically(tween(SalviaMotion.Duration.Counter)) { height -> height / 2 } + fadeIn(tween(SalviaMotion.Duration.Counter))) togetherWith
+                                    (slideOutVertically(tween(SalviaMotion.Duration.CounterExit)) { height -> -height / 2 } + fadeOut(tween(SalviaMotion.Duration.CounterExit)))
+                            }
+                        },
                         label = "bottom_bar_tab_count",
                     ) { count ->
                         Text(

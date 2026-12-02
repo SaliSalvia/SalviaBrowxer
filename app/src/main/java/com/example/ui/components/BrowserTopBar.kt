@@ -8,6 +8,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -77,7 +79,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.drawscope.StrokeCap
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalFocusManager
@@ -99,6 +101,7 @@ import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.SapphireBlue
 import com.example.ui.theme.SapphireGlow
+import com.example.ui.theme.SalviaMotion
 import com.example.ui.theme.SalviaTokens
 import com.example.ui.theme.rememberReduceMotion
 
@@ -124,6 +127,7 @@ fun BrowserTopBar(
     onToggleReaderMode: () -> Unit = {},
 ) {
     val s = LocalAppStrings.current
+    val reduceMotion = rememberReduceMotion()
     val focusManager = LocalFocusManager.current
     var urlInput by remember(tab.id, tab.url) { mutableStateOf(tab.url) }
     var isFocused by remember { mutableStateOf(false) }
@@ -189,6 +193,14 @@ fun BrowserTopBar(
                             )
                             AnimatedContent(
                                 targetState = tab.totalBlockedOnTab,
+                                transitionSpec = {
+                                    if (reduceMotion) {
+                                        fadeIn(tween(SalviaMotion.Duration.Micro)) togetherWith fadeOut(tween(SalviaMotion.Duration.Micro))
+                                    } else {
+                                        (slideInVertically(tween(SalviaMotion.Duration.Counter)) { height -> height / 3 } + fadeIn(tween(SalviaMotion.Duration.Counter))) togetherWith
+                                            (slideOutVertically(tween(SalviaMotion.Duration.Micro)) { height -> -height / 3 } + fadeOut(tween(SalviaMotion.Duration.Micro)))
+                                    }
+                                },
                                 label = "shield_blocked_count",
                             ) { blockedCount ->
                                 if (blockedCount > 0) {
@@ -213,7 +225,7 @@ fun BrowserTopBar(
                     // Omnibox URL / Search Field
                     val omniboxBorderColor by animateColorAsState(
                         targetValue = if (isFocused) ElectricCyan else SapphireGlow.copy(alpha = 0.45f),
-                        animationSpec = tween(180),
+                        animationSpec = tween(SalviaMotion.Duration.Short),
                         label = "omnibox_border",
                     )
                     Box(
@@ -368,7 +380,7 @@ fun BrowserTopBar(
             // Smooth animated loading progress line
             val animatedProgress by animateFloatAsState(
                 targetValue = (tab.progress.coerceIn(5, 100)) / 100f,
-                animationSpec = tween(durationMillis = 160),
+                animationSpec = tween(durationMillis = SalviaMotion.Duration.Progress),
                 label = "page_progress",
             )
             AnimatedVisibility(
@@ -490,23 +502,23 @@ private fun BrowserMenuSheet(
             PrismHairline(height = 1.dp, alpha = 0.55f)
 
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                tiles.chunked(2).forEachIndexed { rowIndex, rowTiles ->
+                tiles.chunked(4).forEachIndexed { rowIndex, rowTiles ->
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         rowTiles.forEachIndexed { columnIndex, tile ->
-                            val itemIndex = rowIndex * 2 + columnIndex
-                            val delay = if (reduceMotion) 0 else 90 + itemIndex * 24
+                            val itemIndex = rowIndex * 4 + columnIndex
+                            val delay = if (reduceMotion) 0 else SalviaMotion.Duration.MenuStaggerStart + itemIndex * SalviaMotion.Duration.MenuStaggerStep
                             AnimatedVisibility(
                                 visible = menuItemsVisible,
                                 modifier = Modifier.weight(1f),
                                 enter = if (reduceMotion) {
-                                    fadeIn(tween(100))
+                                    fadeIn(tween(SalviaMotion.Duration.Micro))
                                 } else {
-                                    fadeIn(tween(180, delayMillis = delay)) +
+                                    fadeIn(tween(SalviaMotion.Duration.Short, delayMillis = delay)) +
                                         slideInVertically(
-                                            animationSpec = tween(220, delayMillis = delay),
+                                            animationSpec = tween(SalviaMotion.Duration.MenuEnter, delayMillis = delay),
                                         ) { fullHeight -> fullHeight / 7 }
                                 },
                             ) {
@@ -520,12 +532,26 @@ private fun BrowserMenuSheet(
                 }
             }
 
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceVariant,
-                shape = SalviaTokens.Shapes.Card,
-                border = BorderStroke(1.dp, SalviaTokens.Colors.HairlineSoft),
+            AnimatedVisibility(
+                visible = menuItemsVisible,
+                enter = if (reduceMotion) {
+                    fadeIn(tween(SalviaMotion.Duration.Micro))
+                } else {
+                    fadeIn(
+                        tween(
+                            SalviaMotion.Duration.Short,
+                            delayMillis = SalviaMotion.Duration.MenuStaggerStart +
+                                8 * SalviaMotion.Duration.MenuStaggerStep,
+                        ),
+                    )
+                },
             ) {
-                Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    shape = SalviaTokens.Shapes.Card,
+                    border = BorderStroke(1.dp, SalviaTokens.Colors.HairlineSoft),
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
                     BrowserMenuRow(
                         icon = Icons.Default.VisibilityOff,
                         title = s.menuNewIncognitoTab,
@@ -547,6 +573,7 @@ private fun BrowserMenuSheet(
                             title = if (tab.isReaderMode) s.menuExitReaderMode else s.menuReaderMode,
                             onClick = { perform(onToggleReaderMode) },
                         )
+                    }
                     }
                 }
             }
