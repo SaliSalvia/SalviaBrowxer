@@ -89,6 +89,7 @@ import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.SapphireBlue
 import com.example.ui.theme.SapphireGlow
+import com.example.ui.theme.SalviaTokens
 
 @Composable
 fun BrowserTopBar(
@@ -123,13 +124,7 @@ fun BrowserTopBar(
     }
 
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.25f
-    val barColor = if (!isDark) {
-        MaterialTheme.colorScheme.surface
-    } else if (tab.isStartPage) {
-        MaterialTheme.colorScheme.surface.copy(alpha = 0.62f)
-    } else {
-        MaterialTheme.colorScheme.surface.copy(alpha = 0.96f)
-    }
+    val barColor = if (!isDark) MaterialTheme.colorScheme.surface else SalviaTokens.Colors.Bg.copy(alpha = 0.94f)
 
     Surface(
         color = barColor,
@@ -211,15 +206,15 @@ fun BrowserTopBar(
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .height(44.dp)
-                            .clip(RoundedCornerShape(22.dp))
-                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (tab.isStartPage && isDark) 0.78f else 0.96f))
+                            .height(48.dp)
+                            .clip(SalviaTokens.Shapes.Field)
+                            .background(SalviaTokens.Colors.Surface2)
                             .border(
                                 width = if (isFocused) 1.5.dp else 1.dp,
                                 color = omniboxBorderColor,
-                                shape = RoundedCornerShape(22.dp),
+                                shape = SalviaTokens.Shapes.Field,
                             )
-                            .padding(horizontal = 12.dp),
+                            .padding(start = 16.dp, end = 8.dp),
                         contentAlignment = Alignment.CenterStart,
                     ) {
                         Row(
