@@ -9,7 +9,7 @@ Working branch: `ui/redesign`.
 - [ ] Phase 1 — design tokens and theme
 - [ ] Phase 2 — shared UI kit
 - [ ] Phase 3 — browser chrome and floating bottom bar
-- [ ] Phase 4 — start page
+- [x] Phase 4 — start page
 - [ ] Phase 5 — tab switcher
 - [ ] Phase 6 — browser menu sheet
 - [ ] Phase 7 — media downloader and bubble
