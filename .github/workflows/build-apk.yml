@@ -2,7 +2,9 @@ name: Build SalviaBrowxer APK
 
 on:
   push:
-    branches: [ main, master ]
+    # Feature branches build too: the release-hygiene gates (lint, tests) are only useful if a
+    # branch gets a verdict before it is merged.
+    branches: [ main, master, 'freebuff/**', 'integration/**' ]
     tags: [ 'v*' ]
   pull_request:
     branches: [ main, master ]
@@ -113,6 +115,11 @@ jobs:
           grep -E 'What went wrong|FAILED|> ' gradle-test.log | head -10 | while IFS= read -r line; do
             echo "::notice::${line}"
           done || true
+
+      # Real quality gate: lint errors (API-level misuse, manifest problems, resource issues)
+      # fail the build instead of only appearing in a report nobody opens.
+      - name: Run Android Lint
+        run: gradle :app:lintDebug --no-daemon --console=plain
 
       - name: Build Debug APK
         run: gradle :app:assembleDebug --no-daemon --console=plain

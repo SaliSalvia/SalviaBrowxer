@@ -44,8 +44,8 @@ SalviaBrowxer تنها مخزن مادر، محصول اصلی و مرجع نه�
 | Gradle modules | فقط :app |
 | Language / UI | Kotlin، Jetpack Compose، Material 3 |
 | Browser | Android System WebView |
-| namespace | com.example |
-| applicationId | com.aistudio.navabrowser.qxmkzt |
+| namespace | com.salisalvia.salviabrowxer |
+| applicationId | com.salisalvia.salviabrowxer |
 | minSdk / targetSdk | 24 / 36 |
 | compileSdk | 36.1 |
 | CI toolchain | JDK 21، Gradle 9.3.1، Android SDK 36.1 |
@@ -74,6 +74,12 @@ SalviaBrowxer تنها مخزن مادر، محصول اصلی و مرجع نه�
 
 تغییر applicationId می‌تواند امکان Update نصب‌های قبلی را از بین ببرد. تغییر شناسه، کلید امضا، DB name یا storage layout باید طرح مهاجرت جداگانه داشته باشد.
 
+**تصمیم هویت (2026-11-29):** به درخواست صریح مالک مخزن، همه ردپای قالب اولیه و سرویس‌های ابری همراه آن از پروژه حذف شد و شناسه برنامه به `com.salisalvia.salviabrowxer` تغییر یافت؛ `namespace` با `applicationId` یکسان است.
+- پیامد: نصب‌های قبلی با applicationId قدیمی Update دریافت نمی‌کنند؛ این نسخه یک نصب مستقل است و Room/DataStore قبلی به آن منتقل نمی‌شود.
+- signing identity دست‌نخورده ماند؛ همان کلید `upload` و همان متغیرهای CI (`KEYSTORE_PATH`، `STORE_PASSWORD`، `KEY_PASSWORD`) استفاده می‌شوند.
+- حذف‌شده‌ها: پلاگین‌های سرویس ابری و مدیریت رمز متغیرهای محیطی، فایل `.env.example` و پوشه تصاویر قالب اولیه (تصاویر بدون ارجاع به `docs/screenshots/` منتقل شدند).
+- هیچ قابلیت مرورگر، تشخیص رسانه، دانلود، AdBlock، افزونه یا DevTools تغییر یا تضعیف نشد؛ تغییر فقط هویت بسته و مسیر package است.
+
 ---
 
 ## 3. موجودی قابلیت‌های حفاظت‌شده هسته
@@ -86,7 +92,7 @@ SalviaBrowxer تنها مخزن مادر، محصول اصلی و مرجع نه�
 
 | ID | قابلیت | مالک فعلی | وضعیت و الزام حفاظت |
 |---|---|---|---|
-| CORE-APP-01 | راه‌اندازی و Activity | app/src/main/java/com/example/MainActivity.kt | موجود؛ نقطه ورود و چرخه عمر حفظ شود |
+| CORE-APP-01 | راه‌اندازی و Activity | app/src/main/java/com/salisalvia/salviabrowxer/MainActivity.kt | موجود؛ نقطه ورود و چرخه عمر حفظ شود |
 | CORE-BRW-01 | WebView و تنظیمات Chromium | ui/components/WebViewContainer.kt، engine/WebViewConfigurator.kt | موجود؛ UA، JavaScript، DOM storage، Safe Browsing، Zoom، فایل و Popup حفظ شوند |
 | CORE-TAB-01 | مدیریت تب‌ها | ui/BrowserViewModel.kt، ui/BrowserModels.kt، TabSwitcherScreen.kt | موجود؛ شناسه‌ها، انتخاب تب، MRU، وضعیت هر تب و رفتار بازگشت حفظ شوند |
 | CORE-MEM-01 | Hibernation و حافظه تب | BrowserViewModel.kt | موجود؛ سقف 2 WebView زنده در دستگاه کم‌رم و 3 در دستگاه معمولی، Pause، saveState و restore حفظ شوند |
@@ -553,3 +559,41 @@ Baseline و inventory اولیه اکنون ثبت شده‌اند. بنابرا
 - `main` merge commit `1949b1b2d27a108c910319a8c664b59a3420f947`: Run `45080545310` — موفق در تمام مراحل اصلی و cleanup.
 - Artifact روی `main` (ساخت پیش از اصلاح نام‌گذاری): `SalviaBrowxser-APK`، حجم 33,592,625 bytes، SHA-256 `bbae95e0961120e2b30974403a6f0e909ffbaa0dbcf6610d195ba81903ce062b`. ساخت‌های بعدی با نام صحیح `SalviaBrowxer-APK` منتشر می‌شوند.
 - آزمون روی دستگاه فیزیکی هنوز جداگانه انجام نشده و نباید با CI اشتباه گرفته شود.
+
+## وضعیت اجرای فازهای ارتقا (P0–P3)
+
+| فاز | کار انجام‌شده | تأیید |
+|---|---|---|
+| P0 — تور ایمنی | `exportSchema = true` + شبکه `room.schemaLocation` → `app/schemas/…/6.json`؛ تست مهاجرت v2→v6 روی migrationهای واقعی؛ بنچمارک تشخیص با آستانه ۹۵٪ | ۱۴۷ تست سبز، `assembleDebug`/`assembleRelease` سبز |
+| P1 — release hygiene | `:app:lintDebug` به‌عنوان گیت CI؛ رفع ۷ خطای API-level (JobInfo، `RenderProcessGoneDetail#didCrash`، سرویس API 34)؛ `network_security_config.xml` جای `usesCleartextTraffic` | lint با ۰ error، debug+release سبز |
+| P2 — browser core | استخراج سه همکار خالص و قابل‌تست از `BrowserViewModel`: `engine/TabRetentionPolicy` (تصمیم eviction و تب بعدی)، `ui/DevToolsLogStore` (بافر حلقه‌ای Console/Network با یک lock)، `engine/BlockedStatsAccumulator` (شمارنده‌های دسته‌ای AdBlock) | ۲۳ تست جدید؛ رفتار ViewModel بدون تغییر |
+| P3 — detection | گسترش کورپوس به ۶۰+ مورد (کانتینرها، init segment، پارامترهای query، شبه‌ها)؛ تشخیص media در query با allowlist؛ حذف `init.mp4`؛ افزودن `.mkv/.flv/.3gp/.ogv/.wav/.flac/.weba`؛ قواعد Facebook و SoundCloud | recall ۱۰۰٪، precision ۱۰۰٪، platform accuracy ۱۰۰٪ |
+| P4 — download lifecycle | `SalviaApplication` به‌عنوان مالک چرخه‌ی حیات process؛ `engine/DownloadLifecycle` (bootstrap یک‌باره)؛ `engine/DownloadRecoveryPolicy` (تصمیم خالص برای ردیف‌های نیمه‌کاره)؛ `engine/DirectDownloadRequestPolicy` (طبقه‌بندی hand-off مستقیم)؛ `DownloadRuntime.coordinator()` مشترک | تست واحد سبز؛ رفتار واقعی WorkManager/UIDT/نوتیفیکیشن روی دستگاه تأیید نشده |
+
+قیدهای حفظ‌شده:
+- هیچ قابلیت UI، دانلود، DevTools، Incognito یا AdBlock حذف یا تضعیف نشد؛ استخراج‌ها فقط جابه‌جایی منطق با همان قواعد بود.
+- پخش Media3، رفتار واقعی WebView و پروفایل خصوصی همچنان **روی دستگاه تأیید نشده‌اند**؛ ابزار emulator/KVM در این محیط وجود ندارد.
+- `ktlint`/`detekt` و انتقال JS به `assets/` عمداً انجام نشده‌اند تا بدون دستگاه/پایه‌گذار، تغییر پرریسک بی‌تأیید ایجاد نشود.
+
+### P4 — پایدارسازی موتور و چرخه‌ی حیات دانلود
+
+هدف: خارج کردن مالکیت چرخه‌ی حیات دانلود از `BrowserViewModel` و قابل‌تست کردن سیاست‌ها، بدون تغییر رفتار انتقال فایل.
+
+تغییرها:
+- `SalviaApplication` (ثبت‌شده در `AndroidManifest.xml`) زمان شروع process را ثبت و `DownloadLifecycle.bootstrap` را یک‌بار اجرا می‌کند؛ bootstrap روی `DownloadRuntime.launchMaintenance` و داخل `runCatching` سه کار را انجام می‌دهد: پاک‌سازی contextهای منقضی Media request، پاک‌سازی رکوردهای خصوصی کهنه (با cutoff زمان شروع process) و `recoverPendingDownloads`.
+- حذف sweep خصوصی از `BrowserViewModel.init`: بازسازی ViewModel دیگر نمی‌تواند دانلود خصوصی در حال اجرا را حذف کند؛ رکوردهای خصوصی نیمه‌کاره فقط یک‌بار در شروع process و با فیلتر `!isDownloadExecuting` پاک می‌شوند.
+- `DownloadRecoveryPolicy`: تصمیم خالص `KEEP_ACTIVE / RESCHEDULE_WORK / PAUSE_FOR_USER_RESUME / SKIP` بر اساس وضعیت ردیف، API level، اجرای فعال و وجود کار پلتفرم. اکشن «Resume» از نوتیفیکیشن عمداً اضافه نشد، چون روی API 34+ پایان کار UIDT نوتیفیکیشن را حذف می‌کند و بدون دستگاه قابل تأیید نبود؛ بنابراین ردیف نیمه‌کاره به PAUSED با پیام «از سر بگیر» می‌رود و کاربر از UI ادامه می‌دهد.
+- `recoverPendingDownloads` بازنویسی شد: یک `delay` مشترک (۱٫۵ ثانیه) برای کل batch به‌جای تأخیر به‌ازای هر ردیف، و نوشتن وضعیت PAUSED با `updateDownloadStatusIfNonTerminal` تا ردیف ترمینال بازنویسی نشود.
+- `DownloadRuntime.coordinator(context)` یک singleton همگام‌شده است؛ `DownloadActionReceiver` و `BrowserViewModel` همان instance را به اشتراک می‌گذارند.
+- `DirectDownloadRequestPolicy` تشخیص media (MIME + پسوند، با `java.net.URI` و fallback رشته‌ای، بدون وابستگی به Android `Uri`) و ساخت quality option را از ViewModel بیرون کشید؛ فهرست پسوندها از `MediaSnifferEngine` به‌صورت `internal` بازاستفاده می‌شود (بدون تکرار دانش).
+- `DownloadActionReceiver` خطای receiver را می‌گیرد تا process کرش نکند.
+
+حفظ هسته:
+- بدون تغییر Room schema/migration، بدون تغییر مسیر انتقال فایل، notification actions، Media Sniffer ranking، private profile یا AdBlock.
+- `catch`ها فقط دور عملیات lifecycle/receiver هستند و خطای واقعی دانلود را پنهان نمی‌کنند.
+
+تست‌ها:
+- `DownloadRecoveryPolicyTest` (۷ تست) و `DirectDownloadRequestPolicyTest` (۶ تست) → مجموع ۱۸۳ تست واحد.
+
+محدودیت‌ها:
+- رفتار واقعی WorkManager/JobScheduler/UIDT، بازیابی پس از process death و نوتیفیکیشن‌ها **روی دستگاه تأیید نشده** است؛ در این محیط emulator/KVM وجود ندارد.

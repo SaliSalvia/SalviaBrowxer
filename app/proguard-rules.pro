@@ -37,14 +37,14 @@
 -renamesourcefileattribute SourceFile
 
 # Room entities/DAOs are generated and reflected on by name.
--keep class com.example.data.local.** { *; }
+-keep class com.salisalvia.salviabrowxer.data.local.** { *; }
 
 # WorkManager instantiates workers reflectively by class name.
 -keep class * extends androidx.work.ListenableWorker {
     <init>(android.content.Context, androidx.work.WorkerParameters);
 }
--keep class com.example.engine.DownloadUidtJobService { *; }
--keep class com.example.engine.DownloadActionReceiver { *; }
+-keep class com.salisalvia.salviabrowxer.engine.DownloadUidtJobService { *; }
+-keep class com.salisalvia.salviabrowxer.engine.DownloadActionReceiver { *; }
 
 # OkHttp optional TLS providers.
 -dontwarn org.conscrypt.**
