@@ -4,7 +4,7 @@ on:
   push:
     # Feature branches build too: the release-hygiene gates (lint, tests) are only useful if a
     # branch gets a verdict before it is merged.
-    branches: [ main, master, 'freebuff/**' ]
+    branches: [ main, master, 'freebuff/**', 'integration/**' ]
     tags: [ 'v*' ]
   pull_request:
     branches: [ main, master ]
