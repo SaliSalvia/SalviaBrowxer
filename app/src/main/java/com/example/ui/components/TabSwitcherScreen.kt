@@ -2,11 +2,14 @@ package com.example.ui.components
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -45,18 +48,25 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -74,6 +84,9 @@ import com.example.ui.theme.SapphireBlue
 import com.example.ui.theme.SapphireGlow
 import com.example.ui.theme.StarlightWhite
 import com.example.ui.theme.StealthViolet
+import kotlinx.coroutines.launch
+import kotlin.math.abs
+import kotlin.math.sign
 
 @Composable
 fun TabSwitcherScreen(
@@ -292,6 +305,10 @@ private fun TabGridCard(
 ) {
     val s = LocalAppStrings.current
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.25f
+    val swipeOffset = remember(tab.id) { Animatable(0f) }
+    var cardWidthPx by remember(tab.id) { mutableFloatStateOf(0f) }
+    val scope = rememberCoroutineScope()
+    val haptic = LocalHapticFeedback.current
     val targetBorder = when {
         isActive && tab.isIncognito -> StealthViolet
         isActive -> ElectricCyan
@@ -312,7 +329,54 @@ private fun TabGridCard(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(148.dp)
+            .height(156.dp)
+            .onSizeChanged { cardWidthPx = it.width.toFloat() }
+            .graphicsLayer {
+                translationX = swipeOffset.value
+                alpha = if (cardWidthPx > 0f) {
+                    1f - (abs(swipeOffset.value) / cardWidthPx).coerceIn(0f, 1f) * 0.28f
+                } else 1f
+            }
+            .pointerInput(tab.id, cardWidthPx) {
+                detectHorizontalDragGestures(
+                    onHorizontalDrag = { change, dragAmount ->
+                        change.consume()
+                        scope.launch {
+                            swipeOffset.snapTo(
+                                (swipeOffset.value + dragAmount).coerceIn(-cardWidthPx, cardWidthPx),
+                            )
+                        }
+                    },
+                    onDragEnd = {
+                        val distance = swipeOffset.value
+                        if (cardWidthPx > 0f && abs(distance) >= cardWidthPx * 0.35f) {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            scope.launch {
+                                swipeOffset.animateTo(
+                                    targetValue = sign(distance) * cardWidthPx * 1.15f,
+                                    animationSpec = tween(150),
+                                )
+                                onClose()
+                            }
+                        } else {
+                            scope.launch {
+                                swipeOffset.animateTo(
+                                    targetValue = 0f,
+                                    animationSpec = spring(dampingRatio = 0.78f, stiffness = 520f),
+                                )
+                            }
+                        }
+                    },
+                    onDragCancel = {
+                        scope.launch {
+                            swipeOffset.animateTo(
+                                targetValue = 0f,
+                                animationSpec = spring(dampingRatio = 0.78f, stiffness = 520f),
+                            )
+                        }
+                    },
+                )
+            }
             .clip(RoundedCornerShape(20.dp))
             .background(cardBrush)
             .border(

@@ -500,7 +500,7 @@ private fun BrowserMenuSheet(
             }
 
             Surface(
-                color = SalviaTokens.Colors.Surface2.copy(alpha = 0.55f),
+                color = MaterialTheme.colorScheme.surfaceVariant,
                 shape = SalviaTokens.Shapes.Card,
                 border = BorderStroke(1.dp, SalviaTokens.Colors.HairlineSoft),
             ) {
@@ -543,8 +543,8 @@ private fun BrowserMenuTile(
         modifier = modifier
             .heightIn(min = 88.dp)
             .clip(SalviaTokens.Shapes.Tile)
-            .background(SalviaTokens.Colors.Surface1)
-            .border(1.dp, SalviaTokens.Colors.HairlineSoft, SalviaTokens.Shapes.Tile)
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f), SalviaTokens.Shapes.Tile)
             .clickable(interactionSource = source, indication = null, role = Role.Button, onClick = tile.onClick)
             .padding(horizontal = 8.dp, vertical = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -554,10 +554,10 @@ private fun BrowserMenuTile(
             modifier = Modifier
                 .size(38.dp)
                 .clip(RoundedCornerShape(13.dp))
-                .background(SalviaTokens.tint14(SalviaTokens.Colors.Blue)),
+                .background(MaterialTheme.colorScheme.primaryContainer),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(tile.icon, contentDescription = null, tint = SalviaTokens.Colors.Cyan, modifier = Modifier.size(20.dp))
+            Icon(tile.icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
         }
         Text(
             text = tile.title,

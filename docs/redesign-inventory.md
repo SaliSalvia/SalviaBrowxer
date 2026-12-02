@@ -10,8 +10,8 @@ Working branch: `ui/redesign`.
 - [ ] Phase 2 — shared UI kit
 - [ ] Phase 3 — browser chrome and floating bottom bar
 - [x] Phase 4 — start page
-- [ ] Phase 5 — tab switcher
-- [ ] Phase 6 — browser menu sheet
+- [x] Phase 5 — tab switcher
+- [x] Phase 6 — browser menu sheet
 - [ ] Phase 7 — media downloader and bubble
 - [ ] Phase 8 — remaining sheets and dialogs
 - [ ] Phase 9 — visual and accessibility QA
