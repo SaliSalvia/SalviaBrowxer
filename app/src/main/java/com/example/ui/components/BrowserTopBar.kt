@@ -7,6 +7,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -99,6 +100,7 @@ import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.SapphireBlue
 import com.example.ui.theme.SapphireGlow
 import com.example.ui.theme.SalviaTokens
+import com.example.ui.theme.rememberReduceMotion
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -424,6 +426,9 @@ private fun BrowserMenuSheet(
     onToggleReaderMode: () -> Unit,
 ) {
     val s = LocalAppStrings.current
+    val reduceMotion = rememberReduceMotion()
+    var menuItemsVisible by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { menuItemsVisible = true }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     fun perform(action: () -> Unit) {
@@ -485,16 +490,31 @@ private fun BrowserMenuSheet(
             PrismHairline(height = 1.dp, alpha = 0.55f)
 
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                tiles.chunked(2).forEach { rowTiles ->
+                tiles.chunked(2).forEachIndexed { rowIndex, rowTiles ->
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        rowTiles.forEach { tile ->
-                            BrowserMenuTile(
-                                tile = tile,
+                        rowTiles.forEachIndexed { columnIndex, tile ->
+                            val itemIndex = rowIndex * 2 + columnIndex
+                            val delay = if (reduceMotion) 0 else 90 + itemIndex * 24
+                            AnimatedVisibility(
+                                visible = menuItemsVisible,
                                 modifier = Modifier.weight(1f),
-                            )
+                                enter = if (reduceMotion) {
+                                    fadeIn(tween(100))
+                                } else {
+                                    fadeIn(tween(180, delayMillis = delay)) +
+                                        slideInVertically(
+                                            animationSpec = tween(220, delayMillis = delay),
+                                        ) { fullHeight -> fullHeight / 7 }
+                                },
+                            ) {
+                                BrowserMenuTile(
+                                    tile = tile,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
                         }
                     }
                 }

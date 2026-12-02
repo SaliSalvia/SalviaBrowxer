@@ -126,3 +126,10 @@ No add-bookmark callback exists on the start page today; the HTML “+” speed-
 - [x] Segmented indicator now slides in logical start/end direction (A).
 - [x] Tab-card swipe close/reset obeys Reduce Motion; the close button has a 48dp target (A).
 - [ ] Remaining motion polish: animated theme palette transition, gesture-compatible sheet/menu staggering, card reflow/thumbnail hero treatment, media completion ring/particles. Completion of those details is limited by current source hooks/state; unsupported states are not fabricated.
+
+
+## Phase 12 progress (2026-12-03)
+
+- [x] Browser menu's eight existing action tiles enter with a short stagger (A); Reduce Motion uses a simple 100ms fade.
+- [ ] Start-page entrance, tab grid reflow and media-download completion choreography remain unverified/incomplete: the code needs device/render comparison and, for completion rings/checkmarks, a progress/completion callback that is not exposed by the current sheet.
+- [x] Shared UI kit has 390×844 dp dark previews for both Persian RTL and English LTR. These previews are source additions only; they have not been rendered in Android Studio in this environment.

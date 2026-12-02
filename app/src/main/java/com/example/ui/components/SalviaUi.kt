@@ -21,11 +21,17 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.Icon
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.animation.core.animateFloatAsState
@@ -44,6 +50,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.tooling.preview.Preview
 import com.example.ui.theme.SalviaMotion
 import com.example.ui.theme.SalviaTokens
 import com.example.ui.theme.pressScale
@@ -389,4 +396,126 @@ fun SalviaSegmented(
             }
         }
     }
+}
+
+
+@Composable
+private fun SalviaKitPreviewContent(layoutDirection: LayoutDirection) {
+    CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
+        MaterialTheme(colorScheme = darkColorScheme()) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                color = SalviaTokens.Colors.Bg,
+            ) {
+                Column(
+                    modifier = Modifier.padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    SalviaSheetHeader(
+                        title = if (layoutDirection == LayoutDirection.Rtl) "تنظیمات مرورگر" else "Browser settings",
+                        subtitle = "SalviaBrowxer",
+                        onClose = {},
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        SalviaIconButton(
+                            icon = Icons.Default.Close,
+                            contentDescription = "Close",
+                            onClick = {},
+                        )
+                        SalviaChip(
+                            label = if (layoutDirection == LayoutDirection.Rtl) "محافظت فعال" else "Protection on",
+                            selected = true,
+                            onClick = {},
+                        )
+                        SalviaChip(
+                            label = if (layoutDirection == LayoutDirection.Rtl) "ناشناس" else "Incognito",
+                            selected = false,
+                            onClick = {},
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        SalviaTile(
+                            icon = Icons.Default.Bookmark,
+                            label = if (layoutDirection == LayoutDirection.Rtl) "نشانک‌ها" else "Bookmarks",
+                            accent = SalviaTokens.Colors.Cyan,
+                            onClick = {},
+                            modifier = Modifier.weight(1f),
+                        )
+                        SalviaTile(
+                            icon = Icons.Default.Shield,
+                            label = if (layoutDirection == LayoutDirection.Rtl) "حفاظت" else "Protection",
+                            accent = SalviaTokens.Colors.Green,
+                            onClick = {},
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    SalviaSegmented(
+                        labels = if (layoutDirection == LayoutDirection.Rtl) {
+                            listOf("عادی", "ناشناس")
+                        } else {
+                            listOf("Normal", "Incognito")
+                        },
+                        selectedIndex = 0,
+                        onSelect = {},
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            if (layoutDirection == LayoutDirection.Rtl) "مسدودسازی تبلیغات" else "Ad blocking",
+                            color = SalviaTokens.Colors.TextPrimary,
+                        )
+                        SalviaSwitch(checked = true, onCheckedChange = {})
+                    }
+                    SalviaProgressTrack(progress = 0.68f)
+                    SalviaCard(modifier = Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                if (layoutDirection == LayoutDirection.Rtl) "اتصال امن" else "Secure connection",
+                                color = SalviaTokens.Colors.TextPrimary,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Text(
+                                if (layoutDirection == LayoutDirection.Rtl) "محافظت این صفحه فعال است" else "Protection is active for this page",
+                                color = SalviaTokens.Colors.TextSecondary,
+                                fontSize = 12.sp,
+                            )
+                        }
+                    }
+                    SalviaFloatingBar(modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceEvenly,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            SalviaIconButton(Icons.Default.Bookmark, "Bookmarks", {}, size = 40)
+                            SalviaIconButton(Icons.Default.Shield, "Protection", {}, size = 40)
+                            SalviaIconButton(Icons.Default.Close, "Close", {}, size = 40)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Preview(name = "Salvia • FA RTL • Dark", widthDp = 390, heightDp = 844, showBackground = true)
+@Composable
+private fun SalviaKitPersianPreview() {
+    SalviaKitPreviewContent(LayoutDirection.Rtl)
+}
+
+@Preview(name = "Salvia • EN LTR • Dark", widthDp = 390, heightDp = 844, showBackground = true)
+@Composable
+private fun SalviaKitEnglishPreview() {
+    SalviaKitPreviewContent(LayoutDirection.Ltr)
 }
