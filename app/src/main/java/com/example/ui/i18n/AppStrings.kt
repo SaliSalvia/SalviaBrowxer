@@ -296,6 +296,7 @@ data class AppStrings(
     val jsDialogOk: String get() = extra.jsDialogOk
     val jsDialogSuppress: String get() = extra.jsDialogSuppress
     val toastSafeBrowsingBlocked: String get() = extra.toastSafeBrowsingBlocked
+    val startGreeting: String get() = extra.startGreeting
 
     fun devToolsTabLabel(tab: DevToolsTab): String = when (tab) {
         DevToolsTab.CONSOLE -> if (isPersian) "کنسول JS" else "Console"
@@ -406,6 +407,7 @@ data class AppStringsExtra(
     val jsDialogOk: String,
     val jsDialogSuppress: String,
     val toastSafeBrowsingBlocked: String,
+    val startGreeting: String,
 )
 
 val EnglishStrings = AppStrings(
@@ -681,6 +683,7 @@ val EnglishStrings = AppStrings(
         jsDialogOk = "OK",
         jsDialogSuppress = "Block further dialogs from this page",
         toastSafeBrowsingBlocked = "Dangerous site blocked by Safe Browsing.",
+        startGreeting = "Where to today?",
     ),
 )
 
@@ -957,6 +960,7 @@ val PersianStrings = AppStrings(
         jsDialogOk = "تأیید",
         jsDialogSuppress = "جلوگیری از پنجره‌های بیشتر این صفحه",
         toastSafeBrowsingBlocked = "سایت خطرناک توسط مرور ایمن مسدود شد.",
+        startGreeting = "امروز کجا می‌رویم؟",
     ),
 )
 
