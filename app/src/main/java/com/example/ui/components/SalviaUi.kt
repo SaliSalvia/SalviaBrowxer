@@ -270,6 +270,17 @@ fun SalviaSwitch(
 }
 
 @Composable
+fun SalviaSheetDragHandle(modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .padding(vertical = 12.dp)
+            .size(width = 40.dp, height = 4.dp)
+            .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.22f)),
+    )
+}
+
+@Composable
 fun SalviaSheetHeader(
     title: String,
     subtitle: String? = null,

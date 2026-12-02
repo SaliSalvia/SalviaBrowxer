@@ -92,7 +92,7 @@ fun MediaDownloaderSheet(
         containerColor = MaterialTheme.colorScheme.surface,
         shape = SalviaTokens.Shapes.Sheet,
         scrimColor = SalviaTokens.Colors.Scrim,
-        dragHandle = { MediaSheetDragHandle() },
+        dragHandle = { SalviaSheetDragHandle() },
     ) {
         Column(
             modifier = Modifier
@@ -493,14 +493,3 @@ fun formatBytes(bytes: Long, unknownLabel: String = "Unknown"): String {
     }
 }
 
-
-@Composable
-private fun MediaSheetDragHandle() {
-    Box(
-        modifier = Modifier
-            .padding(vertical = 12.dp)
-            .size(width = 40.dp, height = 4.dp)
-            .clip(RoundedCornerShape(2.dp))
-            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.22f)),
-    )
-}

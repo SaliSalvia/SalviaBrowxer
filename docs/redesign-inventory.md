@@ -174,3 +174,9 @@ No add-bookmark callback exists on the start page today; the HTML “+” speed-
 - Kept the same local Normal/Incognito selection state, localized count labels and both existing test tags.
 - Added optional icon and testTag lists to SalviaSegmented with default values (source-compatible), plus radio-group/radio-button semantics and the existing onSelect callback.
 - Tier B segmented haptic is now wired to the existing selection callback and only fires when the selected index changes.
+
+
+## Shared bottom-sheet chrome
+
+- A single Salvia drag handle (40×4dp, 22% on-surface) is now shared by the browser menu, media downloader and site-info sheet.
+- All three use the same Salvia sheet silhouette; menu and media/site-info surfaces use the shared scrim token.

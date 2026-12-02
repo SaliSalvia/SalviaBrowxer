@@ -467,6 +467,8 @@ private fun BrowserMenuSheet(
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surface,
         shape = SalviaTokens.Shapes.Sheet,
+        scrimColor = SalviaTokens.Colors.Scrim,
+        dragHandle = { SalviaSheetDragHandle() },
     ) {
         Column(
             modifier = Modifier
