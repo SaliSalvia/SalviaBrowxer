@@ -711,7 +711,7 @@ fun SettingsSheet(
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
                 Text(s.whitelistModeLabel, style = MaterialTheme.typography.bodySmall)
-                Switch(checked = newRuleIsWhitelist, onCheckedChange = { newRuleIsWhitelist = it })
+                SalviaSwitch(checked = newRuleIsWhitelist, onCheckedChange = { newRuleIsWhitelist = it })
             }
             customAdRules.forEach { rule ->
                 Row(
