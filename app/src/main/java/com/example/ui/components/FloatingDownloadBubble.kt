@@ -2,7 +2,6 @@ package com.example.ui.components
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -122,8 +121,8 @@ fun FloatingDownloadBubble(
             label = "bubble_presence_scale",
         )
         val dragScale by animateFloatAsState(
-            targetValue = if (isDragging) 1.15f else 1f,
-            animationSpec = if (reduceMotion) tween(100) else spring(dampingRatio = 0.65f, stiffness = 400f),
+            targetValue = if (isDragging && !reduceMotion) 1.15f else 1f,
+            animationSpec = if (reduceMotion) tween(SalviaMotion.Duration.Micro) else SalviaMotion.playful(),
             label = "drag_scale",
         )
 

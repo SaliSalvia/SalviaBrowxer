@@ -69,9 +69,15 @@ fun Modifier.pressScale(
         animationSpec = SalviaMotion.press(),
         label = "salvia_press_scale",
     )
+    val pressedAlpha by animateFloatAsState(
+        targetValue = if (isPressed && reduceMotion) 0.82f else 1f,
+        animationSpec = tween(Duration.Micro),
+        label = "salvia_press_alpha",
+    )
     graphicsLayer {
-        scaleX = scale
-        scaleY = scale
+        scaleX = if (reduceMotion) 1f else scale
+        scaleY = if (reduceMotion) 1f else scale
+        alpha = if (reduceMotion) pressedAlpha else 1f
     }
 }
 

@@ -6,16 +6,16 @@ Working branch: `ui/redesign`.
 ## Phase checklist
 
 - [x] Phase 0 — baseline repository and UI inventory
-- [ ] Phase 1 — design tokens and theme
-- [ ] Phase 2 — shared UI kit
-- [ ] Phase 3 — browser chrome and floating bottom bar
+- [x] Phase 1 — design tokens and theme
+- [x] Phase 2 — shared UI kit
+- [x] Phase 3 — browser chrome and floating bottom bar (fallback: Extensions fifth slot; MoreVert retained in top bar)
 - [x] Phase 4 — start page
 - [x] Phase 5 — tab switcher
 - [x] Phase 6 — browser menu sheet
-- [ ] Phase 7 — media downloader and bubble
-- [ ] Phase 8 — remaining sheets and dialogs
+- [x] Phase 7 — media downloader and bubble
+- [x] Phase 8 — remaining sheets and dialogs (library sheets, site info, media sheet, error/dialog surfaces)
 - [ ] Phase 9 — visual and accessibility QA
-- [ ] Phase 10 — motion foundation
+- [x] Phase 10 — motion foundation (shared press feedback, switch, reduce-motion, RTL progress)
 - [ ] Phase 11 — signature micro-interactions
 - [ ] Phase 12 — screen choreography
 - [ ] Phase 13 — empty/error states, announcements and QA
@@ -107,3 +107,11 @@ No add-bookmark callback exists on the start page today; the HTML “+” speed-
 - `menuExpanded` is private `remember { mutableStateOf(false) }` state inside `BrowserTopBar`.
 - Bottom-bar callbacks are supplied by `SalviaBrowserApp` in `MainActivity.kt`; the top and bottom bars are composed together in a single `Scaffold`.
 - The active tab, sheet state, navigation, and all business data remain owned by `BrowserViewModel`; visual changes must not move that ownership.
+
+
+## Redesign notes (2026-12-03)
+
+- Phase 3 fallback is intentionally retained: the bottom bar's fifth slot opens Extensions; MoreVert remains in the address-bar row, and DevTools remains reachable from the Menu sheet. This avoids changing the ownership of `menuExpanded` in `MainActivity.kt`.
+- Phase 8 uses the existing sheet/screen callbacks only. Bookmarks now has an explicit localized empty state; no synthetic counts or bookmark samples were introduced.
+- Phase 10 adds ≥48dp hit regions to shared icon buttons/chips/switches/segments, toggle haptics on the existing switch callback, press feedback that becomes alpha-only under Reduce Motion, and logical-start progress rendering.
+- Build/test/lint and rendered UI parity are still unverified in this environment: Java 21 is present, but system Gradle and Android SDK are not installed. No claim of compilation or on-device performance is made.
