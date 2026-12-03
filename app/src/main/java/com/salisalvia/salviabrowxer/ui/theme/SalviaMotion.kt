@@ -1,5 +1,9 @@
 package com.salisalvia.salviabrowxer.ui.theme
 
+import android.content.Context
+import android.database.ContentObserver
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Spring
@@ -9,8 +13,10 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.awaitDispose
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.drawBehind
@@ -55,16 +61,37 @@ object SalviaMotion {
 
 @Composable
 fun rememberReduceMotion(): Boolean {
-    val context = LocalContext.current
-    return remember(context) {
-        runCatching {
-            Settings.Global.getFloat(
-                context.contentResolver,
-                Settings.Global.ANIMATOR_DURATION_SCALE,
-                1f,
-            ) == 0f
-        }.getOrDefault(false)
+    val appContext = LocalContext.current.applicationContext
+    val reduceMotion by produceState(
+        initialValue = isSystemReduceMotionEnabled(appContext),
+        key1 = appContext,
+    ) {
+        val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
+            override fun onChange(selfChange: Boolean) {
+                value = isSystemReduceMotionEnabled(appContext)
+            }
+        }
+        val settingUri = Settings.Global.getUriFor(Settings.Global.ANIMATOR_DURATION_SCALE)
+        appContext.contentResolver.registerContentObserver(settingUri, false, observer)
+
+        // Re-read after registration so a change between initialisation and observation is not lost.
+        value = isSystemReduceMotionEnabled(appContext)
+
+        awaitDispose {
+            appContext.contentResolver.unregisterContentObserver(observer)
+        }
     }
+    return reduceMotion
+}
+
+private fun isSystemReduceMotionEnabled(context: Context): Boolean {
+    return runCatching {
+        Settings.Global.getFloat(
+            context.contentResolver,
+            Settings.Global.ANIMATOR_DURATION_SCALE,
+            1f,
+        ) == 0f
+    }.getOrDefault(false)
 }
 
 fun Modifier.pressScale(
