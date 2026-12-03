@@ -131,7 +131,7 @@ jobs:
           ls -lh dist
 
       - name: Build Signed Release APK (if secrets configured)
-        if: ${{ env.HAS_RELEASE_SIGNING == 'true' }}
+        if: ${{ github.event_name == 'push' && env.HAS_RELEASE_SIGNING == 'true' }}
         env:
           RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}

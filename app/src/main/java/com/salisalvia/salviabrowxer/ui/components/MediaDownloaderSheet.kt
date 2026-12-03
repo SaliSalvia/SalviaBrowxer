@@ -1,7 +1,7 @@
 package com.salisalvia.salviabrowxer.ui.components
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.core.animateColorAsState
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -218,7 +218,6 @@ private fun DetectedMediaCard(
 ) {
     val s = LocalAppStrings.current
     val reduceMotion = rememberReduceMotion()
-    val downloadableQualities = media.downloadableQualities
     var detectionFlashPlayed by rememberSaveable(media.id) { mutableStateOf(false) }
     var detectionFlashVisible by remember(media.id) { mutableStateOf(false) }
     LaunchedEffect(media.id, reduceMotion) {

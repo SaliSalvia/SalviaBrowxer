@@ -337,6 +337,7 @@ fun BrowserTopBar(
                         )
                     }
                 }
+                }
 
             // Find in page inline bar
             AnimatedVisibility(visible = findInPageActive) {

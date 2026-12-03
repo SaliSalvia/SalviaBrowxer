@@ -80,7 +80,7 @@ fun Modifier.pressScale(
     )
     val pressedAlpha by animateFloatAsState(
         targetValue = if (isPressed && reduceMotion) 0.82f else 1f,
-        animationSpec = tween(Duration.Micro),
+        animationSpec = tween(SalviaMotion.Duration.Micro),
         label = "salvia_press_alpha",
     )
     graphicsLayer {
