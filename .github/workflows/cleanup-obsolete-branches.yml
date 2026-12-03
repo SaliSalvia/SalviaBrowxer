@@ -1,0 +1,59 @@
+name: One-time Obsolete Branch Cleanup
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/cleanup-obsolete-branches.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  cleanup:
+    name: Delete verified obsolete refs
+    runs-on: ubuntu-latest
+    steps:
+      - name: Delete only obsolete or already-merged branches
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          branches=(
+            "arena/1b5439a0-salviabrowxer"
+            "arena/07f61e4d-salviabrowxer"
+            "feat/hls-dash-resumable-engine"
+            "feature/media-detection-browser-capabilities-stage2-3"
+            "feature/platform-media-extractors"
+            "fix/ci-media-ranking-tests"
+            "freebuff/a323aaca047738b7275bfd45"
+            "integration/final-main"
+            "integration/media-intelligence-next"
+            "integration/media-intelligence-v2"
+            "integration/persistent-download-engine-main"
+            "ui/redesign"
+            "fix/freebuff-package-and-main-build"
+          )
+
+          failures=()
+          for branch in "${branches[@]}"; do
+            ref="heads/${branch}"
+            if gh api "repos/${GH_REPO}/git/ref/${ref}" >/dev/null 2>&1; then
+              if gh api --method DELETE "repos/${GH_REPO}/git/refs/${ref}" >/dev/null; then
+                echo "::notice::Deleted ${branch}"
+              else
+                echo "::error::Failed to delete ${branch}"
+                failures+=("${branch}")
+              fi
+            else
+              echo "::notice::Already absent ${branch}"
+            fi
+          done
+
+          if (( ${#failures[@]} > 0 )); then
+            printf 'Failed to delete: %s\n' "${failures[*]}"
+            exit 1
+          fi
