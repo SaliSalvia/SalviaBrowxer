@@ -1,7 +1,7 @@
 # SalviaBrowxer — وضعیت پیشرفت (Progress)
 
 **آخرین به‌روزرسانی:** 2026-12-04
-**مبنا:** `5077c78` · **شاخه:** `freebuff/wave-0-hygiene`
+**مبنا:** `2a140f5` · **شاخه:** `freebuff/wave-0-hygiene`
 
 راهنما: ✅ انجام و **تأییدشده با شاهد** · 🟡 ناقص/محدود · ❌ شروع نشده
 
@@ -42,6 +42,21 @@ gradle :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
 
 gradle :app:testDebugUnitTest   (پس از افزودن تست‌های characterization)
   → BUILD SUCCESSFUL in 58s · tests=187 failures=0 errors=0
+
+./gradlew :app:detekt :app:ktlintCheck          (baseline mode)
+  → BUILD SUCCESSFUL in 18s
+
+./gradlew :app:koverXmlReportDebug :app:koverHtmlReportDebug
+  → BUILD SUCCESSFUL in 1m 54s
+  → app/build/reports/kover/reportDebug.xml
+  → app/build/reports/kover/htmlDebug/index.html
+
+./gradlew :app:testDebugUnitTest :app:detekt :app:ktlintCheck   (پس از shim bridgeها)
+  → BUILD SUCCESSFUL in 56s · tests=192 failures=0 errors=0
+
+./gradlew :app:lintDebug :app:assembleDebug    (پس از shim bridgeها)
+  → BUILD SUCCESSFUL in 2m 19s
+  → lint severity="Error" count = 0 · APK 20,714,870 bytes
 ```
 
 یادداشت صداقت: اجرای Gradle با باینری محلی 9.3.1 انجام شد و wrapper به‌طور جداگانه با `./gradlew --version` اعتبارسنجی شد؛ اجرای کامل CI روی شاخه در بخش بعد ثبت می‌شود.
@@ -52,6 +67,7 @@ gradle :app:testDebugUnitTest   (پس از افزودن تست‌های characte
 |---|---|---|
 | [47254951899](https://github.com/SaliSalvia/SalviaBrowxer/actions/runs/47254951899) | `freebuff/wave-0-hygiene` @ `2e70f6a` | ✅ `success` (2026-12-04T02:52–02:59Z) |
 | [47256563632](https://github.com/SaliSalvia/SalviaBrowxer/actions/runs/47256563632) | `freebuff/wave-0-hygiene` @ `e1d1bec` | ✅ `success` — شامل ۱۸۷ تست و تست‌های characterization |
+| [47270684469](https://github.com/SaliSalvia/SalviaBrowxer/actions/runs/47270684469) | `freebuff/wave-0-hygiene` @ `2a140f5` | ✅ `success` — ۱۹۲ تست؛ stepهای «Run detekt (baseline)»، «Run ktlint (baseline)»، «Build coverage report (Kover)» و «Upload coverage report» همه `success` |
 
 مراحل سبز: Set up JDK 21 · Android SDK · **Verify Gradle wrapper** · Run Unit Tests · Run Android Lint · Build Debug APK · Build Signed Release APK · Upload APK Artifact. مراحل Skipped: Report compile errors (فقط روی failure) و Publish Release (فقط روی tag).
 
