@@ -1,6 +1,6 @@
 {
   "name": "SalviaBrowxer",
-  "description": "SalviaBrowxer — مرورگر فوق‌حرفه‌ای کرومیوم با طراحی کیهانی تیره، مسدودکننده تبلیغات، حالت ناشناس، پشتیبانی از افزونه‌های فایرفاکسی، ابزار توسعه‌دهندگان و حباب شناور مغناطیسی دانلود ویدیو",
+  "description": "SalviaBrowxer — مرورگر فوق‌حرفه‌ای کرومیوم با طراحی کیهانی تیره، مسدودکننده تبلیغات، حالت ناشناس، اسکریپت‌های کاربر (UserScripts)، ابزار توسعه‌دهندگان و حباب شناور مغناطیسی دانلود ویدیو",
   "repository": "https://github.com/SaliSalvia/SalviaBrowxer",
   "android": {
     "namespace": "com.salisalvia.salviabrowxer",

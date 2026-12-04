@@ -23,9 +23,13 @@
 # ---------------------------------------------------------------------------
 # SalviaBrowxer
 # ---------------------------------------------------------------------------
-# WebView JavaScript bridges (NavaMediaBridge / NavaConsoleBridge) are anonymous
-# objects whose @JavascriptInterface methods are only called reflectively by
-# Chromium. They must keep their names and signatures.
+# WebView JavaScript bridges are anonymous objects whose @JavascriptInterface
+# methods are only called reflectively by Chromium. Each bridge object is injected
+# under both a new and a legacy instance name (ADR 0002):
+#   media   -> SalviaMediaBridge / NavaMediaBridge
+#   console -> SalviaConsoleBridge / NavaConsoleBridge
+# The names above are JS interface names, not class names, so only the annotated
+# members below need keeping; the rule covers every one of those registrations.
 -keepclassmembers class * {
     @android.webkit.JavascriptInterface <methods>;
 }

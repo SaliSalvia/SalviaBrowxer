@@ -297,7 +297,9 @@ class MediaSnifferEngine {
         cookieHeader: String? = null,
         requestHeadersByOrigin: Map<String, Map<String, String>> = emptyMap(),
     ): DetectedMedia? = withContext(Dispatchers.IO) {
-        if (!PlatformMediaExtractors.isSupported(pageUrl)) return@withContext null
+        // Platform-specific extractors remain authoritative; the generic fail-closed fallback
+        // (OpenGraph / JSON-LD / server-rendered media) is attempted for every page so detection
+        // works on sites without a dedicated extractor, mirroring a generic browser downloader.
         val cookies = cookieHeader ?: runCatching { CookieManager.getInstance().getCookie(pageUrl) }.getOrNull().orEmpty()
         val pageHost = pageHostOf(pageUrl)
         val extraction = PlatformMediaExtractors.extract(pageUrl) { url ->
@@ -1055,7 +1057,10 @@ class MediaSnifferEngine {
             if (window.__salviaEarlyMediaHook) return;
             window.__salviaEarlyMediaHook = true;
 
-            var urlRegex = /https?:\/\/[^\s"'<>\\]+\.(m3u8|mpd|mp4|m4v|webm|m4a)(\?[^\s"'<>\\]*)?/gi;
+            // The bridge is injected under both names (ADR 0002); never assume only one.
+            function mediaBridge() { return window.SalviaMediaBridge || window.NavaMediaBridge; }
+
+            var urlRegex = /https?:\/\/[^\s"'<>\\]+\.(m3u8|mpd|mp4|m4v|webm|m4a|mov|mkv|flv|3gp|ogv|mp3|aac|ogg|opus|wav|flac|weba)(\?[^\s"'<>\\]*)?/gi;
             var adFilter = /(doubleclick|googlesyndication|imasdk|vast|vmap|preroll|midroll|bumper|tapsell|sabavision)/i;
 
             // Provenance is associated with the exact returned buffer object, never by timing,
@@ -1153,7 +1158,7 @@ class MediaSnifferEngine {
 
             function reportTextUrls(text) {
                 try {
-                    if (!text || text.length > 500000 || !window.NavaMediaBridge) return;
+                    if (!text || text.length > 500000 || !mediaBridge()) return;
                     var matches = text.match(urlRegex);
                     if (matches && matches.length > 0) {
                         var seen = {};
@@ -1161,7 +1166,7 @@ class MediaSnifferEngine {
                             var clean = u.replace(/\\u002F/g, '/').replace(/\\\//g, '/');
                             if (!seen[clean] && !adFilter.test(clean)) {
                                 seen[clean] = true;
-                                window.NavaMediaBridge.onHookedUrl(clean, document.title || '');
+                                mediaBridge().onHookedUrl(clean, document.title || '');
                             }
                         });
                     }
@@ -1172,15 +1177,15 @@ class MediaSnifferEngine {
                 var origFetch = window.fetch;
                 window.fetch = function() {
                     var reqUrl = (typeof arguments[0] === 'string') ? arguments[0] : (arguments[0] && arguments[0].url) || '';
-                    if (reqUrl && /\.(m3u8|mpd|mp4|webm|m4a)/i.test(reqUrl) && !adFilter.test(reqUrl) && window.NavaMediaBridge) {
-                        window.NavaMediaBridge.onHookedUrl(reqUrl, document.title || '');
+                    if (reqUrl && /\.(m3u8|mpd|mp4|m4v|webm|m4a|mov|mkv|flv|3gp|ogv|mp3|aac|ogg|opus|wav|flac|weba)/i.test(reqUrl) && !adFilter.test(reqUrl) && mediaBridge()) {
+                        mediaBridge().onHookedUrl(reqUrl, document.title || '');
                     }
                     return origFetch.apply(this, arguments).then(function(resp) {
                         try {
                             var ct = resp.headers && resp.headers.get ? (resp.headers.get('content-type') || '') : '';
                             var finalUrl = resp.url || '';
-                            if ((/^video\//i.test(ct) || /^audio\//i.test(ct) || /mpegurl|dash\+xml/i.test(ct)) && window.NavaMediaBridge && finalUrl) {
-                                window.NavaMediaBridge.onHookedResource(finalUrl, document.title || '', ct);
+                            if ((/^video\//i.test(ct) || /^audio\//i.test(ct) || /mpegurl|dash\+xml/i.test(ct)) && mediaBridge() && finalUrl) {
+                                mediaBridge().onHookedResource(finalUrl, document.title || '', ct);
                             }
                             if (ct.includes('json') || ct.includes('mpegurl') || ct.includes('dash')) {
                                 resp.clone().text().then(reportTextUrls).catch(function(){});
@@ -1209,11 +1214,11 @@ class MediaSnifferEngine {
                         } else if (xhr.responseType === 'blob' && xhr.response instanceof Blob) {
                             rememberBlob(xhr.response, responseXhrUrl, xhrType, xhr.status, xhr.getResponseHeader('content-range') || '');
                         }
-                        if (finalXhrUrl && (/^video\//i.test(xhrType) || /^audio\//i.test(xhrType) || /mpegurl|dash\+xml/i.test(xhrType)) && !adFilter.test(finalXhrUrl) && window.NavaMediaBridge) {
-                            window.NavaMediaBridge.onHookedResource(finalXhrUrl, document.title || '', xhrType);
+                        if (finalXhrUrl && (/^video\//i.test(xhrType) || /^audio\//i.test(xhrType) || /mpegurl|dash\+xml/i.test(xhrType)) && !adFilter.test(finalXhrUrl) && mediaBridge()) {
+                            mediaBridge().onHookedResource(finalXhrUrl, document.title || '', xhrType);
                         }
-                        if (xhr.__salviaUrl && /\.(m3u8|mpd|mp4|webm|m4a)/i.test(xhr.__salviaUrl) && !adFilter.test(xhr.__salviaUrl) && window.NavaMediaBridge) {
-                            window.NavaMediaBridge.onHookedUrl(xhr.__salviaUrl, document.title || '');
+                        if (xhr.__salviaUrl && /\.(m3u8|mpd|mp4|m4v|webm|m4a|mov|mkv|flv|3gp|ogv|mp3|aac|ogg|opus|wav|flac|weba)/i.test(xhr.__salviaUrl) && !adFilter.test(xhr.__salviaUrl) && mediaBridge()) {
+                            mediaBridge().onHookedUrl(xhr.__salviaUrl, document.title || '');
                         }
                         if (typeof xhr.responseText === 'string') {
                             reportTextUrls(xhr.responseText);
@@ -1239,8 +1244,8 @@ class MediaSnifferEngine {
                                     ? data
                                     : (ArrayBuffer.isView(data) ? data.buffer : null);
                                 var source = backingBuffer ? networkBufferSources.get(backingBuffer) : null;
-                                if (window.NavaMediaBridge) {
-                                    window.NavaMediaBridge.onMseBufferObserved(
+                                if (mediaBridge()) {
+                                    mediaBridge().onMseBufferObserved(
                                         String(mimeType || ''),
                                         data && data.byteLength || 0,
                                         source ? source.url : '',
@@ -1367,8 +1372,8 @@ class MediaSnifferEngine {
                         });
                     }
 
-                    if (list.length > 0 && window.NavaMediaBridge) {
-                        window.NavaMediaBridge.onMediaFound(JSON.stringify(list));
+                    if (list.length > 0 && mediaBridge()) {
+                        mediaBridge().onMediaFound(JSON.stringify(list));
                     }
                 } catch (err) {}
             }

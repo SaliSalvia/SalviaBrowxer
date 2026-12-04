@@ -72,10 +72,13 @@ jobs:
           sdkmanager --install "platform-tools" "platforms;android-36.1" "build-tools;36.1.0"
           sdkmanager --list_installed
 
-      - name: Set up Gradle 9.3.1
+      # The committed wrapper pins Gradle 9.3.1 together with its distribution
+      # checksum, so CI runs ./gradlew instead of installing a Gradle version.
+      - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
-        with:
-          gradle-version: '9.3.1'
+
+      - name: Verify Gradle wrapper
+        run: ./gradlew --version
 
       - name: Prepare debug keystore
         run: |
@@ -90,7 +93,7 @@ jobs:
       - name: Run Unit Tests
         run: |
           set -o pipefail
-          gradle :app:testDebugUnitTest --no-daemon --console=plain 2>&1 | tee gradle-test.log
+          ./gradlew :app:testDebugUnitTest --no-daemon --console=plain 2>&1 | tee gradle-test.log
 
       - name: Report compile errors and test failures
         # Surfaces Kotlin compiler errors and failing tests as annotations on the run, so they
@@ -116,13 +119,37 @@ jobs:
             echo "::notice::${line}"
           done || true
 
+      # detekt and ktlint run against committed baselines: the findings that already
+      # existed are recorded in `config/detekt/baseline.xml` and
+      # `config/ktlint/baseline.xml`, so only new findings fail this step.
+      - name: Run detekt (baseline)
+        run: ./gradlew :app:detekt --no-daemon --console=plain
+
+      - name: Run ktlint (baseline)
+        run: ./gradlew :app:ktlintCheck --no-daemon --console=plain
+
+      # Coverage is reported, not enforced: there is no coverage threshold.
+      - name: Build coverage report (Kover)
+        run: ./gradlew :app:koverXmlReportDebug :app:koverHtmlReportDebug --no-daemon --console=plain
+
+      - name: Upload coverage report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: SalviaBrowxer-coverage
+          path: |
+            app/build/reports/kover/reportDebug.xml
+            app/build/reports/kover/htmlDebug
+          if-no-files-found: warn
+          retention-days: 30
+
       # Real quality gate: lint errors (API-level misuse, manifest problems, resource issues)
       # fail the build instead of only appearing in a report nobody opens.
       - name: Run Android Lint
-        run: gradle :app:lintDebug --no-daemon --console=plain
+        run: ./gradlew :app:lintDebug --no-daemon --console=plain
 
       - name: Build Debug APK
-        run: gradle :app:assembleDebug --no-daemon --console=plain
+        run: ./gradlew :app:assembleDebug --no-daemon --console=plain
 
       - name: Prepare APK artifact
         run: |
@@ -141,7 +168,7 @@ jobs:
           echo "$RELEASE_KEYSTORE_BASE64" | base64 -d > my-upload-key.jks
           # Fail with a readable message if the secret is not a usable keystore.
           keytool -list -keystore my-upload-key.jks -storepass "$STORE_PASSWORD" -alias upload > /dev/null
-          gradle :app:assembleRelease --no-daemon --console=plain
+          ./gradlew :app:assembleRelease --no-daemon --console=plain
           cp app/build/outputs/apk/release/app-release.apk dist/SalviaBrowxer-release.apk
           ls -lh dist
 
