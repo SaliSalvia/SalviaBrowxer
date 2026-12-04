@@ -18,12 +18,12 @@
 | Truthfulness در README و `metadata.json` | ✅ | ادعای «افزونه‌های فایرفاکس / WebExtensions» به UserScripts اصلاح شد؛ سپر EasyList به «فقط سینتکس، بدون فهرست همراه» محدود شد؛ موتور = Android System WebView |
 | حذف `.replit` و `.replitignore` | ✅ | هر دو حذف شدند (بدون ارجاع در کد/CI) |
 | تغییر نام `Theme.MyApplication` → `Theme.SalviaBrowxer` | ✅ | `themes.xml` + دو ارجاع در `AndroidManifest.xml`؛ `lintDebug` و `assembleDebug` موفق |
-| تغییر نام JS bridges با shim دوگانه | ❌ | به PR جدا موکول شد — تصمیم در `docs/adr/0002-js-bridge-dual-name.md` (نام‌های storage دست‌نخورده) |
+| تغییر نام JS bridges با shim دوگانه | ✅ | `engine/BridgeContracts.kt` (نام‌های جدید + قدیمی)؛ هر دو نام برای همان شیء در `WebViewContainer` ثبت می‌شود؛ اسکریپت‌های تزریق‌شده با `window.Salvia… \|\| window.Nava…` می‌خوانند؛ `BridgeContractsTest` (۵ تست)؛ نام‌های storage دست‌نخورده |
 | حذف تست‌های placeholder | ✅ | `ExampleUnitTest` و `ExampleInstrumentedTest` حذف شدند؛ `AppResourcesTest` با دو assertion واقعی جایگزین شد |
 | مستندات Wave 0 | ✅ | همین فایل، `PRIVACY_NETWORK_CALLS.md`، `DEPENDENCIES.md`، `docs/adr/0001`، `docs/adr/0002`، `docs/manual-tests/wave-0.md` |
-| ktlint + detekt در حالت baseline | ❌ | PR جدا؛ baseline باید با ابزار تولید شود، نه دست‌نویس |
+| ktlint + detekt در حالت baseline | ✅ | detekt 1.23.8 + ktlint-gradle 14.2.0 / ktlint 1.8.0 در `app/build.gradle.kts`؛ baselineها با `:app:detektBaseline` و `:app:ktlintGenerateBaseline` تولید شدند (`config/detekt/baseline.xml`، `config/ktlint/baseline.xml`)؛ `:app:detekt :app:ktlintCheck` → BUILD SUCCESSFUL in 18s |
 | Dependabot / dependency-review | ✅ (کد) | `.github/dependabot.yml` (gradle + github-actions) و `.github/workflows/dependency-review.yml` |
-| Kover report (بدون threshold) | ❌ | PR جدا |
+| Kover report (بدون threshold) | ✅ | Kover 0.9.11 در `app/build.gradle.kts`؛ `:app:koverXmlReportDebug :app:koverHtmlReportDebug` → BUILD SUCCESSFUL in 1m 54s؛ `app/build/reports/kover/reportDebug.xml` + `htmlDebug/index.html`؛ `onCheck=false` (بدون threshold)؛ آپلود در CI |
 | توقف افزودن باینری بزرگ به git | 🟡 | سیاست در ADR 0001 ثبت شد؛ ۱۳ اسکرین‌شات (~11 MB) هنوز tracked است؛ مهاجرت/LFS انجام نشد |
 | به‌روزرسانی OkHttp و Compose BOM | ❌ | PR جدا؛ ارتقای major بدون تأیید رفتار و تست دستگاه پذیرفته نیست |
 | Characterization tests | 🟡 | موجود: `TabRetentionPolicyTest`، `MseNetworkAttributionPolicyTest`، `DirectDownloadRequestPolicyTest`، `DownloadRecoveryPolicyTest`، `WebPermissionPolicyTest`، `BrowserEnginesTest` (OAuth redirect). **افزوده:** `HistoryRetentionCharacterizationTest` (سقف ۳۰۰ + ترتیب newest-first) و `UserAgentCharacterizationTest` (بدون `; wv)` و بدون `Version/4.0`). شکاف باقی: گارد Incognito→History/Bookmark فقط در کد است و تست ندارد |

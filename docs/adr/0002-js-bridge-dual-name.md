@@ -1,6 +1,6 @@
 # ADR 0002 — نام JS bridgeها و shim دوگانه
 
-**تاریخ:** 2026-12-04 · **وضعیت:** پذیرفته‌شده، اجرا در PR جدا
+**تاریخ:** 2026-12-04 · **وضعیت:** پذیرفته‌شده و اجراشده
 
 ## زمینه
 
@@ -23,3 +23,15 @@
 
 - بعد از دو نسخه پایدار با shim، حذف نام قدیمی یک PR جدا با بررسی مهاجرت است.
 - هیچ داده کاربری (Bookmark/History/Download/Site permission) از تغییر نام آسیب نمی‌بیند.
+
+## اجرا
+
+- `engine/BridgeContracts.kt` نام‌های جدید و قدیمی و عبارت‌های resolve را در یک جا نگه می‌دارد.
+- `WebViewContainer.kt`: همان شیء bridge با `BridgeContracts.MEDIA_BRIDGE_NAMES` و
+  `BridgeContracts.CONSOLE_BRIDGE_NAMES` ثبت می‌شود (دو بار `addJavascriptInterface` روی یک نمونه).
+- `MediaSnifferEngine.kt` و `BrowserViewModel.kt`: اسکریپت‌های تزریق‌شده با تابع
+  `mediaBridge()` / `consoleBridge()` هر دو نام را می‌خوانند و هیچ‌جا نام ثابت صدا زده نمی‌شود.
+- `BridgeContractsTest` این قرارداد را قفل می‌کند: هر دو نام ثبت شوند، هر دو نام خوانده شوند و
+  هیچ ثبت/فراخوانی تک‌نامی برنگردد.
+- `proguard-rules.pro` هر دو نام را در توضیح پوشش می‌دهد؛ قاعده `@JavascriptInterface` همه
+  عضوهای هر دو ثبت را نگه می‌دارد.
