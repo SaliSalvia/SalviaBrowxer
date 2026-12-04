@@ -410,4 +410,103 @@ class PlatformMediaExtractorsTest {
         assertNull(PlatformMediaExtractors.extractJsObjectAfter("var a = {\"x\": 1", Regex("a\\s*=\\s*")))
         assertNull(PlatformMediaExtractors.extractJsObjectAfter("nothing here", Regex("a\\s*=\\s*")))
     }
+
+
+    // --- SoundCloud parsing (new) ---
+
+    @Test
+    fun `soundcloud page yields audio qualities and metadata`() = runTest {
+        val html = """
+            <html><head>
+            <meta property="og:title" content="My Track" />
+            <meta property="og:image" content="https://i1.sndcdn.com/artworks.jpg" />
+            <meta property="og:audio" content="https://api.soundcloud.com/tracks/123/stream?client_id=abc" />
+            </head><body>
+            <a href="https://cf-hls-media.sndcdn.com/abc.128.mp3?Policy=xyz">download</a>
+            </body></html>
+        """.trimIndent()
+
+        val extraction = PlatformMediaExtractors.extract("https://soundcloud.com/artist/my-track") { html }
+
+        assertNotNull(extraction)
+        val urls = extraction!!.qualities.map { it.url }
+        assertTrue(urls.contains("https://cf-hls-media.sndcdn.com/abc.128.mp3?Policy=xyz"))
+        assertTrue(urls.contains("https://api.soundcloud.com/tracks/123/stream?client_id=abc"))
+        assertTrue(extraction.isAudioOnly)
+        assertEquals("My Track", extraction.title)
+        assertEquals("https://i1.sndcdn.com/artworks.jpg", extraction.thumbnailUrl)
+        assertEquals(2, extraction.qualities.size)
+    }
+
+    @Test
+    fun `soundcloud page without audio evidence returns null`() = runTest {
+        val html = "<html><head><title>SoundCloud</title></head><body>login required</body></html>"
+        assertNull(PlatformMediaExtractors.extract("https://soundcloud.com/artist/my-track") { html })
+    }
+
+    // --- Generic fallback parsing (new) ---
+
+    @Test
+    fun `generic page merges json-ld, og, inline, hls and dash urls`() = runTest {
+        val html = """
+            <html><head>
+            <script type="application/ld+json">{"@type":"VideoObject","name":"Demo","contentUrl":"https://cdn.example.com/video.mp4","thumbnailUrl":"https://cdn.example.com/thumb.jpg"}</script>
+            <meta property="og:title" content="Demo Page" />
+            <meta property="og:image" content="https://cdn.example.com/thumb.jpg" />
+            <meta property="og:video:secure_url" content="https://cdn.example.com/og.mp4" />
+            </head><body>
+            <video src="https://cdn.example.com/inline.webm"></video>
+            <source src="https://cdn.example.com/inline.webm" />
+            <a href="https://cdn.example.com/master.m3u8?token=1">hls</a>
+            <a href="https://cdn.example.com/manifest.mpd?token=1">dash</a>
+            </body></html>
+        """.trimIndent()
+
+        val extraction = PlatformMediaExtractors.parseGenericPage(html, "https://example.com/watch/1")
+
+        assertNotNull(extraction)
+        val urls = extraction!!.qualities.map { it.url }
+        assertTrue(urls.contains("https://cdn.example.com/video.mp4"))
+        assertTrue(urls.contains("https://cdn.example.com/og.mp4"))
+        assertTrue(urls.contains("https://cdn.example.com/inline.webm"))
+        assertTrue(urls.contains("https://cdn.example.com/master.m3u8?token=1"))
+        assertTrue(urls.contains("https://cdn.example.com/manifest.mpd?token=1"))
+        assertEquals("https://cdn.example.com/master.m3u8?token=1", extraction.hlsManifestUrl)
+        assertEquals("https://cdn.example.com/manifest.mpd?token=1", extraction.dashManifestUrl)
+        assertEquals("https://cdn.example.com/video.mp4", extraction.primaryUrl)
+        assertEquals("Demo Page", extraction.title)
+        assertEquals("https://cdn.example.com/thumb.jpg", extraction.thumbnailUrl)
+        assertEquals(5, extraction.qualities.size)
+    }
+
+    @Test
+    fun `generic fallback deduplicates repeated media urls`() = runTest {
+        val html = """
+            <html><head>
+            <meta property="og:video" content="https://cdn.example.com/same.mp4" />
+            </head><body>
+            <video src="https://cdn.example.com/same.mp4"></video>
+            <a href="https://cdn.example.com/master.m3u8?token=1">hls</a>
+            <a href="https://cdn.example.com/master.m3u8?token=1">hls again</a>
+            </body></html>
+        """.trimIndent()
+
+        val extraction = PlatformMediaExtractors.parseGenericPage(html, "https://example.com/watch/2")
+
+        assertNotNull(extraction)
+        assertEquals(2, extraction!!.qualities.size)
+    }
+
+    @Test
+    fun `generic fallback rejects non-media open graph urls`() = runTest {
+        val html = """
+            <html><head>
+            <meta property="og:video" content="https://example.com/page" />
+            </head><body></body></html>
+        """.trimIndent()
+
+        assertNull(PlatformMediaExtractors.parseGenericPage(html, "https://example.com/watch/3"))
+    }
+
+
 }

@@ -12,6 +12,7 @@
     <ID>ComplexCondition:MediaRequestHeaderPolicy.kt$MediaRequestHeaderPolicy$normalizedName in diagnosticOnlyNames &amp;&amp; normalizedValue.isNotEmpty() &amp;&amp; normalizedValue.length &lt;= 1024 &amp;&amp; normalizedValue.none { it.code &lt; 0x20 || it.code == 0x7f }</ID>
     <ID>ComplexCondition:MediaSnifferEngine.kt$MediaSnifferEngine$!isAudio &amp;&amp; !isLive &amp;&amp; duration &gt; 0.0 &amp;&amp; duration &lt; MIN_VIDEO_DURATION_SECONDS</ID>
     <ID>ComplexCondition:MediaSnifferEngine.kt$MediaSnifferEngine$candidate.isBlank() || candidate.startsWith("blob:", ignoreCase = true) || candidate.startsWith("data:", ignoreCase = true) || candidate.startsWith("mediastream:", ignoreCase = true)</ID>
+    <ID>ComplexCondition:PlatformMediaExtractors.kt$PlatformMediaExtractors$path.contains("/videos/") || path.contains("/watch") || path.contains("/reel") || path.contains("/video")</ID>
     <ID>ComplexCondition:SitePermissionStore.kt$SitePermissionStore$(scheme != "https" &amp;&amp; scheme != "http") || host.isBlank() || uri.userInfo != null</ID>
     <ID>CyclomaticComplexMethod:AdBlockerEngine.kt$AdBlockerEngine$fun evaluate( url: String, pageHost: String?, adBlockEnabled: Boolean, trackerBlockEnabled: Boolean, customRules: List&lt;AdBlockRuleEntity&gt;, ): BlockDecision</ID>
     <ID>CyclomaticComplexMethod:AppStrings.kt$AppStrings$fun extensionDescription(ext: ExtensionEntity): String</ID>
@@ -49,6 +50,8 @@
     <ID>CyclomaticComplexMethod:MseNetworkAttributionPolicy.kt$MseNetworkAttributionPolicy$fun verifiedSourceUrl( sourceBufferMimeType: String, responseContentType: String, sourceUrl: String, byteLength: Int, responseStatus: Int, contentRange: String, ): String?</ID>
     <ID>CyclomaticComplexMethod:PlatformMediaExtractors.kt$PlatformMediaExtractors$internal fun parseAparatPage(html: String, titleFallbackHtml: String? = null): PlatformExtraction?</ID>
     <ID>CyclomaticComplexMethod:PlatformMediaExtractors.kt$PlatformMediaExtractors$internal fun parseDailymotionMetadata(json: String): PlatformExtraction?</ID>
+    <ID>CyclomaticComplexMethod:PlatformMediaExtractors.kt$PlatformMediaExtractors$internal fun parseGenericPage(html: String, pageUrl: String = ""): PlatformExtraction?</ID>
+    <ID>CyclomaticComplexMethod:PlatformMediaExtractors.kt$PlatformMediaExtractors$internal fun parseVimeoConfig(json: String, videoId: String = ""): PlatformExtraction?</ID>
     <ID>CyclomaticComplexMethod:PlatformMediaExtractors.kt$PlatformMediaExtractors$private fun parseTikTokItem(item: JSONObject): PlatformExtraction?</ID>
     <ID>CyclomaticComplexMethod:PlatformMediaExtractors.kt$PlatformMediaExtractors$private fun parseTweetResult(json: String): PlatformExtraction?</ID>
     <ID>CyclomaticComplexMethod:PlatformMediaExtractors.kt$PlatformMediaExtractors$private suspend fun extractInstagram( pageUrl: String, fetchText: suspend (String) -&gt; String?, ): PlatformExtraction?</ID>
@@ -160,6 +163,8 @@
     <ID>LongMethod:MediaSnifferEngine.kt$MediaSnifferEngine$private fun parseHlsPlaylist( masterUrl: String, referer: String, userAgent: String, cookies: String, requestHeadersByOrigin: Map&lt;String, Map&lt;String, String&gt;&gt;, ): List&lt;MediaQualityOption&gt;</ID>
     <ID>LongMethod:MediaSnifferEngine.kt$MediaSnifferEngine$suspend fun probeNetworkMedia( mediaUrl: String, pageUrl: String, pageTitle: String, userAgent: String, cookieHeader: String? = null, contentTypeHint: String = "", requestHeadersByOrigin: Map&lt;String, Map&lt;String, String&gt;&gt; = emptyMap(), ): DetectedMedia?</ID>
     <ID>LongMethod:PlatformMediaExtractors.kt$PlatformMediaExtractors$internal fun parseDailymotionMetadata(json: String): PlatformExtraction?</ID>
+    <ID>LongMethod:PlatformMediaExtractors.kt$PlatformMediaExtractors$internal fun parseGenericPage(html: String, pageUrl: String = ""): PlatformExtraction?</ID>
+    <ID>LongMethod:PlatformMediaExtractors.kt$PlatformMediaExtractors$internal fun parseVimeoConfig(json: String, videoId: String = ""): PlatformExtraction?</ID>
     <ID>LongMethod:SalviaUi.kt$@Composable fun SalviaSegmented( labels: List&lt;String&gt;, selectedIndex: Int, onSelect: (Int) -&gt; Unit, modifier: Modifier = Modifier, icons: List&lt;ImageVector?&gt; = emptyList(), itemTestTags: List&lt;String?&gt; = emptyList(), )</ID>
     <ID>LongMethod:SalviaUi.kt$@Composable fun SalviaSwitch( checked: Boolean, onCheckedChange: (Boolean) -&gt; Unit, modifier: Modifier = Modifier, enabled: Boolean = true, )</ID>
     <ID>LongMethod:SalviaUi.kt$@Composable private fun SalviaKitPreviewContent(layoutDirection: LayoutDirection)</ID>
@@ -703,10 +708,21 @@
     <ID>MaxLineLength:MseNetworkAttributionPolicyTest.kt$MseNetworkAttributionPolicyTest$assertNull(MseNetworkAttributionPolicy.verifiedSourceUrl("video/mp4", "image/jpeg", "https://cdn.example.test/a", 4096, 200, ""))</ID>
     <ID>MaxLineLength:MseNetworkAttributionPolicyTest.kt$MseNetworkAttributionPolicyTest$assertNull(MseNetworkAttributionPolicy.verifiedSourceUrl("video/mp4", "video/mp4", "https://cdn.example.test/" + "a".repeat(9000), 4096, 200, ""))</ID>
     <ID>MaxLineLength:MseNetworkAttributionPolicyTest.kt$MseNetworkAttributionPolicyTest$assertNull(MseNetworkAttributionPolicy.verifiedSourceUrl("video/mp4", "video/mp4", "https://cdn.example.test/a", 0, 200, ""))</ID>
+    <ID>MaxLineLength:PlatformMediaExtractors.kt$PlatformMediaExtractors$if (path.contains("/videos/") || path.contains("/watch") || path.contains("/reel") || path.contains("/video")) return path</ID>
+    <ID>MaxLineLength:PlatformMediaExtractors.kt$PlatformMediaExtractors$metaContent(html, "og:video:secure_url") ?: metaContent(html, "og:video:url") ?: metaContent(html, "og:video") ?: metaContent(html, "twitter:player:stream")</ID>
+    <ID>MaxLineLength:PlatformMediaExtractors.kt$PlatformMediaExtractors$ogAudio?.let { qualities.putIfAbsent(it, MediaQualityOption(label = "Audio (M4A)", resolutionHeight = 0, url = it, format = "M4A", mimeType = "audio/mp4")) }</ID>
+    <ID>MaxLineLength:PlatformMediaExtractors.kt$PlatformMediaExtractors$primaryUrl = (qualities.values.filter { !it.isHls }.maxByOrNull { it.resolutionHeight } ?: qualities.values.first()).url</ID>
     <ID>MaxLineLength:PlatformMediaExtractors.kt$PlatformMediaExtractors$private fun String.capped(): String</ID>
+    <ID>MaxLineLength:PlatformMediaExtractors.kt$PlatformMediaExtractors$private suspend</ID>
     <ID>MaxLineLength:PlatformMediaExtractors.kt$PlatformMediaExtractors$private val aparatPathRegex = Regex("^/(?:v/|video/video/embed/(?:vt/frame/showvideo/yes/)?videohash/)([A-Za-z0-9]+)(?:[/?#].*)?$")</ID>
+    <ID>MaxLineLength:PlatformMediaExtractors.kt$PlatformMediaExtractors$qualities = qualities.values.sortedWith(compareByDescending&lt;MediaQualityOption&gt; { !it.isHls }.thenByDescending { it.resolutionHeight })</ID>
+    <ID>MaxLineLength:PlatformMediaExtractors.kt$PlatformMediaExtractors$qualities.putIfAbsent(url, videoQuality(labelForHeight(height), height, url).copy(resolutionWidth = width))</ID>
+    <ID>MaxLineLength:PlatformMediaExtractors.kt$PlatformMediaExtractors$sanitizeMediaUrl(dashUrl)?.let { url -&gt; if (url.contains(".mpd")) { qualities.putIfAbsent(url, videoQuality("DASH", 0, url)) } }</ID>
+    <ID>MaxLineLength:PlatformMediaExtractors.kt$PlatformMediaExtractors$sanitizeMediaUrl(hlsUrl)?.let { url -&gt; if (url.contains(".m3u8")) { qualities.putIfAbsent(url, hlsQuality(url, 0)); } }</ID>
     <ID>MaxLineLength:PlatformMediaExtractors.kt$PlatformMediaExtractors$val apiHost = if (host == "old.reddit.com" || host == "www.reddit.com" || host == "new.reddit.com") host else "www.reddit.com"</ID>
     <ID>MaxLineLength:PlatformMediaExtractors.kt$PlatformMediaExtractors$val label = if (isGif) labelForHeight(height) else "${labelForHeight(height).removeSuffix(" (MP4)")} (MP4, no audio)"</ID>
+    <ID>MaxLineLength:PlatformMediaExtractors.kt$PlatformMediaExtractors$val ogVideo = sanitizeMediaUrl(metaContent(html, "og:video:secure_url") ?: metaContent(html, "og:video:url") ?: metaContent(html, "og:video"))</ID>
+    <ID>MaxLineLength:PlatformMediaExtractors.kt$PlatformMediaExtractors$val primary = qualities.values.filter { !it.isHls }.maxByOrNull { it.resolutionHeight } ?: qualities.values.first()</ID>
     <ID>MaxLineLength:PlatformMediaExtractorsTest.kt$PlatformMediaExtractorsTest$PlatformMediaExtractors.matchAparatVideo("https://www.aparat.com/video/video/embed/videohash/abc123/vt/frame")</ID>
     <ID>MaxLineLength:PlatformMediaExtractorsTest.kt$PlatformMediaExtractorsTest$PlatformMediaExtractors.redditJsonUrl("https://www.reddit.com/r/videos/comments/abc123/some_title/?utm_source=x")</ID>
     <ID>MaxLineLength:PlatformMediaExtractorsTest.kt$PlatformMediaExtractorsTest$assertEquals("/p/CxAbCdEf/", PlatformMediaExtractors.matchInstagramPost("https://www.instagram.com/p/CxAbCdEf/"))</ID>
@@ -758,6 +774,8 @@
     <ID>NestedBlockDepth:MediaSnifferEngine.kt$MediaSnifferEngine$fun parseDomMediaPayload( jsonPayload: String, pageUrl: String, pageTitle: String, ): List&lt;DetectedMedia&gt;</ID>
     <ID>NestedBlockDepth:PlatformMediaExtractors.kt$PlatformMediaExtractors$internal fun parseAparatPage(html: String, titleFallbackHtml: String? = null): PlatformExtraction?</ID>
     <ID>NestedBlockDepth:PlatformMediaExtractors.kt$PlatformMediaExtractors$internal fun parseDailymotionMetadata(json: String): PlatformExtraction?</ID>
+    <ID>NestedBlockDepth:PlatformMediaExtractors.kt$PlatformMediaExtractors$internal fun parseGenericPage(html: String, pageUrl: String = ""): PlatformExtraction?</ID>
+    <ID>NestedBlockDepth:PlatformMediaExtractors.kt$PlatformMediaExtractors$internal fun parseVimeoConfig(json: String, videoId: String = ""): PlatformExtraction?</ID>
     <ID>NestedBlockDepth:WebViewContainer.kt$@SuppressLint("JavascriptInterface") private fun createConfiguredWebView( context: android.content.Context, tab: BrowserTab, settings: BrowserSettings, viewModel: BrowserViewModel, onShowFileChooser: (ValueCallback&lt;Array&lt;Uri&gt;&gt;) -&gt; Unit, onSslWarning: (String, SslErrorHandler) -&gt; Unit, onRequestHttpAuth: (PendingHttpAuth) -&gt; Unit, onRequestJsDialog: (PendingJsDialog) -&gt; Unit, onRequestWebPermission: (PermissionRequest, String?) -&gt; Unit, onRequestGeolocation: (String, String?, GeolocationPermissions.Callback) -&gt; Unit, onCancelWebPermission: (PermissionRequest) -&gt; Unit, onCancelGeolocation: () -&gt; Unit, onEnterFullscreen: (View, WebChromeClient.CustomViewCallback) -&gt; Unit, onExitFullscreen: () -&gt; Unit, onExternalIntent: (Intent, String) -&gt; Unit, onPageContextMenu: (PageContextTarget) -&gt; Unit, onOpenPopup: (Message, Boolean) -&gt; Unit, ): WebView</ID>
     <ID>ReturnCount:AdBlockerEngine.kt$AdBlockerEngine$fun evaluate( url: String, pageHost: String?, adBlockEnabled: Boolean, trackerBlockEnabled: Boolean, customRules: List&lt;AdBlockRuleEntity&gt;, ): BlockDecision</ID>
     <ID>ReturnCount:AdBlockerEngine.kt$AdBlockerEngine$fun isAdOrPreRollMediaUrl(url: String): Boolean</ID>
@@ -809,12 +827,16 @@
     <ID>ReturnCount:PlatformMediaExtractors.kt$PlatformMediaExtractors$internal fun extractJsonArray(html: String, key: String): JSONArray?</ID>
     <ID>ReturnCount:PlatformMediaExtractors.kt$PlatformMediaExtractors$internal fun matchAparatVideo(url: String): String?</ID>
     <ID>ReturnCount:PlatformMediaExtractors.kt$PlatformMediaExtractors$internal fun matchDailymotionVideo(url: String): String?</ID>
+    <ID>ReturnCount:PlatformMediaExtractors.kt$PlatformMediaExtractors$internal fun matchFacebookVideo(url: String): String?</ID>
     <ID>ReturnCount:PlatformMediaExtractors.kt$PlatformMediaExtractors$internal fun matchInstagramPost(url: String): String?</ID>
     <ID>ReturnCount:PlatformMediaExtractors.kt$PlatformMediaExtractors$internal fun matchRedditPost(url: String): String?</ID>
+    <ID>ReturnCount:PlatformMediaExtractors.kt$PlatformMediaExtractors$internal fun matchSoundCloudTrack(url: String): String?</ID>
     <ID>ReturnCount:PlatformMediaExtractors.kt$PlatformMediaExtractors$internal fun matchTikTokVideo(url: String): String?</ID>
+    <ID>ReturnCount:PlatformMediaExtractors.kt$PlatformMediaExtractors$internal fun matchVimeoVideo(url: String): String?</ID>
     <ID>ReturnCount:PlatformMediaExtractors.kt$PlatformMediaExtractors$internal fun matchXStatus(url: String): String?</ID>
     <ID>ReturnCount:PlatformMediaExtractors.kt$PlatformMediaExtractors$internal fun parseDailymotionMetadata(json: String): PlatformExtraction?</ID>
     <ID>ReturnCount:PlatformMediaExtractors.kt$PlatformMediaExtractors$internal fun parseRedditPost(json: String): PlatformExtraction?</ID>
+    <ID>ReturnCount:PlatformMediaExtractors.kt$PlatformMediaExtractors$internal fun parseVimeoConfig(json: String, videoId: String = ""): PlatformExtraction?</ID>
     <ID>ReturnCount:PlatformMediaExtractors.kt$PlatformMediaExtractors$internal fun redditJsonUrl(pageUrl: String): String?</ID>
     <ID>ReturnCount:PlatformMediaExtractors.kt$PlatformMediaExtractors$internal fun sanitizeMediaUrl(value: String?): String?</ID>
     <ID>ReturnCount:PlatformMediaExtractors.kt$PlatformMediaExtractors$private fun parseTikTokItem(item: JSONObject): PlatformExtraction?</ID>
@@ -862,6 +884,8 @@
     <ID>TooManyFunctions:SalviaUi.kt$com.salisalvia.salviabrowxer.ui.components.SalviaUi.kt</ID>
     <ID>UnusedParameter:BrowserBottomBar.kt$onOpenDevTools: () -&gt; Unit</ID>
     <ID>UnusedParameter:CosmicChrome.kt$showEmblemWatermark: Boolean = false</ID>
+    <ID>UnusedParameter:PlatformMediaExtractors.kt$PlatformMediaExtractors$pageUrl: String = ""</ID>
+    <ID>UnusedParameter:PlatformMediaExtractors.kt$PlatformMediaExtractors$videoId: String = ""</ID>
     <ID>UnusedPrivateMember:SalviaUi.kt$@Preview(name = "Salvia • EN LTR • Dark", widthDp = 390, heightDp = 844, showBackground = true) @Composable private fun SalviaKitEnglishPreview()</ID>
     <ID>UnusedPrivateMember:SalviaUi.kt$@Preview(name = "Salvia • FA RTL • Dark", widthDp = 390, heightDp = 844, showBackground = true) @Composable private fun SalviaKitPersianPreview()</ID>
     <ID>UnusedPrivateProperty:BrowserViewModel.kt$BrowserViewModel$val tabToClose = _tabs.value.firstOrNull { it.id == tabId } ?: return</ID>
