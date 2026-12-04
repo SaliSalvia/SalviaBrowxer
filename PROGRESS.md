@@ -14,7 +14,7 @@
 | مورد | وضعیت | شاهد / یادداشت |
 |---|---|---|
 | Gradle wrapper (9.3.1 + `distributionSha256Sum`) | ✅ | `gradlew`، `gradlew.bat` و `gradle-wrapper.jar` کامیت شد؛ `distributionSha256Sum=b266d5ff…aff06` از `services.gradle.org`؛ `./gradlew --version` → exit 0 |
-| CI از wrapper استفاده کند | ✅ | ورکفلو به `./gradlew` تغییر کرد و step «Verify Gradle wrapper» اضافه شد؛ اجرای CI پایین ثبت شده است |
+| CI از wrapper استفاده کند | ✅ | ورکفلو به `./gradlew` تغییر کرد و step «Verify Gradle wrapper» اضافه شد؛ Run [47254951899](https://github.com/SaliSalvia/SalviaBrowxer/actions/runs/47254951899) = `success` |
 | Truthfulness در README و `metadata.json` | ✅ | ادعای «افزونه‌های فایرفاکس / WebExtensions» به UserScripts اصلاح شد؛ سپر EasyList به «فقط سینتکس، بدون فهرست همراه» محدود شد؛ موتور = Android System WebView |
 | حذف `.replit` و `.replitignore` | ✅ | هر دو حذف شدند (بدون ارجاع در کد/CI) |
 | تغییر نام `Theme.MyApplication` → `Theme.SalviaBrowxer` | ✅ | `themes.xml` + دو ارجاع در `AndroidManifest.xml`؛ `lintDebug` و `assembleDebug` موفق |
@@ -26,7 +26,7 @@
 | Kover report (بدون threshold) | ❌ | PR جدا |
 | توقف افزودن باینری بزرگ به git | 🟡 | سیاست در ADR 0001 ثبت شد؛ ۱۳ اسکرین‌شات (~11 MB) هنوز tracked است؛ مهاجرت/LFS انجام نشد |
 | به‌روزرسانی OkHttp و Compose BOM | ❌ | PR جدا؛ ارتقای major بدون تأیید رفتار و تست دستگاه پذیرفته نیست |
-| Characterization tests | 🟡 | موجود: `TabRetentionPolicyTest`، `MseNetworkAttributionPolicyTest`، `DirectDownloadRequestPolicyTest`، `DownloadRecoveryPolicyTest`، `WebPermissionPolicyTest`. شکاف: Incognito→History/Bookmark، UA بدون `wv`، popup/OAuth |
+| Characterization tests | 🟡 | موجود: `TabRetentionPolicyTest`، `MseNetworkAttributionPolicyTest`، `DirectDownloadRequestPolicyTest`، `DownloadRecoveryPolicyTest`، `WebPermissionPolicyTest`، `BrowserEnginesTest` (OAuth redirect). **افزوده:** `HistoryRetentionCharacterizationTest` (سقف ۳۰۰ + ترتیب newest-first) و `UserAgentCharacterizationTest` (بدون `; wv)` و بدون `Version/4.0`). شکاف باقی: گارد Incognito→History/Bookmark فقط در کد است و تست ندارد |
 
 ### آخرین اجرای محلی (2026-12-04)
 
@@ -39,6 +39,9 @@ gradle :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
   → tests=183 failures=0 errors=0 skipped=0
   → lint severity="Error" count = 0
   → app/build/outputs/apk/debug/app-debug.apk (20,714,870 bytes)
+
+gradle :app:testDebugUnitTest   (پس از افزودن تست‌های characterization)
+  → BUILD SUCCESSFUL in 58s · tests=187 failures=0 errors=0
 ```
 
 یادداشت صداقت: اجرای Gradle با باینری محلی 9.3.1 انجام شد و wrapper به‌طور جداگانه با `./gradlew --version` اعتبارسنجی شد؛ اجرای کامل CI روی شاخه در بخش بعد ثبت می‌شود.
@@ -47,7 +50,9 @@ gradle :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
 
 | Run | شاخه | نتیجه |
 |---|---|---|
-| (بعد از Push تکمیل می‌شود) | `freebuff/wave-0-hygiene` | — |
+| [47254951899](https://github.com/SaliSalvia/SalviaBrowxer/actions/runs/47254951899) | `freebuff/wave-0-hygiene` @ `2e70f6a` | ✅ `success` (2026-12-04T02:52–02:59Z) |
+
+مراحل سبز: Set up JDK 21 · Android SDK · **Verify Gradle wrapper** · Run Unit Tests · Run Android Lint · Build Debug APK · Build Signed Release APK · Upload APK Artifact. مراحل Skipped: Report compile errors (فقط روی failure) و Publish Release (فقط روی tag).
 
 ---
 
