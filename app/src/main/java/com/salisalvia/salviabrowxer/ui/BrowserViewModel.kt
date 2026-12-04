@@ -1472,6 +1472,9 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         (function() {
             if (window.__navaConsoleHooked) return;
             window.__navaConsoleHooked = true;
+
+            // The bridge is injected under both names (ADR 0002); never assume only one.
+            function consoleBridge() { return window.SalviaConsoleBridge || window.NavaConsoleBridge; }
             ['log', 'warn', 'error', 'info'].forEach(function(fn) {
                 var orig = console[fn];
                 console[fn] = function() {
@@ -1482,16 +1485,16 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                             }
                             return String(a);
                         }).join(' ');
-                        if (window.NavaConsoleBridge) {
-                            window.NavaConsoleBridge.onLog(fn.toUpperCase(), msg, location.hostname || 'page');
+                        if (consoleBridge()) {
+                            consoleBridge().onLog(fn.toUpperCase(), msg, location.hostname || 'page');
                         }
                     } catch(err) {}
                     if (orig) return orig.apply(console, arguments);
                 };
             });
             window.addEventListener('error', function(e) {
-                if (window.NavaConsoleBridge) {
-                    window.NavaConsoleBridge.onLog('ERROR', e.message + ' (' + (e.filename || '') + ':' + e.lineno + ')', 'uncaught');
+                if (consoleBridge()) {
+                    consoleBridge().onLog('ERROR', e.message + ' (' + (e.filename || '') + ':' + e.lineno + ')', 'uncaught');
                 }
             });
         })();

@@ -103,6 +103,7 @@ import com.salisalvia.salviabrowxer.R
 import com.salisalvia.salviabrowxer.ui.BrowserTab
 import com.salisalvia.salviabrowxer.ui.BrowserViewModel
 import com.salisalvia.salviabrowxer.ui.i18n.LocalAppStrings
+import com.salisalvia.salviabrowxer.engine.BridgeContracts
 
 private data class PendingSslWarning(
     val url: String,
@@ -826,77 +827,77 @@ private fun createConfiguredWebView(
             }
         }
 
-        addJavascriptInterface(
-            object {
-                // Every bridge call is size-capped and rate-limited per tab; downstream
-                // verification (probe/MIME/DRM checks) still applies to every payload.
-                @JavascriptInterface
-                fun onMediaFound(json: String?) {
-                    if (json.isNullOrEmpty() || json.length > BridgeGuard.MAX_JSON_CHARS) return
-                    if (!viewModel.allowBridgeCall(tabId, "dom")) return
-                    viewModel.onDomMediaSniffed(tabId, json)
-                }
+        // The bridge used to be called NavaMediaBridge; both names are registered for the same
+        // object so already-injected scripts keep working (ADR 0002).
+        val mediaBridge = object {
+            // Every bridge call is size-capped and rate-limited per tab; downstream
+            // verification (probe/MIME/DRM checks) still applies to every payload.
+            @JavascriptInterface
+            fun onMediaFound(json: String?) {
+                if (json.isNullOrEmpty() || json.length > BridgeGuard.MAX_JSON_CHARS) return
+                if (!viewModel.allowBridgeCall(tabId, "dom")) return
+                viewModel.onDomMediaSniffed(tabId, json)
+            }
 
-                @JavascriptInterface
-                fun onHookedUrl(url: String?, titleHint: String?) {
-                    if (!BridgeGuard.isAcceptableUrl(url)) return
-                    if (!viewModel.allowBridgeCall(tabId, "hook")) return
-                    viewModel.onHookedMediaUrl(tabId, url!!.trim(), BridgeGuard.clip(titleHint, BridgeGuard.MAX_TITLE_CHARS))
-                }
+            @JavascriptInterface
+            fun onHookedUrl(url: String?, titleHint: String?) {
+                if (!BridgeGuard.isAcceptableUrl(url)) return
+                if (!viewModel.allowBridgeCall(tabId, "hook")) return
+                viewModel.onHookedMediaUrl(tabId, url!!.trim(), BridgeGuard.clip(titleHint, BridgeGuard.MAX_TITLE_CHARS))
+            }
 
-                @JavascriptInterface
-                fun onHookedResource(url: String?, titleHint: String?, contentType: String?) {
-                    if (!BridgeGuard.isAcceptableUrl(url)) return
-                    if (!viewModel.allowBridgeCall(tabId, "hook")) return
-                    viewModel.onHookedResource(
-                        tabId,
-                        url!!.trim(),
-                        BridgeGuard.clip(titleHint, BridgeGuard.MAX_TITLE_CHARS),
-                        BridgeGuard.clip(contentType, 256),
-                    )
-                }
+            @JavascriptInterface
+            fun onHookedResource(url: String?, titleHint: String?, contentType: String?) {
+                if (!BridgeGuard.isAcceptableUrl(url)) return
+                if (!viewModel.allowBridgeCall(tabId, "hook")) return
+                viewModel.onHookedResource(
+                    tabId,
+                    url!!.trim(),
+                    BridgeGuard.clip(titleHint, BridgeGuard.MAX_TITLE_CHARS),
+                    BridgeGuard.clip(contentType, 256),
+                )
+            }
 
-                @JavascriptInterface
-                fun onMseBufferObserved(
-                    mimeType: String,
-                    byteLength: Int,
-                    sourceUrl: String,
-                    responseContentType: String,
-                    responseStatus: Int,
-                    contentRange: String,
-                ) {
-                    if (!BridgeGuard.isAcceptableUrl(sourceUrl)) return
-                    if (!viewModel.allowBridgeCall(tabId, "mse")) return
-                    viewModel.onMseNetworkSourceObserved(
-                        tabId = tabId,
-                        sourceBufferMimeType = BridgeGuard.clip(mimeType, 256),
-                        responseContentType = BridgeGuard.clip(responseContentType, 256),
-                        sourceUrl = sourceUrl.trim(),
-                        byteLength = byteLength,
-                        responseStatus = responseStatus,
-                        contentRange = BridgeGuard.clip(contentRange, 128),
-                    )
-                }
+            @JavascriptInterface
+            fun onMseBufferObserved(
+                mimeType: String,
+                byteLength: Int,
+                sourceUrl: String,
+                responseContentType: String,
+                responseStatus: Int,
+                contentRange: String,
+            ) {
+                if (!BridgeGuard.isAcceptableUrl(sourceUrl)) return
+                if (!viewModel.allowBridgeCall(tabId, "mse")) return
+                viewModel.onMseNetworkSourceObserved(
+                    tabId = tabId,
+                    sourceBufferMimeType = BridgeGuard.clip(mimeType, 256),
+                    responseContentType = BridgeGuard.clip(responseContentType, 256),
+                    sourceUrl = sourceUrl.trim(),
+                    byteLength = byteLength,
+                    responseStatus = responseStatus,
+                    contentRange = BridgeGuard.clip(contentRange, 128),
+                )
+            }
 
-            },
-            "NavaMediaBridge",
-        )
+        }
+        BridgeContracts.MEDIA_BRIDGE_NAMES.forEach { addJavascriptInterface(mediaBridge, it) }
 
-        addJavascriptInterface(
-            object {
-                @JavascriptInterface
-                fun onLog(level: String?, msg: String?, source: String?) {
-                    if (!viewModel.allowBridgeCall(tabId, "console")) return
-                    viewModel.onConsoleLog(
-                        tabId,
-                        BridgeGuard.clip(level, 16),
-                        BridgeGuard.clip(msg, BridgeGuard.MAX_LOG_CHARS),
-                        BridgeGuard.clip(source, 256),
-                    )
-                }
-            },
-            "NavaConsoleBridge",
-        )
+        // The bridge used to be called NavaConsoleBridge; both names are registered for the same
+        // object so already-injected scripts keep working (ADR 0002).
+        val consoleBridge = object {
+            @JavascriptInterface
+            fun onLog(level: String?, msg: String?, source: String?) {
+                if (!viewModel.allowBridgeCall(tabId, "console")) return
+                viewModel.onConsoleLog(
+                    tabId,
+                    BridgeGuard.clip(level, 16),
+                    BridgeGuard.clip(msg, BridgeGuard.MAX_LOG_CHARS),
+                    BridgeGuard.clip(source, 256),
+                )
+            }
+        }
+        BridgeContracts.CONSOLE_BRIDGE_NAMES.forEach { addJavascriptInterface(consoleBridge, it) }
 
         setDownloadListener { url, _, contentDisposition, mimeType, _ ->
             viewModel.downloadGenericUrl(url, mimeType, contentDisposition)

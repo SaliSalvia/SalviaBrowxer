@@ -1055,6 +1055,9 @@ class MediaSnifferEngine {
             if (window.__salviaEarlyMediaHook) return;
             window.__salviaEarlyMediaHook = true;
 
+            // The bridge is injected under both names (ADR 0002); never assume only one.
+            function mediaBridge() { return window.SalviaMediaBridge || window.NavaMediaBridge; }
+
             var urlRegex = /https?:\/\/[^\s"'<>\\]+\.(m3u8|mpd|mp4|m4v|webm|m4a)(\?[^\s"'<>\\]*)?/gi;
             var adFilter = /(doubleclick|googlesyndication|imasdk|vast|vmap|preroll|midroll|bumper|tapsell|sabavision)/i;
 
@@ -1153,7 +1156,7 @@ class MediaSnifferEngine {
 
             function reportTextUrls(text) {
                 try {
-                    if (!text || text.length > 500000 || !window.NavaMediaBridge) return;
+                    if (!text || text.length > 500000 || !mediaBridge()) return;
                     var matches = text.match(urlRegex);
                     if (matches && matches.length > 0) {
                         var seen = {};
@@ -1161,7 +1164,7 @@ class MediaSnifferEngine {
                             var clean = u.replace(/\\u002F/g, '/').replace(/\\\//g, '/');
                             if (!seen[clean] && !adFilter.test(clean)) {
                                 seen[clean] = true;
-                                window.NavaMediaBridge.onHookedUrl(clean, document.title || '');
+                                mediaBridge().onHookedUrl(clean, document.title || '');
                             }
                         });
                     }
@@ -1172,15 +1175,15 @@ class MediaSnifferEngine {
                 var origFetch = window.fetch;
                 window.fetch = function() {
                     var reqUrl = (typeof arguments[0] === 'string') ? arguments[0] : (arguments[0] && arguments[0].url) || '';
-                    if (reqUrl && /\.(m3u8|mpd|mp4|webm|m4a)/i.test(reqUrl) && !adFilter.test(reqUrl) && window.NavaMediaBridge) {
-                        window.NavaMediaBridge.onHookedUrl(reqUrl, document.title || '');
+                    if (reqUrl && /\.(m3u8|mpd|mp4|webm|m4a)/i.test(reqUrl) && !adFilter.test(reqUrl) && mediaBridge()) {
+                        mediaBridge().onHookedUrl(reqUrl, document.title || '');
                     }
                     return origFetch.apply(this, arguments).then(function(resp) {
                         try {
                             var ct = resp.headers && resp.headers.get ? (resp.headers.get('content-type') || '') : '';
                             var finalUrl = resp.url || '';
-                            if ((/^video\//i.test(ct) || /^audio\//i.test(ct) || /mpegurl|dash\+xml/i.test(ct)) && window.NavaMediaBridge && finalUrl) {
-                                window.NavaMediaBridge.onHookedResource(finalUrl, document.title || '', ct);
+                            if ((/^video\//i.test(ct) || /^audio\//i.test(ct) || /mpegurl|dash\+xml/i.test(ct)) && mediaBridge() && finalUrl) {
+                                mediaBridge().onHookedResource(finalUrl, document.title || '', ct);
                             }
                             if (ct.includes('json') || ct.includes('mpegurl') || ct.includes('dash')) {
                                 resp.clone().text().then(reportTextUrls).catch(function(){});
@@ -1209,11 +1212,11 @@ class MediaSnifferEngine {
                         } else if (xhr.responseType === 'blob' && xhr.response instanceof Blob) {
                             rememberBlob(xhr.response, responseXhrUrl, xhrType, xhr.status, xhr.getResponseHeader('content-range') || '');
                         }
-                        if (finalXhrUrl && (/^video\//i.test(xhrType) || /^audio\//i.test(xhrType) || /mpegurl|dash\+xml/i.test(xhrType)) && !adFilter.test(finalXhrUrl) && window.NavaMediaBridge) {
-                            window.NavaMediaBridge.onHookedResource(finalXhrUrl, document.title || '', xhrType);
+                        if (finalXhrUrl && (/^video\//i.test(xhrType) || /^audio\//i.test(xhrType) || /mpegurl|dash\+xml/i.test(xhrType)) && !adFilter.test(finalXhrUrl) && mediaBridge()) {
+                            mediaBridge().onHookedResource(finalXhrUrl, document.title || '', xhrType);
                         }
-                        if (xhr.__salviaUrl && /\.(m3u8|mpd|mp4|webm|m4a)/i.test(xhr.__salviaUrl) && !adFilter.test(xhr.__salviaUrl) && window.NavaMediaBridge) {
-                            window.NavaMediaBridge.onHookedUrl(xhr.__salviaUrl, document.title || '');
+                        if (xhr.__salviaUrl && /\.(m3u8|mpd|mp4|webm|m4a)/i.test(xhr.__salviaUrl) && !adFilter.test(xhr.__salviaUrl) && mediaBridge()) {
+                            mediaBridge().onHookedUrl(xhr.__salviaUrl, document.title || '');
                         }
                         if (typeof xhr.responseText === 'string') {
                             reportTextUrls(xhr.responseText);
@@ -1239,8 +1242,8 @@ class MediaSnifferEngine {
                                     ? data
                                     : (ArrayBuffer.isView(data) ? data.buffer : null);
                                 var source = backingBuffer ? networkBufferSources.get(backingBuffer) : null;
-                                if (window.NavaMediaBridge) {
-                                    window.NavaMediaBridge.onMseBufferObserved(
+                                if (mediaBridge()) {
+                                    mediaBridge().onMseBufferObserved(
                                         String(mimeType || ''),
                                         data && data.byteLength || 0,
                                         source ? source.url : '',
@@ -1367,8 +1370,8 @@ class MediaSnifferEngine {
                         });
                     }
 
-                    if (list.length > 0 && window.NavaMediaBridge) {
-                        window.NavaMediaBridge.onMediaFound(JSON.stringify(list));
+                    if (list.length > 0 && mediaBridge()) {
+                        mediaBridge().onMediaFound(JSON.stringify(list));
                     }
                 } catch (err) {}
             }
