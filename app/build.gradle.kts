@@ -2,6 +2,9 @@ plugins {
   alias(libs.plugins.android.application)
   alias(libs.plugins.kotlin.compose)
   alias(libs.plugins.google.devtools.ksp)
+  alias(libs.plugins.detekt)
+  alias(libs.plugins.ktlint)
+  alias(libs.plugins.kover)
 }
 
 android {
@@ -136,4 +139,33 @@ dependencies {
   debugImplementation(libs.androidx.compose.ui.tooling)
   "ksp"(libs.androidx.room.compiler)
   // "ksp"(libs.moshi.kotlin.codegen)
+}
+
+// ---------------------------------------------------------------------------
+// Static analysis and coverage
+// ---------------------------------------------------------------------------
+// detekt and ktlint run in *baseline* mode: the committed baselines list every finding
+// that already existed, so the build only fails on findings introduced from now on.
+// Regenerate them with
+//   ./gradlew :app:detektBaseline :app:ktlintGenerateBaseline
+// whenever a large, intentional change makes the baseline stale.
+detekt {
+  baseline = file("$rootDir/config/detekt/baseline.xml")
+  parallel = true
+}
+
+ktlint {
+  version.set(libs.versions.ktlint.get())
+  android.set(true)
+  baseline.set(file("$rootDir/config/ktlint/baseline.xml"))
+}
+
+// Coverage is reported, not enforced: there is no coverage threshold yet.
+kover {
+  reports {
+    total {
+      html { onCheck.set(false) }
+      xml { onCheck.set(false) }
+    }
+  }
 }

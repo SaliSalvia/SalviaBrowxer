@@ -119,6 +119,30 @@ jobs:
             echo "::notice::${line}"
           done || true
 
+      # detekt and ktlint run against committed baselines: the findings that already
+      # existed are recorded in `config/detekt/baseline.xml` and
+      # `config/ktlint/baseline.xml`, so only new findings fail this step.
+      - name: Run detekt (baseline)
+        run: ./gradlew :app:detekt --no-daemon --console=plain
+
+      - name: Run ktlint (baseline)
+        run: ./gradlew :app:ktlintCheck --no-daemon --console=plain
+
+      # Coverage is reported, not enforced: there is no coverage threshold.
+      - name: Build coverage report (Kover)
+        run: ./gradlew :app:koverXmlReportDebug :app:koverHtmlReportDebug --no-daemon --console=plain
+
+      - name: Upload coverage report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: SalviaBrowxer-coverage
+          path: |
+            app/build/reports/kover/reportDebug.xml
+            app/build/reports/kover/htmlDebug
+          if-no-files-found: warn
+          retention-days: 30
+
       # Real quality gate: lint errors (API-level misuse, manifest problems, resource issues)
       # fail the build instead of only appearing in a report nobody opens.
       - name: Run Android Lint
