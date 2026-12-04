@@ -18,7 +18,7 @@ jobs:
       # Fails a pull request that adds a dependency with a known high or critical
       # advisory, or a license outside the allowed set.
       - name: Dependency review
-        uses: actions/dependency-review-action@v4
+        uses: actions/dependency-review-action@v5
         with:
           fail-on-severity: high
           allow-licenses: >-
