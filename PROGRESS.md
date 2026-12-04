@@ -51,6 +51,7 @@ gradle :app:testDebugUnitTest   (پس از افزودن تست‌های characte
 | Run | شاخه | نتیجه |
 |---|---|---|
 | [47254951899](https://github.com/SaliSalvia/SalviaBrowxer/actions/runs/47254951899) | `freebuff/wave-0-hygiene` @ `2e70f6a` | ✅ `success` (2026-12-04T02:52–02:59Z) |
+| [47256563632](https://github.com/SaliSalvia/SalviaBrowxer/actions/runs/47256563632) | `freebuff/wave-0-hygiene` @ `e1d1bec` | ✅ `success` — شامل ۱۸۷ تست و تست‌های characterization |
 
 مراحل سبز: Set up JDK 21 · Android SDK · **Verify Gradle wrapper** · Run Unit Tests · Run Android Lint · Build Debug APK · Build Signed Release APK · Upload APK Artifact. مراحل Skipped: Report compile errors (فقط روی failure) و Publish Release (فقط روی tag).
 
