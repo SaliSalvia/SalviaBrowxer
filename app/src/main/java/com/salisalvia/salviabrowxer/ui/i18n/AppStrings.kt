@@ -292,6 +292,19 @@ data class AppStrings(
     val startProtectionActive: String get() = extra.startProtectionActive
     val bookmarksEmptyTitle: String get() = extra.bookmarksEmptyTitle
     val bookmarksEmptySubtitle: String get() = extra.bookmarksEmptySubtitle
+    // Wave 2 — omnibox suggestions
+    val omniboxHistoryDesc: String get() = extra.omniboxHistoryDesc
+    val omniboxBookmarkDesc: String get() = extra.omniboxBookmarkDesc
+    val omniboxOpenTabDesc: String get() = extra.omniboxOpenTabDesc
+    // Wave 5 — library wiring (history search/grouping, bookmark import/export)
+    val historySearchPlaceholder: String get() = extra.historySearchPlaceholder
+    val historyTodayLabel: String get() = extra.historyTodayLabel
+    val historyYesterdayLabel: String get() = extra.historyYesterdayLabel
+    val bookmarksImportAction: String get() = extra.bookmarksImportAction
+    val bookmarksExportAction: String get() = extra.bookmarksExportAction
+    val toastBookmarksImportedFormat: String get() = extra.toastBookmarksImportedFormat
+    val toastBookmarksExported: String get() = extra.toastBookmarksExported
+    val toastLibraryIoFailed: String get() = extra.toastLibraryIoFailed
 
     fun devToolsTabLabel(tab: DevToolsTab): String =
         when (tab) {
@@ -442,6 +455,19 @@ data class AppStringsExtra(
     val startProtectionActive: String,
     val bookmarksEmptyTitle: String,
     val bookmarksEmptySubtitle: String,
+    // Wave 2 — omnibox suggestions
+    val omniboxHistoryDesc: String,
+    val omniboxBookmarkDesc: String,
+    val omniboxOpenTabDesc: String,
+    // Wave 5 — library wiring
+    val historySearchPlaceholder: String,
+    val historyTodayLabel: String,
+    val historyYesterdayLabel: String,
+    val bookmarksImportAction: String,
+    val bookmarksExportAction: String,
+    val toastBookmarksImportedFormat: String,
+    val toastBookmarksExported: String,
+    val toastLibraryIoFailed: String,
 )
 
 val EnglishStrings =
@@ -715,6 +741,17 @@ val EnglishStrings =
                 startProtectionActive = "Active",
                 bookmarksEmptyTitle = "No bookmarks yet",
                 bookmarksEmptySubtitle = "Bookmark important pages to keep them close.",
+                omniboxHistoryDesc = "From history",
+                omniboxBookmarkDesc = "Bookmark",
+                omniboxOpenTabDesc = "Open tab",
+                historySearchPlaceholder = "Search history",
+                historyTodayLabel = "Today",
+                historyYesterdayLabel = "Yesterday",
+                bookmarksImportAction = "Import bookmarks",
+                bookmarksExportAction = "Export bookmarks",
+                toastBookmarksImportedFormat = "%d bookmarks imported",
+                toastBookmarksExported = "Bookmarks exported",
+                toastLibraryIoFailed = "Could not read or write that file",
             ),
     )
 
@@ -989,6 +1026,17 @@ val PersianStrings =
                 startProtectionActive = "فعال",
                 bookmarksEmptyTitle = "هنوز نشانکی نداری",
                 bookmarksEmptySubtitle = "صفحه‌های مهم را نشانک کن تا همیشه دم دست باشند.",
+                omniboxHistoryDesc = "از تاریخچه",
+                omniboxBookmarkDesc = "نشانک",
+                omniboxOpenTabDesc = "تب باز",
+                historySearchPlaceholder = "جست‌وجو در تاریخچه",
+                historyTodayLabel = "امروز",
+                historyYesterdayLabel = "دیروز",
+                bookmarksImportAction = "درون‌ریزی نشانک‌ها",
+                bookmarksExportAction = "برون‌ریزی نشانک‌ها",
+                toastBookmarksImportedFormat = "%d نشانک درون‌ریزی شد",
+                toastBookmarksExported = "نشانک‌ها برون‌ریزی شدند",
+                toastLibraryIoFailed = "خواندن یا نوشتن این فایل ممکن نشد",
             ),
     )
 

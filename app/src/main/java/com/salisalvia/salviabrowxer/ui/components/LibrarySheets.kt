@@ -35,12 +35,15 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.FileDownload
+import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Shield
@@ -83,6 +86,7 @@ import com.salisalvia.salviabrowxer.data.local.HistoryEntity
 import com.salisalvia.salviabrowxer.data.local.SearchEngine
 import com.salisalvia.salviabrowxer.data.local.StartupBehavior
 import com.salisalvia.salviabrowxer.data.local.ThemePreference
+import com.salisalvia.salviabrowxer.engine.HistoryGrouping
 import com.salisalvia.salviabrowxer.ui.BrowserTab
 import com.salisalvia.salviabrowxer.ui.i18n.LocalAppStrings
 import com.salisalvia.salviabrowxer.ui.theme.ElectricCyan
@@ -312,6 +316,8 @@ fun BookmarksSheet(
     onOpenUrl: (String) -> Unit,
     onAddBookmark: (String, String, Boolean) -> Unit,
     onDeleteBookmark: (Long) -> Unit,
+    onExportBookmarks: () -> Unit = {},
+    onImportBookmarks: () -> Unit = {},
     onDismiss: () -> Unit,
 ) {
     BackHandler(onBack = onDismiss)
@@ -323,8 +329,16 @@ fun BookmarksSheet(
         icon = Icons.Default.Bookmark,
         onDismiss = onDismiss,
         trailingAction = {
-            IconButton(onClick = { showAddDialog = true }) {
-                Icon(Icons.Default.Add, contentDescription = s.addBookmarkDesc)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onImportBookmarks) {
+                    Icon(Icons.Default.FileDownload, contentDescription = s.bookmarksImportAction)
+                }
+                IconButton(onClick = onExportBookmarks) {
+                    Icon(Icons.Default.FileUpload, contentDescription = s.bookmarksExportAction)
+                }
+                IconButton(onClick = { showAddDialog = true }) {
+                    Icon(Icons.Default.Add, contentDescription = s.addBookmarkDesc)
+                }
             }
         },
     ) {
@@ -428,6 +442,17 @@ fun HistorySheet(
 ) {
     BackHandler(onBack = onDismiss)
     val s = LocalAppStrings.current
+    var query by remember { mutableStateOf("") }
+    // Grouping and search are pure and offline: the sheet never queries a network or a server.
+    val entries =
+        remember(history) {
+            history.map {
+                HistoryGrouping.Entry(id = it.id, title = it.title, url = it.url, visitedAt = it.visitedAt)
+            }
+        }
+    val visibleEntries = remember(entries, query) { HistoryGrouping.search(entries, query, limit = 1_000) }
+    val sections = remember(visibleEntries) { HistoryGrouping.groupByDay(visibleEntries) }
+
     FullSheetScaffold(
         title = String.format(s.historyTitleFormat, history.size),
         icon = Icons.Default.History,
@@ -440,50 +465,89 @@ fun HistorySheet(
             }
         },
     ) {
-        if (history.isEmpty()) {
-            EmptyStateBox(
-                icon = Icons.Default.History,
-                title = s.historyEmptyTitle,
-                subtitle = s.historyEmptySubtitle,
-            )
-        } else {
-            LazyColumn(
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.fillMaxSize(),
-            ) {
-                items(history, key = { it.id }) { item ->
-                    Box(
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .then(glassCardModifier(cornerRadius = 16.dp))
-                                .clickable {
-                                    onOpenUrl(item.url)
-                                    onDismiss()
-                                },
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    item.title,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Text(
-                                    item.url,
-                                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
+        Column(modifier = Modifier.fillMaxSize()) {
+            if (history.isNotEmpty()) {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    singleLine = true,
+                    label = { Text(s.historySearchPlaceholder) },
+                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                    trailingIcon = {
+                        if (query.isNotEmpty()) {
+                            IconButton(onClick = { query = "" }) {
+                                Icon(Icons.Default.Close, contentDescription = s.clearUrlDesc)
                             }
-                            IconButton(onClick = { onDeleteItem(item.id) }) {
-                                Icon(Icons.Default.Close, contentDescription = s.deleteButton)
+                        }
+                    },
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 8.dp)
+                            .testTag("history_search_field"),
+                )
+            }
+
+            if (visibleEntries.isEmpty()) {
+                EmptyStateBox(
+                    icon = Icons.Default.History,
+                    title = s.historyEmptyTitle,
+                    subtitle = s.historyEmptySubtitle,
+                )
+            } else {
+                LazyColumn(
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    sections.forEach { section ->
+                        item(key = "history_day_${section.dayStartMillis}") {
+                            Text(
+                                text =
+                                    when {
+                                        section.isToday -> s.historyTodayLabel
+                                        section.isYesterday -> s.historyYesterdayLabel
+                                        else -> section.dateLabel
+                                    },
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                color = ElectricCyan,
+                                modifier = Modifier.padding(top = 10.dp, bottom = 2.dp),
+                            )
+                        }
+                        items(section.entries, key = { it.id }) { item ->
+                            Box(
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .then(glassCardModifier(cornerRadius = 16.dp))
+                                        .clickable {
+                                            onOpenUrl(item.url)
+                                            onDismiss()
+                                        },
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            item.title,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            item.url,
+                                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily),
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    IconButton(onClick = { onDeleteItem(item.id) }) {
+                                        Icon(Icons.Default.Close, contentDescription = s.deleteButton)
+                                    }
+                                }
                             }
                         }
                     }

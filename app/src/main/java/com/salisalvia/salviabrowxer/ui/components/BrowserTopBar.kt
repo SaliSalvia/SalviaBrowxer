@@ -35,6 +35,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ChromeReaderMode
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Close
@@ -93,6 +94,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.salisalvia.salviabrowxer.engine.OmniboxCandidate
+import com.salisalvia.salviabrowxer.engine.OmniboxSuggestionKind
+import com.salisalvia.salviabrowxer.engine.OmniboxSuggestionProvider
 import com.salisalvia.salviabrowxer.ui.ActiveSheet
 import com.salisalvia.salviabrowxer.ui.BrowserTab
 import com.salisalvia.salviabrowxer.ui.i18n.LocalAppStrings
@@ -114,6 +118,8 @@ fun BrowserTopBar(
     activeExtensionsCount: Int,
     findInPageActive: Boolean,
     findQuery: String,
+    /** Local history/bookmark/tab candidates for the omnibox dropdown (Wave 2). */
+    omniboxCandidates: List<OmniboxCandidate> = emptyList(),
     onNavigate: (String) -> Unit,
     onReloadOrStop: () -> Unit,
     onOpenSheet: (ActiveSheet) -> Unit,
@@ -141,6 +147,17 @@ fun BrowserTopBar(
 
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.25f
     val barColor = if (!isDark) MaterialTheme.colorScheme.surface else SalviaTokens.Colors.Bg.copy(alpha = 0.94f)
+    // Ranked from the user's own data only; incognito candidates are already filtered by the provider.
+    val omniboxSuggestions =
+        if (isFocused && urlInput.isNotBlank()) {
+            OmniboxSuggestionProvider.suggest(
+                query = urlInput,
+                candidates = omniboxCandidates,
+                incognito = tab.isIncognito,
+            )
+        } else {
+            emptyList()
+        }
 
     Surface(
         color = barColor,
@@ -357,6 +374,75 @@ fun BrowserTopBar(
                                         .clip(CircleShape)
                                         .background(MaterialTheme.colorScheme.secondary),
                             )
+                        }
+                    }
+                }
+
+                // Omnibox completion dropdown (local history, bookmarks and open tabs)
+                AnimatedVisibility(visible = isFocused && omniboxSuggestions.isNotEmpty()) {
+                    Column(
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(top = 6.dp)
+                                .clip(SalviaTokens.Shapes.Card)
+                                .background(SalviaTokens.Colors.Surface2)
+                                .border(
+                                    width = 1.dp,
+                                    color = SapphireGlow.copy(alpha = 0.35f),
+                                    shape = SalviaTokens.Shapes.Card,
+                                ).testTag("omnibox_suggestions"),
+                    ) {
+                        omniboxSuggestions.forEach { suggestion ->
+                            val suggestionIcon =
+                                when (suggestion.kind) {
+                                    OmniboxSuggestionKind.HISTORY -> Icons.Default.History
+                                    OmniboxSuggestionKind.BOOKMARK -> Icons.Default.Bookmark
+                                    OmniboxSuggestionKind.OPEN_TAB -> Icons.AutoMirrored.Filled.OpenInNew
+                                }
+                            val suggestionDesc =
+                                when (suggestion.kind) {
+                                    OmniboxSuggestionKind.HISTORY -> s.omniboxHistoryDesc
+                                    OmniboxSuggestionKind.BOOKMARK -> s.omniboxBookmarkDesc
+                                    OmniboxSuggestionKind.OPEN_TAB -> s.omniboxOpenTabDesc
+                                }
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            urlInput = suggestion.url
+                                            focusManager.clearFocus()
+                                            onNavigate(suggestion.url)
+                                        }.padding(horizontal = 12.dp, vertical = 10.dp),
+                            ) {
+                                Icon(
+                                    imageVector = suggestionIcon,
+                                    contentDescription = suggestionDesc,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = suggestion.title,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = suggestion.url,
+                                        style =
+                                            MaterialTheme.typography.labelSmall.copy(
+                                                fontFamily = JetBrainsMonoFontFamily,
+                                            ),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
                         }
                     }
                 }

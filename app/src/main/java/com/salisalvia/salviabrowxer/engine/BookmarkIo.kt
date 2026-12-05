@@ -14,6 +14,20 @@ data class BookmarkNode(
 )
 
 /**
+ * A flat bookmark row as stored by the app, used to rebuild an export tree.
+ *
+ * Kept separate from the Room entity so [BookmarkIo] stays free of Android and database types.
+ */
+data class FlatBookmark(
+    val id: Long,
+    val title: String,
+    val url: String,
+    val isFolder: Boolean = false,
+    val parentId: Long? = null,
+    val createdAt: Long = 0L,
+)
+
+/**
  * Bookmark import/export in the two interchange formats browsers agree on (Wave 5):
  *  - Netscape bookmark HTML (`<!DOCTYPE NETSCAPE-Bookmark-file-1>`), understood by Firefox,
  *    Chrome, Safari and Edge.
@@ -23,6 +37,40 @@ data class BookmarkNode(
  */
 object BookmarkIo {
     private const val JSON_VERSION = 1
+
+    /**
+     * Rebuilds the folder tree from flat rows. Unknown parents and self-parented rows fall back
+     * to the root so a broken import can never loop forever or drop a bookmark silently.
+     */
+    fun buildTree(items: List<FlatBookmark>): List<BookmarkNode> {
+        val knownIds = items.mapTo(HashSet()) { it.id }
+        val byParent =
+            items.groupBy { item ->
+                if (item.parentId != null && item.parentId in knownIds && item.parentId != item.id) item.parentId else null
+            }
+
+        fun childrenOf(parentId: Long?): List<BookmarkNode> =
+            byParent[parentId].orEmpty().map { item ->
+                if (item.isFolder) {
+                    BookmarkNode(
+                        title = item.title,
+                        isFolder = true,
+                        children = childrenOf(item.id),
+                        createdAt = item.createdAt,
+                    )
+                } else {
+                    BookmarkNode(title = item.title, url = item.url, createdAt = item.createdAt)
+                }
+            }
+
+        return childrenOf(null).filter { it.isFolder || it.url.isNotBlank() }
+    }
+
+    /** Number of real bookmarks (folders excluded) in an imported/exported tree. */
+    fun countBookmarks(nodes: List<BookmarkNode>): Int =
+        nodes.sumOf { node ->
+            if (node.isFolder) countBookmarks(node.children) else if (node.url.isBlank()) 0 else 1
+        }
 
     // --- Netscape HTML -----------------------------------------------------
 

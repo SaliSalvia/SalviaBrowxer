@@ -27,6 +27,9 @@ import com.salisalvia.salviabrowxer.data.local.TabSessionEntity
 import com.salisalvia.salviabrowxer.data.local.ThemePreference
 import com.salisalvia.salviabrowxer.engine.AdBlockerEngine
 import com.salisalvia.salviabrowxer.engine.BlockCategory
+import com.salisalvia.salviabrowxer.engine.BookmarkIo
+import com.salisalvia.salviabrowxer.engine.BookmarkNode
+import com.salisalvia.salviabrowxer.engine.FlatBookmark
 import com.salisalvia.salviabrowxer.engine.BlockDecision
 import com.salisalvia.salviabrowxer.engine.BlockedStatsAccumulator
 import com.salisalvia.salviabrowxer.engine.BridgeGuard
@@ -1712,6 +1715,65 @@ class BrowserViewModel(
         viewModelScope.launch(Dispatchers.IO) {
             repository.clearHistory()
             _statusToast.value = s().toastHistoryCleared
+        }
+    }
+
+    // --- Bookmark import/export (Wave 5) ---
+
+    /** Netscape bookmark HTML for the current tree; the UI writes it through SAF. */
+    fun exportBookmarksNetscape(): String =
+        BookmarkIo.exportNetscape(
+            BookmarkIo.buildTree(
+                bookmarks.value.map {
+                    FlatBookmark(
+                        id = it.id,
+                        title = it.title,
+                        url = it.url,
+                        isFolder = it.isFolder,
+                        parentId = it.parentId,
+                        createdAt = it.createdAt,
+                    )
+                },
+            ),
+        )
+
+    /**
+     * Imports a bookmark document chosen through SAF. Netscape HTML (the format every desktop
+     * browser exports) is detected by its doctype; anything else is treated as our JSON export.
+     */
+    fun importBookmarksDocument(content: String) {
+        val trimmed = content.trimStart()
+        val nodes =
+            if (trimmed.contains("NETSCAPE-Bookmark-file", ignoreCase = true) || trimmed.contains("<DT><A", ignoreCase = true)) {
+                BookmarkIo.parseNetscape(content)
+            } else {
+                BookmarkIo.parseJson(content)
+            }
+        if (nodes.isEmpty()) {
+            _statusToast.value = s().toastLibraryIoFailed
+            return
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            suspend fun walk(
+                items: List<BookmarkNode>,
+                parentId: Long?,
+            ) {
+                for (node in items) {
+                    if (node.isFolder) {
+                        val folderId = repository.createBookmarkFolder(node.title.ifBlank { "Imported" }, parentId)
+                        walk(node.children, folderId)
+                    } else if (node.url.isNotBlank()) {
+                        repository.addBookmark(
+                            title = node.title,
+                            url = node.url,
+                            parentId = parentId,
+                        )
+                    }
+                }
+            }
+            walk(nodes, null)
+            val imported = BookmarkIo.countBookmarks(nodes)
+            _statusToast.value = String.format(s().toastBookmarksImportedFormat, imported)
         }
     }
 

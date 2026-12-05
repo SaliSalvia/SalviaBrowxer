@@ -123,6 +123,34 @@ class BookmarkIoTest {
     }
 
     @Test
+    fun `flat rows rebuild a folder tree for export`() {
+        val rows =
+            listOf(
+                FlatBookmark(id = 1, title = "Dev", url = "", isFolder = true, createdAt = 10L),
+                FlatBookmark(id = 2, title = "Kotlin", url = "https://kotlinlang.org", parentId = 1),
+                FlatBookmark(id = 3, title = "Root", url = "https://example.com"),
+            )
+        val tree = BookmarkIo.buildTree(rows)
+        val folder = tree.first { it.isFolder }
+        assertEquals("Dev", folder.title)
+        assertEquals("https://kotlinlang.org", folder.children.single().url)
+        assertTrue(tree.any { it.url == "https://example.com" })
+        assertEquals(2, BookmarkIo.countBookmarks(tree))
+    }
+
+    @Test
+    fun `buildTree keeps orphans and self-parented rows at the root`() {
+        val rows =
+            listOf(
+                FlatBookmark(id = 1, title = "Loop", url = "", isFolder = true, parentId = 1),
+                FlatBookmark(id = 2, title = "Orphan", url = "https://orphan.test", parentId = 99),
+            )
+        val tree = BookmarkIo.buildTree(rows)
+        assertEquals(2, tree.size)
+        assertEquals(1, BookmarkIo.countBookmarks(tree))
+    }
+
+    @Test
     fun `html escaping round-trips`() {
         val value = "<a href=\"x\">&'"
         assertEquals(value, BookmarkIo.unescapeHtml(BookmarkIo.escapeHtml(value)))

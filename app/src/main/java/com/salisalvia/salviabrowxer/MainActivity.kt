@@ -44,6 +44,8 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.salisalvia.salviabrowxer.data.local.AppLanguage
 import com.salisalvia.salviabrowxer.data.local.ThemePreference
+import com.salisalvia.salviabrowxer.engine.OmniboxCandidate
+import com.salisalvia.salviabrowxer.engine.OmniboxSuggestionKind
 import com.salisalvia.salviabrowxer.ui.ActiveSheet
 import com.salisalvia.salviabrowxer.ui.BrowserViewModel
 import com.salisalvia.salviabrowxer.ui.components.BookmarksSheet
@@ -170,6 +172,73 @@ fun SalviaBrowserApp(viewModel: BrowserViewModel) {
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
 
+    // Local-only omnibox candidates: the current profile's tabs, bookmarks and history.
+    // Incognito tabs are only offered to incognito omniboxes so the private session never leaks.
+    val omniboxCandidates =
+        remember(tabs, bookmarks, history, activeTab.isIncognito) {
+            buildList {
+                tabs.forEach { candidateTab ->
+                    if (!candidateTab.isStartPage &&
+                        candidateTab.url.isNotBlank() &&
+                        candidateTab.isIncognito == activeTab.isIncognito
+                    ) {
+                        add(
+                            OmniboxCandidate(
+                                title = candidateTab.title,
+                                url = candidateTab.url,
+                                kind = OmniboxSuggestionKind.OPEN_TAB,
+                                isIncognito = candidateTab.isIncognito,
+                            ),
+                        )
+                    }
+                }
+                bookmarks.forEach { bookmark ->
+                    if (!bookmark.isFolder && bookmark.url.isNotBlank()) {
+                        add(OmniboxCandidate(bookmark.title, bookmark.url, OmniboxSuggestionKind.BOOKMARK))
+                    }
+                }
+                history.forEach { entry ->
+                    add(
+                        OmniboxCandidate(
+                            title = entry.title,
+                            url = entry.url,
+                            kind = OmniboxSuggestionKind.HISTORY,
+                            visitedAt = entry.visitedAt,
+                        ),
+                    )
+                }
+            }
+        }
+
+    // Bookmark import/export through the Storage Access Framework: no broad storage permission.
+    val exportBookmarksLauncher =
+        rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/html")) { uri ->
+            if (uri != null) {
+                val strings = stringsFor(settings.appLanguage)
+                val written =
+                    runCatching {
+                        context.contentResolver.openOutputStream(uri)?.use {
+                            it.write(viewModel.exportBookmarksNetscape().toByteArray(Charsets.UTF_8))
+                        } != null
+                    }.getOrDefault(false)
+                viewModel.showToast(if (written) strings.toastBookmarksExported else strings.toastLibraryIoFailed)
+            }
+        }
+    val importBookmarksLauncher =
+        rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri != null) {
+                val text =
+                    runCatching {
+                        context.contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) }
+                    }.getOrNull()
+                if (text.isNullOrBlank()) {
+                    viewModel.showToast(stringsFor(settings.appLanguage).toastLibraryIoFailed)
+                } else {
+                    viewModel.importBookmarksDocument(text)
+                }
+            }
+        }
+
     LaunchedEffect(Unit) {
         viewModel.recoverPendingDownloads()
     }
@@ -235,6 +304,7 @@ fun SalviaBrowserApp(viewModel: BrowserViewModel) {
                                 activeExtensionsCount = activeExtensionsCount,
                                 findInPageActive = activeSheet == ActiveSheet.FIND_IN_PAGE,
                                 findQuery = findQuery,
+                                omniboxCandidates = omniboxCandidates,
                                 onNavigate = { viewModel.navigateActiveTab(it) },
                                 onReloadOrStop = { viewModel.reloadOrStop() },
                                 onOpenSheet = { viewModel.openSheet(it) },
@@ -402,6 +472,12 @@ fun SalviaBrowserApp(viewModel: BrowserViewModel) {
                                 onOpenUrl = { viewModel.navigateActiveTab(it) },
                                 onAddBookmark = { t, u, p -> viewModel.addQuickBookmark(t, u, p) },
                                 onDeleteBookmark = { viewModel.removeBookmark(it) },
+                                onExportBookmarks = { exportBookmarksLauncher.launch("salvia-bookmarks.html") },
+                                onImportBookmarks = {
+                                    importBookmarksLauncher.launch(
+                                        arrayOf("text/html", "application/json", "text/plain"),
+                                    )
+                                },
                                 onDismiss = { viewModel.closeSheet() },
                             )
                         }

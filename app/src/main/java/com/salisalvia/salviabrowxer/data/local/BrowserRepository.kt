@@ -65,6 +65,7 @@ class BrowserRepository(
         url: String,
         category: String = "Bookmarks",
         pinned: Boolean = false,
+        parentId: Long? = null,
     ) {
         // De-duplicate by URL: re-adding an existing bookmark updates it instead of cloning it.
         val existing = bookmarkDao.findByUrl(url)
@@ -74,6 +75,7 @@ class BrowserRepository(
                     title = title.ifBlank { existing.title },
                     category = category,
                     isPinnedSpeedDial = pinned || existing.isPinnedSpeedDial,
+                    parentId = existing.parentId ?: parentId,
                 ),
             )
             return
@@ -84,6 +86,7 @@ class BrowserRepository(
                 url = url,
                 category = category,
                 isPinnedSpeedDial = pinned,
+                parentId = parentId,
             ),
         )
     }
