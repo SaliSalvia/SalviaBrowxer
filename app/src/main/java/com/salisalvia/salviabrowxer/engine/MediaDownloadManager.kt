@@ -765,7 +765,8 @@ class MediaDownloadManager(
             val remuxedTempMp4 = File(tempDir, "muxed_output.mp4")
             val remuxSuccess = remuxToMp4(rawVideoFile, rawAudioFile, remuxedTempMp4)
 
-            val remuxed = remuxSuccess && remuxedTempMp4.exists() && remuxedTempMp4.length() > 0L
+            val remuxed = remuxSuccess && remuxedTempMp4.exists() && remuxedTempMp4.length() > 0L &&
+                isValidRemuxedMp4(remuxedTempMp4)
             // When MediaMuxer cannot remux (rare codecs), the untouched MPEG-TS stream is kept
             // with an honest .ts name/MIME instead of being mislabeled as MP4.
             val outputName = if (remuxed) mp4FileName else DownloadFilePolicy.withExtension(fileName, "ts")
@@ -875,7 +876,7 @@ class MediaDownloadManager(
             }
 
             val muxed = File(tempDir, "dash_muxed.mp4")
-            val muxOk = remuxToMp4(videoFile, audioFile, muxed)
+            val muxOk = remuxToMp4(videoFile, audioFile, muxed) && isValidRemuxedMp4(muxed)
             val source = if (muxOk && muxed.exists() && muxed.length() > 0L) muxed else videoFile
             val outName = fileName.substringBeforeLast('.') + ".mp4"
             val published = publishFromFile(source, outName, "video/mp4")
@@ -1051,7 +1052,7 @@ class MediaDownloadManager(
 
             val mp4FileName = fileName.substringBeforeLast('.') + ".mp4"
             val muxedFile = File(tempDir, "dash_muxed.mp4")
-            val muxed = remuxToMp4(vFile, aFile, muxedFile)
+            val muxed = remuxToMp4(vFile, aFile, muxedFile) && isValidRemuxedMp4(muxedFile)
             val sourceOut = if (muxed && muxedFile.exists() && muxedFile.length() > 0L) muxedFile else vFile
 
             val published = publishFromFile(sourceOut, mp4FileName, "video/mp4")
@@ -1453,6 +1454,39 @@ class MediaDownloadManager(
             runCatching { muxer?.release() }
             runCatching { videoExtractor.release() }
             runCatching { audioExtractor?.release() }
+        }
+    }
+
+    /**
+     * Validates a remuxed MP4 by opening it with MediaExtractor and checking that it exposes at
+     * least one track with a positive duration. Prevents silently shipping a corrupt/truncated file
+     * as a successful download.
+     */
+    private fun isValidRemuxedMp4(file: File): Boolean {
+        val extractor = MediaExtractor()
+        return try {
+            extractor.setDataSource(file.absolutePath)
+            if (extractor.trackCount <= 0) return false
+            var hasDuration = false
+            for (i in 0 until extractor.trackCount) {
+                val format = extractor.getTrackFormat(i)
+                if (format.containsKey(MediaFormat.KEY_DURATION)) {
+                    if (format.getLong(MediaFormat.KEY_DURATION) > 0L) {
+                        hasDuration = true
+                        break
+                    }
+                }
+            }
+            // Some containers omit KEY_DURATION; fall back to scanning at least one sample.
+            if (!hasDuration) {
+                extractor.selectTrack(0)
+                if (extractor.sampleTime >= 0L) hasDuration = true
+            }
+            hasDuration
+        } catch (_: Exception) {
+            false
+        } finally {
+            runCatching { extractor.release() }
         }
     }
 

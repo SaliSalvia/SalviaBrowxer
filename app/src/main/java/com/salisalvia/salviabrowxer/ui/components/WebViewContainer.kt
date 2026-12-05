@@ -1159,6 +1159,17 @@ private fun createConfiguredWebView(
                     return true
                 }
 
+                override fun onJsBeforeUnload(
+                    view: WebView?,
+                    url: String?,
+                    message: String?,
+                    result: JsResult?,
+                ): Boolean {
+                    if (result == null) return false
+                    onRequestJsDialog(PendingJsDialog("confirm", url.orEmpty(), message.orEmpty(), "", result))
+                    return true
+                }
+
                 override fun onJsPrompt(
                     view: WebView?,
                     url: String?,
