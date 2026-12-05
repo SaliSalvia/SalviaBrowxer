@@ -10,7 +10,6 @@ package com.salisalvia.salviabrowxer.engine
  * older than that in MRU order is evicted.
  */
 internal object TabRetentionPolicy {
-
     /**
      * @param mruOrder tab IDs from most to least recently used.
      * @param liveTabIds IDs that currently own a live WebView.
@@ -27,9 +26,10 @@ internal object TabRetentionPolicy {
         // The cap counts the active tab too, but a cap of 1 must not mean "no background ever":
         // one background WebView keeps tab switching instant and mirrors the previous behaviour.
         val allowedBackground = (maxLiveWebViews - 1).coerceAtLeast(1)
-        val background = mruOrder
-            .distinct()
-            .filter { it in liveTabIds && it != activeTabId }
+        val background =
+            mruOrder
+                .distinct()
+                .filter { it in liveTabIds && it != activeTabId }
         return if (background.size > allowedBackground) {
             background.drop(allowedBackground)
         } else {
@@ -41,7 +41,11 @@ internal object TabRetentionPolicy {
      * Which tab becomes active after [closedTabId] goes away. The previous implementation picked
      * the last tab; keeping that rule here makes the behaviour explicit and testable.
      */
-    fun nextActiveTab(remainingTabIds: List<String>, closedTabId: String, currentActiveId: String): String? {
+    fun nextActiveTab(
+        remainingTabIds: List<String>,
+        closedTabId: String,
+        currentActiveId: String,
+    ): String? {
         if (remainingTabIds.isEmpty()) return null
         return if (currentActiveId == closedTabId) remainingTabIds.last() else currentActiveId
     }

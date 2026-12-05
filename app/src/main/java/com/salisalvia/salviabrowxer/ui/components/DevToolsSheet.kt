@@ -88,15 +88,17 @@ fun DevToolsSheet(
 
     CosmicSpaceBackdrop(isIncognito = tab.isIncognito) {
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .statusBarsPadding()
-                .navigationBarsPadding(),
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .navigationBarsPadding(),
         ) {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
@@ -139,29 +141,40 @@ fun DevToolsSheet(
             PrismHairline(isIncognito = tab.isIncognito, alpha = 0.75f)
 
             when (selectedTab) {
-                DevToolsTab.CONSOLE -> ConsolePane(
-                    logs = tab.consoleLogs,
-                    onEvaluateJs = onEvaluateJs,
-                    onClear = onClearConsole,
-                    modifier = Modifier.weight(1f),
-                )
-                DevToolsTab.NETWORK -> NetworkPane(
-                    requests = tab.networkRequests,
-                    onClear = onClearNetwork,
-                    modifier = Modifier.weight(1f),
-                )
-                DevToolsTab.DOM -> DomPane(
-                    tab = tab,
-                    onRefresh = onRefreshDom,
-                    onCopy = onCopyFeedback,
-                    modifier = Modifier.weight(1f),
-                )
-                DevToolsTab.STORAGE -> StoragePane(
-                    tab = tab,
-                    onRefresh = onRefreshDom,
-                    onCopy = onCopyFeedback,
-                    modifier = Modifier.weight(1f),
-                )
+                DevToolsTab.CONSOLE -> {
+                    ConsolePane(
+                        logs = tab.consoleLogs,
+                        onEvaluateJs = onEvaluateJs,
+                        onClear = onClearConsole,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+
+                DevToolsTab.NETWORK -> {
+                    NetworkPane(
+                        requests = tab.networkRequests,
+                        onClear = onClearNetwork,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+
+                DevToolsTab.DOM -> {
+                    DomPane(
+                        tab = tab,
+                        onRefresh = onRefreshDom,
+                        onCopy = onCopyFeedback,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+
+                DevToolsTab.STORAGE -> {
+                    StoragePane(
+                        tab = tab,
+                        onRefresh = onRefreshDom,
+                        onCopy = onCopyFeedback,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
             }
         }
     }
@@ -179,9 +192,10 @@ private fun ConsolePane(
 
     Column(modifier = modifier.fillMaxSize()) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 6.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -212,12 +226,13 @@ private fun ConsolePane(
                     }
                 }
                 items(logs, key = { it.id }) { entry ->
-                    val color = when (entry.level) {
-                        "ERROR" -> RoseDanger
-                        "WARN", "WARNING" -> AmberWarn
-                        "EVAL" -> ElectricCyan
-                        else -> MaterialTheme.colorScheme.onSurface
-                    }
+                    val color =
+                        when (entry.level) {
+                            "ERROR" -> RoseDanger
+                            "WARN", "WARNING" -> AmberWarn
+                            "EVAL" -> ElectricCyan
+                            else -> MaterialTheme.colorScheme.onSurface
+                        }
                     Surface(
                         shape = RoundedCornerShape(8.dp),
                         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
@@ -230,10 +245,11 @@ private fun ConsolePane(
                             ) {
                                 Text(
                                     text = "[${entry.level}]",
-                                    style = MaterialTheme.typography.labelSmall.copy(
-                                        fontFamily = JetBrainsMonoFontFamily,
-                                        fontWeight = FontWeight.Bold,
-                                    ),
+                                    style =
+                                        MaterialTheme.typography.labelSmall.copy(
+                                            fontFamily = JetBrainsMonoFontFamily,
+                                            fontWeight = FontWeight.Bold,
+                                        ),
                                     color = color,
                                 )
                                 Text(
@@ -255,10 +271,11 @@ private fun ConsolePane(
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.surface)
-                    .padding(10.dp),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .background(MaterialTheme.colorScheme.surface)
+                        .padding(10.dp),
             ) {
                 OutlinedTextField(
                     value = jsInput,
@@ -271,15 +288,17 @@ private fun ConsolePane(
                     },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                    keyboardActions = KeyboardActions(
-                        onSend = {
-                            onEvaluateJs(jsInput)
-                            jsInput = ""
-                        },
-                    ),
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("devtools_js_input"),
+                    keyboardActions =
+                        KeyboardActions(
+                            onSend = {
+                                onEvaluateJs(jsInput)
+                                jsInput = ""
+                            },
+                        ),
+                    modifier =
+                        Modifier
+                            .weight(1f)
+                            .testTag("devtools_js_input"),
                 )
                 IconButton(
                     onClick = {
@@ -303,30 +322,37 @@ private fun NetworkPane(
 ) {
     val s = LocalAppStrings.current
     var filter by remember { mutableStateOf("ALL") }
-    val filtered = remember(requests, filter) {
-        when (filter) {
-            "BLOCKED" -> requests.filter { it.isBlocked }
-            "MEDIA" -> requests.filter { it.isMediaDetected || it.resourceType == "MEDIA" }
-            "XHR" -> requests.filter { it.resourceType == "XHR" }
-            else -> requests
+    val filtered =
+        remember(requests, filter) {
+            when (filter) {
+                "BLOCKED" -> requests.filter { it.isBlocked }
+                "MEDIA" -> requests.filter { it.isMediaDetected || it.resourceType == "MEDIA" }
+                "XHR" -> requests.filter { it.resourceType == "XHR" }
+                else -> requests
+            }
         }
-    }
 
     Column(modifier = modifier.fillMaxSize()) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 6.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Row(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier
-                    .weight(1f)
-                    .horizontalScroll(rememberScrollState()),
+                modifier =
+                    Modifier
+                        .weight(1f)
+                        .horizontalScroll(rememberScrollState()),
             ) {
-                FilterChip(selected = filter == "ALL", onClick = { filter = "ALL" }, label = { Text(String.format(s.filterAllFormat, requests.size)) })
+                FilterChip(
+                    selected = filter == "ALL",
+                    onClick = { filter = "ALL" },
+                    label = { Text(String.format(s.filterAllFormat, requests.size)) },
+                )
                 FilterChip(selected = filter == "BLOCKED", onClick = { filter = "BLOCKED" }, label = { Text(s.filterBlocked) })
                 FilterChip(selected = filter == "MEDIA", onClick = { filter = "MEDIA" }, label = { Text(s.filterMedia) })
                 FilterChip(selected = filter == "XHR", onClick = { filter = "XHR" }, label = { Text(s.filterXhr) })
@@ -356,10 +382,11 @@ private fun NetworkPane(
                             ) {
                                 Text(
                                     text = req.method,
-                                    style = MaterialTheme.typography.labelSmall.copy(
-                                        fontFamily = JetBrainsMonoFontFamily,
-                                        fontWeight = FontWeight.Bold,
-                                    ),
+                                    style =
+                                        MaterialTheme.typography.labelSmall.copy(
+                                            fontFamily = JetBrainsMonoFontFamily,
+                                            fontWeight = FontWeight.Bold,
+                                        ),
                                     color = ElectricCyan,
                                 )
                                 Text(
@@ -370,19 +397,21 @@ private fun NetworkPane(
                                 if (req.isBlocked) {
                                     Text(
                                         text = "BLOCKED (${req.blockReason})",
-                                        style = MaterialTheme.typography.labelSmall.copy(
-                                            fontFamily = JetBrainsMonoFontFamily,
-                                            fontWeight = FontWeight.Bold,
-                                        ),
+                                        style =
+                                            MaterialTheme.typography.labelSmall.copy(
+                                                fontFamily = JetBrainsMonoFontFamily,
+                                                fontWeight = FontWeight.Bold,
+                                            ),
                                         color = RoseDanger,
                                     )
                                 } else if (req.isMediaDetected) {
                                     Text(
                                         text = "MEDIA",
-                                        style = MaterialTheme.typography.labelSmall.copy(
-                                            fontFamily = JetBrainsMonoFontFamily,
-                                            fontWeight = FontWeight.Bold,
-                                        ),
+                                        style =
+                                            MaterialTheme.typography.labelSmall.copy(
+                                                fontFamily = JetBrainsMonoFontFamily,
+                                                fontWeight = FontWeight.Bold,
+                                            ),
                                         color = EmeraldShield,
                                     )
                                 }
@@ -423,9 +452,10 @@ private fun DomPane(
 
     Column(modifier = modifier.fillMaxSize()) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 6.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -448,10 +478,11 @@ private fun DomPane(
 
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
             Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(12.dp),
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 if (snap.metaTags.isNotEmpty()) {
@@ -511,9 +542,10 @@ private fun StoragePane(
 
     Column(modifier = modifier.fillMaxSize()) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 6.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -526,10 +558,11 @@ private fun StoragePane(
 
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
             Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(12.dp),
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 StorageBlock("Viewport & DPR", snap.viewport.ifBlank { "N/A" }, onCopy = {
@@ -577,14 +610,19 @@ private fun StorageBlock(
             ) {
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.labelMedium.copy(
-                        fontFamily = JetBrainsMonoFontFamily,
-                        fontWeight = FontWeight.Bold,
-                    ),
+                    style =
+                        MaterialTheme.typography.labelMedium.copy(
+                            fontFamily = JetBrainsMonoFontFamily,
+                            fontWeight = FontWeight.Bold,
+                        ),
                     color = ElectricCyan,
                 )
                 IconButton(onClick = onCopy) {
-                    Icon(Icons.Default.ContentCopy, contentDescription = String.format(s.copyFieldFormat, title), modifier = Modifier.size(18.dp))
+                    Icon(
+                        Icons.Default.ContentCopy,
+                        contentDescription = String.format(s.copyFieldFormat, title),
+                        modifier = Modifier.size(18.dp),
+                    )
                 }
             }
             Text(

@@ -75,7 +75,16 @@ class MseNetworkAttributionPolicyTest {
         assertNull(MseNetworkAttributionPolicy.verifiedSourceUrl("video/mp4", "image/jpeg", "https://cdn.example.test/a", 4096, 200, ""))
         assertNull(MseNetworkAttributionPolicy.verifiedSourceUrl("text/plain", "video/mp4", "https://cdn.example.test/a", 4096, 200, ""))
         assertNull(MseNetworkAttributionPolicy.verifiedSourceUrl("video/mp4", "video/mp4", "https://cdn.example.test/a", 0, 200, ""))
-        assertNull(MseNetworkAttributionPolicy.verifiedSourceUrl("video/mp4", "video/mp4", "https://cdn.example.test/" + "a".repeat(9000), 4096, 200, ""))
+        assertNull(
+            MseNetworkAttributionPolicy.verifiedSourceUrl(
+                "video/mp4",
+                "video/mp4",
+                "https://cdn.example.test/" + "a".repeat(9000),
+                4096,
+                200,
+                "",
+            ),
+        )
     }
 
     @Test
@@ -104,14 +113,15 @@ class MseNetworkAttributionPolicyTest {
 
     @Test
     fun `generic binary response may be trusted only with a media SourceBuffer and exact source url`() {
-        val verified = MseNetworkAttributionPolicy.verifiedSourceUrl(
-            sourceBufferMimeType = "video/webm",
-            responseContentType = "application/octet-stream",
-            sourceUrl = "https://cdn.example.test/stream?token=short-lived",
-            byteLength = 16_384,
-            responseStatus = 200,
-            contentRange = "",
-        )
+        val verified =
+            MseNetworkAttributionPolicy.verifiedSourceUrl(
+                sourceBufferMimeType = "video/webm",
+                responseContentType = "application/octet-stream",
+                sourceUrl = "https://cdn.example.test/stream?token=short-lived",
+                byteLength = 16_384,
+                responseStatus = 200,
+                contentRange = "",
+            )
         assertTrue(verified?.startsWith("https://cdn.example.test/") == true)
     }
 }

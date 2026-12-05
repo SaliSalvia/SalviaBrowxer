@@ -23,8 +23,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -42,19 +42,21 @@ fun BrowserErrorPage(
 ) {
     val s = LocalAppStrings.current
     Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-            .padding(32.dp),
+        modifier =
+            modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+                .padding(32.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(
-            modifier = Modifier
-                .size(76.dp)
-                .clip(SalviaTokens.Shapes.Card)
-                .background(MaterialTheme.colorScheme.error.copy(alpha = 0.12f))
-                .border(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.24f), SalviaTokens.Shapes.Card),
+            modifier =
+                Modifier
+                    .size(76.dp)
+                    .clip(SalviaTokens.Shapes.Card)
+                    .background(MaterialTheme.colorScheme.error.copy(alpha = 0.12f))
+                    .border(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.24f), SalviaTokens.Shapes.Card),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
@@ -160,7 +162,10 @@ fun PageContextMenuDialog(
 }
 
 @Composable
-private fun MenuAction(label: String, onClick: () -> Unit) {
+private fun MenuAction(
+    label: String,
+    onClick: () -> Unit,
+) {
     TextButton(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
         Text(label, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Start)
     }

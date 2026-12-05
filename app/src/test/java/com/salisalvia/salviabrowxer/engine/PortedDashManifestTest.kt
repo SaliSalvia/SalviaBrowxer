@@ -8,7 +8,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DashManifestTest {
-
     // '@' stands in for '$' so the XML can be written without Kotlin string templates.
     private fun xml(text: String): String = text.trimIndent().replace('@', '$')
 
@@ -16,9 +15,10 @@ class DashManifestTest {
 
     @Test
     fun timelineTemplateExpandsInitAndSegments() {
-        val manifest = DashManifestParser.parse(
-            xml(
-                """
+        val manifest =
+            DashManifestParser.parse(
+                xml(
+                    """
                 <MPD type="static" mediaPresentationDuration="PT20S">
                   <Period>
                     <BaseURL>https://cdn.example.com/v/</BaseURL>
@@ -35,10 +35,10 @@ class DashManifestTest {
                     </AdaptationSet>
                   </Period>
                 </MPD>
-                """
-            ),
-            base
-        )
+                """,
+                ),
+                base,
+            )
         assertNull(manifest.unsupported)
 
         val video = manifest.pickVideo(null)
@@ -49,9 +49,9 @@ class DashManifestTest {
             listOf(
                 "https://cdn.example.com/v/init-v720.mp4",
                 "https://cdn.example.com/v/seg-v720-001.m4s",
-                "https://cdn.example.com/v/seg-v720-002.m4s"
+                "https://cdn.example.com/v/seg-v720-002.m4s",
             ),
-            video.urls
+            video.urls,
         )
 
         assertEquals("v360", manifest.pickVideo("v360")!!.id)
@@ -64,9 +64,10 @@ class DashManifestTest {
 
     @Test
     fun fixedDurationTemplateRoundsSegmentCountUp() {
-        val manifest = DashManifestParser.parse(
-            xml(
-                """
+        val manifest =
+            DashManifestParser.parse(
+                xml(
+                    """
                 <MPD type="static" mediaPresentationDuration="PT10S">
                   <Period>
                     <AdaptationSet mimeType="video/mp4">
@@ -75,27 +76,28 @@ class DashManifestTest {
                     </AdaptationSet>
                   </Period>
                 </MPD>
-                """
-            ),
-            base
-        )
+                """,
+                ),
+                base,
+            )
         val video = manifest.pickVideo(null)
         assertNotNull(video)
         assertEquals(
             listOf(
                 "https://cdn.example.com/stream/s1.m4s",
                 "https://cdn.example.com/stream/s2.m4s",
-                "https://cdn.example.com/stream/s3.m4s"
+                "https://cdn.example.com/stream/s3.m4s",
             ),
-            video!!.urls
+            video!!.urls,
         )
     }
 
     @Test
     fun segmentListIsResolvedAgainstManifest() {
-        val manifest = DashManifestParser.parse(
-            xml(
-                """
+        val manifest =
+            DashManifestParser.parse(
+                xml(
+                    """
                 <MPD type="static" mediaPresentationDuration="PT8S">
                   <Period>
                     <AdaptationSet mimeType="video/mp4">
@@ -109,17 +111,17 @@ class DashManifestTest {
                     </AdaptationSet>
                   </Period>
                 </MPD>
-                """
-            ),
-            base
-        )
+                """,
+                ),
+                base,
+            )
         assertEquals(
             listOf(
                 "https://cdn.example.com/stream/init.mp4",
                 "https://cdn.example.com/stream/a.m4s",
-                "https://cdn.example.com/stream/b.m4s"
+                "https://cdn.example.com/stream/b.m4s",
             ),
-            manifest.pickVideo(null)!!.urls
+            manifest.pickVideo(null)!!.urls,
         )
     }
 
@@ -128,19 +130,21 @@ class DashManifestTest {
         assertEquals("LIVE", DashManifestParser.parse("<MPD type=\"dynamic\"><Period/></MPD>", base).unsupported)
         assertEquals(
             "DRM",
-            DashManifestParser.parse(
-                "<MPD type=\"static\"><Period><AdaptationSet><ContentProtection/></AdaptationSet></Period></MPD>",
-                base
-            ).unsupported
+            DashManifestParser
+                .parse(
+                    "<MPD type=\"static\"><Period><AdaptationSet><ContentProtection/></AdaptationSet></Period></MPD>",
+                    base,
+                ).unsupported,
         )
         assertEquals("INVALID", DashManifestParser.parse("not xml", base).unsupported)
     }
 
     @Test
     fun multiPeriodRepresentationsAreMergedInOrder() {
-        val manifest = DashManifestParser.parse(
-            xml(
-                """
+        val manifest =
+            DashManifestParser.parse(
+                xml(
+                    """
                 <MPD type="static" mediaPresentationDuration="PT20S">
                   <Period>
                     <AdaptationSet mimeType="video/mp4">
@@ -155,10 +159,10 @@ class DashManifestTest {
                     </AdaptationSet>
                   </Period>
                 </MPD>
-                """
-            ),
-            base
-        )
+                """,
+                ),
+                base,
+            )
         assertNull(manifest.unsupported)
         val video = manifest.pickVideo(null)
         assertNotNull(video)
@@ -170,17 +174,18 @@ class DashManifestTest {
                 "https://cdn.example.com/stream/p1-2.m4s",
                 "https://cdn.example.com/stream/p2-init.mp4",
                 "https://cdn.example.com/stream/p2-1.m4s",
-                "https://cdn.example.com/stream/p2-2.m4s"
+                "https://cdn.example.com/stream/p2-2.m4s",
             ),
-            video!!.urls
+            video!!.urls,
         )
     }
 
     @Test
     fun segmentBaseIsExposedForSidxExpansion() {
-        val manifest = DashManifestParser.parse(
-            xml(
-                """
+        val manifest =
+            DashManifestParser.parse(
+                xml(
+                    """
                 <MPD type="static" mediaPresentationDuration="PT40S">
                   <Period>
                     <AdaptationSet mimeType="video/mp4">
@@ -193,10 +198,10 @@ class DashManifestTest {
                     </AdaptationSet>
                   </Period>
                 </MPD>
-                """
-            ),
-            base
-        )
+                """,
+                ),
+                base,
+            )
         assertNull(manifest.unsupported)
         val video = manifest.pickVideo(null)
         assertNotNull(video)
@@ -209,7 +214,7 @@ class DashManifestTest {
     fun templateVariablesAreFilled() {
         assertEquals(
             "x/5/00007-A.m4s",
-            DashManifestParser.fillTemplate("x/@Time@/@Number%05d@-@RepresentationID@.m4s".replace('@', '$'), "A", 128000L, 7L, 5L)
+            DashManifestParser.fillTemplate("x/@Time@/@Number%05d@-@RepresentationID@.m4s".replace('@', '$'), "A", 128000L, 7L, 5L),
         )
         assertEquals("a\$b", DashManifestParser.fillTemplate("a\$\$b", "A", 1L, 1L, 1L))
     }

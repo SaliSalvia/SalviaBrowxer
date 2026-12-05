@@ -14,8 +14,8 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.drawBehind
@@ -51,10 +51,15 @@ object SalviaMotion {
     val Standard = CubicBezierEasing(0.2f, 0f, 0f, 1f)
 
     fun <T> enter(ms: Int = Duration.Medium) = tween<T>(ms, easing = EmphasizedDecelerate)
+
     fun <T> exit(ms: Int = Duration.Short) = tween<T>(ms, easing = EmphasizedAccelerate)
+
     fun <T> move(ms: Int = Duration.Medium) = tween<T>(ms, easing = Standard)
+
     fun <T> settle() = spring<T>(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow)
+
     fun <T> playful() = spring<T>(dampingRatio = 0.60f, stiffness = Spring.StiffnessMedium)
+
     fun <T> press() = spring<T>(dampingRatio = 0.70f, stiffness = Spring.StiffnessHigh)
 }
 
@@ -65,11 +70,12 @@ fun rememberReduceMotion(): Boolean {
         initialValue = isSystemReduceMotionEnabled(appContext),
         key1 = appContext,
     ) {
-        val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
-            override fun onChange(selfChange: Boolean) {
-                value = isSystemReduceMotionEnabled(appContext)
+        val observer =
+            object : ContentObserver(Handler(Looper.getMainLooper())) {
+                override fun onChange(selfChange: Boolean) {
+                    value = isSystemReduceMotionEnabled(appContext)
+                }
             }
-        }
         val settingUri = Settings.Global.getUriFor(Settings.Global.ANIMATOR_DURATION_SCALE)
         appContext.contentResolver.registerContentObserver(settingUri, false, observer)
 
@@ -83,57 +89,62 @@ fun rememberReduceMotion(): Boolean {
     return reduceMotion
 }
 
-private fun isSystemReduceMotionEnabled(context: Context): Boolean {
-    return runCatching {
+private fun isSystemReduceMotionEnabled(context: Context): Boolean =
+    runCatching {
         Settings.Global.getFloat(
             context.contentResolver,
             Settings.Global.ANIMATOR_DURATION_SCALE,
             1f,
         ) == 0f
     }.getOrDefault(false)
-}
 
 fun Modifier.pressScale(
     source: MutableInteractionSource,
     pressed: Float = 0.96f,
-): Modifier = composed {
-    val isPressed by source.collectIsPressedAsState()
-    val reduceMotion = rememberReduceMotion()
-    val scale by animateFloatAsState(
-        targetValue = if (isPressed && !reduceMotion) pressed else 1f,
-        animationSpec = SalviaMotion.press(),
-        label = "salvia_press_scale",
-    )
-    val pressedAlpha by animateFloatAsState(
-        targetValue = if (isPressed && reduceMotion) 0.82f else 1f,
-        animationSpec = tween(SalviaMotion.Duration.Micro),
-        label = "salvia_press_alpha",
-    )
-    graphicsLayer {
-        scaleX = if (reduceMotion) 1f else scale
-        scaleY = if (reduceMotion) 1f else scale
-        alpha = if (reduceMotion) pressedAlpha else 1f
+): Modifier =
+    composed {
+        val isPressed by source.collectIsPressedAsState()
+        val reduceMotion = rememberReduceMotion()
+        val scale by animateFloatAsState(
+            targetValue = if (isPressed && !reduceMotion) pressed else 1f,
+            animationSpec = SalviaMotion.press(),
+            label = "salvia_press_scale",
+        )
+        val pressedAlpha by animateFloatAsState(
+            targetValue = if (isPressed && reduceMotion) 0.82f else 1f,
+            animationSpec = tween(SalviaMotion.Duration.Micro),
+            label = "salvia_press_alpha",
+        )
+        graphicsLayer {
+            scaleX = if (reduceMotion) 1f else scale
+            scaleY = if (reduceMotion) 1f else scale
+            alpha = if (reduceMotion) pressedAlpha else 1f
+        }
     }
-}
 
 fun Modifier.aura(
     color: Color = SalviaTokens.Colors.Blue,
     spread: Dp = 28.dp,
     alpha: Float = 0.45f,
-): Modifier = drawBehind {
-    val radius = size.maxDimension / 2f + spread.toPx()
-    drawCircle(
-        brush = Brush.radialGradient(
-            colors = listOf(color.copy(alpha = alpha), Color.Transparent),
-            center = center,
+): Modifier =
+    drawBehind {
+        val radius = size.maxDimension / 2f + spread.toPx()
+        drawCircle(
+            brush =
+                Brush.radialGradient(
+                    colors = listOf(color.copy(alpha = alpha), Color.Transparent),
+                    center = center,
+                    radius = radius,
+                ),
             radius = radius,
-        ),
-        radius = radius,
-    )
-}
+        )
+    }
 
-class SalviaHaptics(private val feedback: HapticFeedback) {
+class SalviaHaptics(
+    private val feedback: HapticFeedback,
+) {
     fun tick() = feedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+
     fun strong() = feedback.performHapticFeedback(HapticFeedbackType.LongPress)
 }
 

@@ -35,7 +35,6 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.OpenInNew
@@ -43,6 +42,7 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
@@ -81,6 +81,7 @@ import com.salisalvia.salviabrowxer.data.local.BrowserSettings
 import com.salisalvia.salviabrowxer.data.local.DownloadEntity
 import com.salisalvia.salviabrowxer.data.local.HistoryEntity
 import com.salisalvia.salviabrowxer.data.local.SearchEngine
+import com.salisalvia.salviabrowxer.data.local.StartupBehavior
 import com.salisalvia.salviabrowxer.data.local.ThemePreference
 import com.salisalvia.salviabrowxer.ui.BrowserTab
 import com.salisalvia.salviabrowxer.ui.i18n.LocalAppStrings
@@ -128,9 +129,10 @@ fun DownloadsSheet(
             ) {
                 items(downloads, key = { it.id }) { dl ->
                     Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .then(glassCardModifier(cornerRadius = 18.dp, isActive = dl.status == "DOWNLOADING")),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .then(glassCardModifier(cornerRadius = 18.dp, isActive = dl.status == "DOWNLOADING")),
                     ) {
                         Column(
                             modifier = Modifier.padding(14.dp),
@@ -148,59 +150,87 @@ fun DownloadsSheet(
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
-                                    val speedStr = if (dl.status == "DOWNLOADING" && dl.speedBytesPerSec > 0) {
-                                        " • ${formatBytes(dl.speedBytesPerSec, s.unknownSize)}/s"
-                                    } else ""
+                                    val speedStr =
+                                        if (dl.status == "DOWNLOADING" && dl.speedBytesPerSec > 0) {
+                                            " • ${formatBytes(dl.speedBytesPerSec, s.unknownSize)}/s"
+                                        } else {
+                                            ""
+                                        }
                                     Text(
-                                        text = "${dl.qualityLabel} • ${formatBytes(dl.downloadedBytes, s.unknownSize)}" +
-                                            (if (dl.totalBytes > 0) " / ${formatBytes(dl.totalBytes, s.unknownSize)}" else "") +
-                                            speedStr,
+                                        text =
+                                            "${dl.qualityLabel} • ${formatBytes(dl.downloadedBytes, s.unknownSize)}" +
+                                                (if (dl.totalBytes > 0) " / ${formatBytes(dl.totalBytes, s.unknownSize)}" else "") +
+                                                speedStr,
                                         style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily),
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
 
                                 when (dl.status) {
-                                    "DOWNLOADING", "QUEUED" -> Row {
-                                        if (dl.supportsResume) {
-                                            IconButton(onClick = { onPause(dl) }) {
-                                                Icon(Icons.Default.Pause, contentDescription = s.pauseDesc, tint = ElectricCyan)
+                                    "DOWNLOADING", "QUEUED" -> {
+                                        Row {
+                                            if (dl.supportsResume) {
+                                                IconButton(onClick = { onPause(dl) }) {
+                                                    Icon(Icons.Default.Pause, contentDescription = s.pauseDesc, tint = ElectricCyan)
+                                                }
+                                            }
+                                            IconButton(onClick = { onCancel(dl) }) {
+                                                Icon(Icons.Default.Cancel, contentDescription = s.cancelDownloadDesc, tint = RoseDanger)
                                             }
                                         }
-                                        IconButton(onClick = { onCancel(dl) }) {
-                                            Icon(Icons.Default.Cancel, contentDescription = s.cancelDownloadDesc, tint = RoseDanger)
+                                    }
+
+                                    "PAUSED" -> {
+                                        Row {
+                                            IconButton(onClick = { onResume(dl) }) {
+                                                Icon(Icons.Default.PlayArrow, contentDescription = s.resumeDesc, tint = EmeraldShield)
+                                            }
+                                            IconButton(onClick = { onCancel(dl) }) {
+                                                Icon(Icons.Default.Cancel, contentDescription = s.cancelDownloadDesc, tint = RoseDanger)
+                                            }
                                         }
                                     }
-                                    "PAUSED" -> Row {
-                                        IconButton(onClick = { onResume(dl) }) {
-                                            Icon(Icons.Default.PlayArrow, contentDescription = s.resumeDesc, tint = EmeraldShield)
-                                        }
-                                        IconButton(onClick = { onCancel(dl) }) {
-                                            Icon(Icons.Default.Cancel, contentDescription = s.cancelDownloadDesc, tint = RoseDanger)
-                                        }
-                                    }
+
                                     "COMPLETED" -> {
                                         Row {
                                             if (dl.localUri.isNotBlank()) {
                                                 IconButton(
                                                     onClick = {
                                                         // FileProvider/MediaStore URI only; raw file:// would crash on API 24+.
-                                                        val intent = com.salisalvia.salviabrowxer.engine.DownloadFileAccess.openIntent(
-                                                            context, dl.localUri, dl.mimeType, dl.fileName,
-                                                        )
-                                                        val opened = intent != null && runCatching { context.startActivity(intent) }.isSuccess
+                                                        val intent =
+                                                            com.salisalvia.salviabrowxer.engine.DownloadFileAccess.openIntent(
+                                                                context,
+                                                                dl.localUri,
+                                                                dl.mimeType,
+                                                                dl.fileName,
+                                                            )
+                                                        val opened =
+                                                            intent != null && runCatching { context.startActivity(intent) }.isSuccess
                                                         if (!opened) {
-                                                            android.widget.Toast.makeText(context, s.toastOpenFileFailed, android.widget.Toast.LENGTH_SHORT).show()
+                                                            android.widget.Toast
+                                                                .makeText(
+                                                                    context,
+                                                                    s.toastOpenFileFailed,
+                                                                    android.widget.Toast.LENGTH_SHORT,
+                                                                ).show()
                                                         }
                                                     },
                                                 ) {
-                                                    Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = s.openFileDesc, tint = EmeraldShield)
+                                                    Icon(
+                                                        Icons.AutoMirrored.Filled.OpenInNew,
+                                                        contentDescription = s.openFileDesc,
+                                                        tint = EmeraldShield,
+                                                    )
                                                 }
                                                 IconButton(
                                                     onClick = {
-                                                        com.salisalvia.salviabrowxer.engine.DownloadFileAccess.shareIntent(
-                                                            context, dl.localUri, dl.mimeType, dl.fileName,
-                                                        )?.let { share -> runCatching { context.startActivity(share) } }
+                                                        com.salisalvia.salviabrowxer.engine.DownloadFileAccess
+                                                            .shareIntent(
+                                                                context,
+                                                                dl.localUri,
+                                                                dl.mimeType,
+                                                                dl.fileName,
+                                                            )?.let { share -> runCatching { context.startActivity(share) } }
                                                     },
                                                 ) {
                                                     Icon(Icons.Default.Share, contentDescription = s.ctxShareLink, tint = ElectricCyan)
@@ -211,23 +241,27 @@ fun DownloadsSheet(
                                             }
                                         }
                                     }
-                                    else -> Row {
-                                        IconButton(onClick = { onResume(dl) }) {
-                                            Icon(Icons.Default.Refresh, contentDescription = s.retryDesc, tint = ElectricCyan)
-                                        }
-                                        IconButton(onClick = { onDelete(dl) }) {
-                                            Icon(Icons.Default.Delete, contentDescription = s.deleteButton)
+
+                                    else -> {
+                                        Row {
+                                            IconButton(onClick = { onResume(dl) }) {
+                                                Icon(Icons.Default.Refresh, contentDescription = s.retryDesc, tint = ElectricCyan)
+                                            }
+                                            IconButton(onClick = { onDelete(dl) }) {
+                                                Icon(Icons.Default.Delete, contentDescription = s.deleteButton)
+                                            }
                                         }
                                     }
                                 }
                             }
 
                             if (dl.status == "DOWNLOADING" || dl.status == "QUEUED" || dl.status == "PAUSED") {
-                                val progress = if (dl.totalBytes > 0L) {
-                                    (dl.downloadedBytes.toFloat() / dl.totalBytes.toFloat()).coerceIn(0f, 1f)
-                                } else {
-                                    null
-                                }
+                                val progress =
+                                    if (dl.totalBytes > 0L) {
+                                        (dl.downloadedBytes.toFloat() / dl.totalBytes.toFloat()).coerceIn(0f, 1f)
+                                    } else {
+                                        null
+                                    }
                                 if (progress != null) {
                                     LinearProgressIndicator(
                                         progress = { progress },
@@ -242,16 +276,18 @@ fun DownloadsSheet(
                                     Text(s.pausedResumeHint, style = MaterialTheme.typography.labelSmall, color = ElectricCyan)
                                 }
                             } else {
-                                val statusColor = when (dl.status) {
-                                    "COMPLETED" -> EmeraldShield
-                                    "FAILED" -> RoseDanger
-                                    else -> MaterialTheme.colorScheme.onSurfaceVariant
-                                }
-                                val statusText = when (dl.status) {
-                                    "COMPLETED" -> s.downloadCompletedText
-                                    "FAILED" -> s.downloadFailedText
-                                    else -> s.downloadCancelledText
-                                }
+                                val statusColor =
+                                    when (dl.status) {
+                                        "COMPLETED" -> EmeraldShield
+                                        "FAILED" -> RoseDanger
+                                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                    }
+                                val statusText =
+                                    when (dl.status) {
+                                        "COMPLETED" -> s.downloadCompletedText
+                                        "FAILED" -> s.downloadFailedText
+                                        else -> s.downloadCancelledText
+                                    }
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                     Icon(
                                         imageVector = if (dl.status == "COMPLETED") Icons.Default.CheckCircle else Icons.Default.Warning,
@@ -306,13 +342,14 @@ fun BookmarksSheet(
             ) {
                 items(bookmarks, key = { it.id }) { bm ->
                     Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .then(glassCardModifier(cornerRadius = 16.dp))
-                            .clickable {
-                                onOpenUrl(bm.url)
-                                onDismiss()
-                            },
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .then(glassCardModifier(cornerRadius = 16.dp))
+                                .clickable {
+                                    onOpenUrl(bm.url)
+                                    onDismiss()
+                                },
                     ) {
                         Row(
                             modifier = Modifier.padding(12.dp),
@@ -348,9 +385,18 @@ fun BookmarksSheet(
             title = { Text(s.newBookmarkDialogTitle) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text(s.bookmarkTitleLabel) }, singleLine = true)
+                    OutlinedTextField(
+                        value = title,
+                        onValueChange = { title = it },
+                        label = { Text(s.bookmarkTitleLabel) },
+                        singleLine = true,
+                    )
                     OutlinedTextField(value = url, onValueChange = { url = it }, label = { Text(s.bookmarkUrlLabel) }, singleLine = true)
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
                         Text(s.pinStartPageLabel)
                         SalviaSwitch(checked = pinned, onCheckedChange = { pinned = it })
                     }
@@ -408,20 +454,26 @@ fun HistorySheet(
             ) {
                 items(history, key = { it.id }) { item ->
                     Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .then(glassCardModifier(cornerRadius = 16.dp))
-                            .clickable {
-                                onOpenUrl(item.url)
-                                onDismiss()
-                            },
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .then(glassCardModifier(cornerRadius = 16.dp))
+                                .clickable {
+                                    onOpenUrl(item.url)
+                                    onDismiss()
+                                },
                     ) {
                         Row(
                             modifier = Modifier.padding(12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(item.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(
+                                    item.title,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
                                 Text(
                                     item.url,
                                     style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily),
@@ -464,10 +516,11 @@ fun SiteInfoSheet(
         dragHandle = { SalviaSheetDragHandle() },
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 28.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -478,15 +531,25 @@ fun SiteInfoSheet(
                 )
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = if (tab.isStartPage) {
-                            if (tab.isIncognito) s.incognitoStartTitle else s.startPageTitle
-                        } else tab.title,
+                        text =
+                            if (tab.isStartPage) {
+                                if (tab.isIncognito) s.incognitoStartTitle else s.startPageTitle
+                            } else {
+                                tab.title
+                            },
                         style = MaterialTheme.typography.titleMedium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        text = if (tab.isStartPage) s.secureEnvLabel else if (tab.isSecureHttps) s.httpsValidLabel else s.httpUnencryptedLabel,
+                        text =
+                            if (tab.isStartPage) {
+                                s.secureEnvLabel
+                            } else if (tab.isSecureHttps) {
+                                s.httpsValidLabel
+                            } else {
+                                s.httpUnencryptedLabel
+                            },
                         style = MaterialTheme.typography.labelSmall,
                         color = if (tab.isSecureHttps || tab.isStartPage) EmeraldShield else MaterialTheme.colorScheme.tertiary,
                     )
@@ -513,7 +576,14 @@ fun SiteInfoSheet(
                     }
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
-                            text = if (shieldActiveForSite) s.statusActive else if (isSiteWhitelisted) s.statusPaused else s.statusOff,
+                            text =
+                                if (shieldActiveForSite) {
+                                    s.statusActive
+                                } else if (isSiteWhitelisted) {
+                                    s.statusPaused
+                                } else {
+                                    s.statusOff
+                                },
                             style = MaterialTheme.typography.titleMedium,
                             color = if (shieldActiveForSite) EmeraldShield else MaterialTheme.colorScheme.tertiary,
                         )
@@ -530,9 +600,10 @@ fun SiteInfoSheet(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
@@ -542,7 +613,15 @@ fun SiteInfoSheet(
                                 style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
                             )
                             Text(
-                                text = if (isSiteWhitelisted) String.format(s.siteAdBlockerPausedFormat, host) else String.format(s.siteAdBlockerActiveFormat, host),
+                                text =
+                                    if (isSiteWhitelisted) {
+                                        String.format(
+                                            s.siteAdBlockerPausedFormat,
+                                            host,
+                                        )
+                                    } else {
+                                        String.format(s.siteAdBlockerActiveFormat, host)
+                                    },
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
@@ -566,10 +645,11 @@ fun SiteInfoSheet(
                     onToggleDesktopMode()
                     onDismiss()
                 },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp)
-                    .testTag("site_toggle_desktop_button"),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("site_toggle_desktop_button"),
             ) {
                 Text(if (tab.isDesktopMode) s.switchToMobileView else s.switchToDesktopView)
             }
@@ -587,8 +667,10 @@ fun SettingsSheet(
     onToggleIncognito3pCookies: (Boolean) -> Unit,
     onToggleJavaScript: (Boolean) -> Unit,
     onToggleDoNotTrack: (Boolean) -> Unit,
+    onToggleCookieBanner: (Boolean) -> Unit,
     onTogglePullToRefresh: (Boolean) -> Unit,
     onSelectSearchEngine: (SearchEngine) -> Unit,
+    onSelectStartupBehavior: (StartupBehavior) -> Unit,
     onSelectTheme: (ThemePreference) -> Unit,
     onSelectLanguage: (AppLanguage) -> Unit,
     onAddAdRule: (String, Boolean) -> Unit,
@@ -607,10 +689,11 @@ fun SettingsSheet(
         onDismiss = onDismiss,
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(16.dp),
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             SectionTitle(s.settingsLanguageSection)
@@ -624,10 +707,11 @@ fun SettingsSheet(
                         Button(
                             onClick = { onSelectLanguage(lang) },
                             shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(48.dp)
-                                .testTag("language_option_${lang.code}"),
+                            modifier =
+                                Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .testTag("language_option_${lang.code}"),
                         ) {
                             Text(lang.nativeLabel, fontWeight = FontWeight.Bold)
                         }
@@ -635,10 +719,11 @@ fun SettingsSheet(
                         OutlinedButton(
                             onClick = { onSelectLanguage(lang) },
                             shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(48.dp)
-                                .testTag("language_option_${lang.code}"),
+                            modifier =
+                                Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .testTag("language_option_${lang.code}"),
                         ) {
                             Text(lang.nativeLabel)
                         }
@@ -651,8 +736,19 @@ fun SettingsSheet(
             SettingsSwitchRow(s.settingAdBlockTitle, s.settingAdBlockSub, settings.adBlockEnabled, onToggleAdBlock)
             SettingsSwitchRow(s.settingTrackerTitle, s.settingTrackerSub, settings.trackerBlockEnabled, onToggleTrackerBlock)
             SettingsSwitchRow(s.settingHttpsTitle, s.settingHttpsSub, settings.httpsUpgradeEnabled, onToggleHttpsUpgrade)
-            SettingsSwitchRow(s.settingIncognitoCookieTitle, s.settingIncognitoCookieSub, settings.blockThirdPartyCookiesIncognito, onToggleIncognito3pCookies)
+            SettingsSwitchRow(
+                s.settingIncognitoCookieTitle,
+                s.settingIncognitoCookieSub,
+                settings.blockThirdPartyCookiesIncognito,
+                onToggleIncognito3pCookies,
+            )
             SettingsSwitchRow(s.settingDntTitle, s.settingDntSub, settings.doNotTrackEnabled, onToggleDoNotTrack)
+            SettingsSwitchRow(
+                s.settingCookieBannerTitle,
+                s.settingCookieBannerSub,
+                settings.cookieBannerAutoReject,
+                onToggleCookieBanner,
+            )
             SettingsSwitchRow(s.settingJsTitle, s.settingJsSub, settings.javaScriptEnabled, onToggleJavaScript)
             SettingsSwitchRow(s.settingPullToRefreshTitle, s.settingPullToRefreshSub, settings.pullToRefreshEnabled, onTogglePullToRefresh)
 
@@ -661,14 +757,32 @@ fun SettingsSheet(
             SearchEngine.entries.forEach { engine ->
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .clickable { onSelectSearchEngine(engine) }
-                        .padding(vertical = 4.dp),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { onSelectSearchEngine(engine) }
+                            .padding(vertical = 4.dp),
                 ) {
                     RadioButton(selected = settings.searchEngine == engine, onClick = { onSelectSearchEngine(engine) })
                     Text(s.searchEngineLabel(engine), style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+
+            HorizontalDivider()
+            SectionTitle("Startup")
+            StartupBehavior.entries.forEach { behavior ->
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { onSelectStartupBehavior(behavior) }
+                            .padding(vertical = 4.dp),
+                ) {
+                    RadioButton(selected = settings.startupBehavior == behavior, onClick = { onSelectStartupBehavior(behavior) })
+                    Text(behavior.label, style = MaterialTheme.typography.bodyMedium)
                 }
             }
 
@@ -677,11 +791,12 @@ fun SettingsSheet(
             ThemePreference.entries.forEach { theme ->
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .clickable { onSelectTheme(theme) }
-                        .padding(vertical = 4.dp),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { onSelectTheme(theme) }
+                            .padding(vertical = 4.dp),
                 ) {
                     RadioButton(selected = settings.themePreference == theme, onClick = { onSelectTheme(theme) })
                     Text(s.themeLabel(theme), style = MaterialTheme.typography.bodyMedium)
@@ -709,17 +824,22 @@ fun SettingsSheet(
                     Text(s.addButton)
                 }
             }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
                 Text(s.whitelistModeLabel, style = MaterialTheme.typography.bodySmall)
                 SalviaSwitch(checked = newRuleIsWhitelist, onCheckedChange = { newRuleIsWhitelist = it })
             }
             customAdRules.forEach { rule ->
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant)
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
@@ -738,10 +858,11 @@ fun SettingsSheet(
                 onClick = onClearAllBrowsingData,
                 colors = ButtonDefaults.buttonColors(containerColor = RoseDanger),
                 shape = RoundedCornerShape(14.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp)
-                    .testTag("clear_all_browsing_data_button"),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("clear_all_browsing_data_button"),
             ) {
                 Icon(Icons.Default.DeleteSweep, contentDescription = null)
                 Spacer(modifier = Modifier.width(8.dp))
@@ -765,15 +886,17 @@ private fun FullSheetScaffold(
         color = MaterialTheme.colorScheme.surface,
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .statusBarsPadding()
-                .navigationBarsPadding(),
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .navigationBarsPadding(),
         ) {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
@@ -782,11 +905,12 @@ private fun FullSheetScaffold(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(SalviaTokens.Shapes.Chip)
-                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f))
-                            .border(1.dp, SalviaTokens.Colors.HairlineSoft, SalviaTokens.Shapes.Chip),
+                        modifier =
+                            Modifier
+                                .size(40.dp)
+                                .clip(SalviaTokens.Shapes.Chip)
+                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f))
+                                .border(1.dp, SalviaTokens.Colors.HairlineSoft, SalviaTokens.Shapes.Chip),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
@@ -827,11 +951,12 @@ private fun EmptyStateBox(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Box(
-                modifier = Modifier
-                    .size(76.dp)
-                    .clip(SalviaTokens.Shapes.Card)
-                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
-                    .border(1.dp, SalviaTokens.Colors.HairlineSoft, SalviaTokens.Shapes.Card),
+                modifier =
+                    Modifier
+                        .size(76.dp)
+                        .clip(SalviaTokens.Shapes.Card)
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
+                        .border(1.dp, SalviaTokens.Colors.HairlineSoft, SalviaTokens.Shapes.Card),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
@@ -864,9 +989,10 @@ private fun SettingsSwitchRow(
     onCheckedChange: (Boolean) -> Unit,
 ) {
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 4.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
@@ -877,4 +1003,3 @@ private fun SettingsSwitchRow(
         SalviaSwitch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }
-

@@ -31,8 +31,9 @@ import java.util.concurrent.TimeUnit
  * API 34+ and WorkManager foreground workers on API 24–33. Private downloads
  * stay inside the live private WebView profile and are intentionally ephemeral.
  */
-class DownloadCoordinator(context: Context) {
-
+class DownloadCoordinator(
+    context: Context,
+) {
     private val appContext = context.applicationContext
     private val repository: BrowserRepository = DownloadRuntime.repository(appContext)
     private val manager: MediaDownloadManager = DownloadRuntime.manager(appContext)
@@ -49,54 +50,57 @@ class DownloadCoordinator(context: Context) {
         isIncognito: Boolean,
         isDesktopMode: Boolean,
         requestHeadersByOrigin: Map<String, Map<String, String>> = emptyMap(),
-    ): Long = withContext(Dispatchers.IO) {
-        require(quality.isVerifiedDownloadSource) {
-            "Download sources must use absolute HTTP(S) URLs"
-        }
-        val id = manager.createDownloadRecord(
-            fileName = fileName,
-            quality = quality,
-            sourcePageUrl = sourcePageUrl,
-            isIncognito = isIncognito,
-            isDesktopMode = isDesktopMode,
-        )
-
-        try {
-            val encodedHeaders = MediaRequestHeaderPolicy.encodeContext(requestHeadersByOrigin)
-            if (isIncognito) {
-                // Private request metadata stays in this call's memory only; never in Room.
-                manager.executePersistedDownloadAsync(
-                    downloadId = id,
-                    userAgent = userAgent,
-                    sessionCookieManager = sessionCookieManager,
-                    allowGlobalCookieFallback = false,
-                    requestHeaderContextOverride = MediaRequestHeaderPolicy.decodeContext(encodedHeaders),
-                )
-            } else {
-                if (encodedHeaders.isNotBlank()) {
-                    repository.cleanupExpiredMediaRequestContexts()
-                    repository.saveMediaRequestContext(
-                        MediaDownloadRequestContextEntity(
-                            downloadId = id,
-                            contextData = encodedHeaders,
-                            expiresAt = System.currentTimeMillis() + 30L * 60L * 1000L,
-                        ),
-                    )
-                }
-                scheduleNormalDownload(id, replaceExisting = false)
+    ): Long =
+        withContext(Dispatchers.IO) {
+            require(quality.isVerifiedDownloadSource) {
+                "Download sources must use absolute HTTP(S) URLs"
             }
-        } catch (error: Exception) {
-            repository.deleteMediaRequestContext(id)
-            repository.updateDownloadStatus(id, "FAILED")
-            throw error
-        }
-        id
-    }
+            val id =
+                manager.createDownloadRecord(
+                    fileName = fileName,
+                    quality = quality,
+                    sourcePageUrl = sourcePageUrl,
+                    isIncognito = isIncognito,
+                    isDesktopMode = isDesktopMode,
+                )
 
-    suspend fun pause(download: DownloadEntity) = withContext(Dispatchers.IO) {
-        manager.pauseDownloadAndWait(download)
-        cancelScheduledWork(download.id)
-    }
+            try {
+                val encodedHeaders = MediaRequestHeaderPolicy.encodeContext(requestHeadersByOrigin)
+                if (isIncognito) {
+                    // Private request metadata stays in this call's memory only; never in Room.
+                    manager.executePersistedDownloadAsync(
+                        downloadId = id,
+                        userAgent = userAgent,
+                        sessionCookieManager = sessionCookieManager,
+                        allowGlobalCookieFallback = false,
+                        requestHeaderContextOverride = MediaRequestHeaderPolicy.decodeContext(encodedHeaders),
+                    )
+                } else {
+                    if (encodedHeaders.isNotBlank()) {
+                        repository.cleanupExpiredMediaRequestContexts()
+                        repository.saveMediaRequestContext(
+                            MediaDownloadRequestContextEntity(
+                                downloadId = id,
+                                contextData = encodedHeaders,
+                                expiresAt = System.currentTimeMillis() + 30L * 60L * 1000L,
+                            ),
+                        )
+                    }
+                    scheduleNormalDownload(id, replaceExisting = false)
+                }
+            } catch (error: Exception) {
+                repository.deleteMediaRequestContext(id)
+                repository.updateDownloadStatus(id, "FAILED")
+                throw error
+            }
+            id
+        }
+
+    suspend fun pause(download: DownloadEntity) =
+        withContext(Dispatchers.IO) {
+            manager.pauseDownloadAndWait(download)
+            cancelScheduledWork(download.id)
+        }
 
     suspend fun resume(
         download: DownloadEntity,
@@ -127,26 +131,31 @@ class DownloadCoordinator(context: Context) {
         }
     }
 
-    suspend fun cancel(download: DownloadEntity) = withContext(Dispatchers.IO) {
-        manager.cancelDownloadAndWait(download)
-        cancelScheduledWork(download.id)
-    }
+    suspend fun cancel(download: DownloadEntity) =
+        withContext(Dispatchers.IO) {
+            manager.cancelDownloadAndWait(download)
+            cancelScheduledWork(download.id)
+        }
 
     /**
      * Removes a download record. Any running transfer and its staging data are always
      * discarded; the published file is deleted too when [deleteFile] is true, so "delete"
      * never leaves orphaned files behind in Downloads.
      */
-    suspend fun delete(download: DownloadEntity, deleteFile: Boolean): Boolean = withContext(Dispatchers.IO) {
-        if (download.status != "COMPLETED") {
-            manager.cancelDownloadAndWait(download)
-            cancelScheduledWork(download.id)
+    suspend fun delete(
+        download: DownloadEntity,
+        deleteFile: Boolean,
+    ): Boolean =
+        withContext(Dispatchers.IO) {
+            if (download.status != "COMPLETED") {
+                manager.cancelDownloadAndWait(download)
+                cancelScheduledWork(download.id)
+            }
+            val fileRemoved = !deleteFile || DownloadFileAccess.deletePublishedFile(appContext, download.localUri)
+            repository.deleteMediaRequestContext(download.id)
+            repository.deleteDownload(download.id)
+            fileRemoved
         }
-        val fileRemoved = !deleteFile || DownloadFileAccess.deletePublishedFile(appContext, download.localUri)
-        repository.deleteMediaRequestContext(download.id)
-        repository.deleteDownload(download.id)
-        fileRemoved
-    }
 
     suspend fun clearIncognitoDownloads() {
         manager.clearIncognitoDownloads()
@@ -162,34 +171,42 @@ class DownloadCoordinator(context: Context) {
      * stop survives process death. Staged part files are always retained, so Resume
      * continues from the stored offset.
      */
-    suspend fun recoverPendingDownloads() = withContext(Dispatchers.IO) {
-        val pending = repository.getPendingNormalDownloads()
-        if (pending.isEmpty()) return@withContext
-        if (DownloadRecoveryPolicy.needsStartupGrace(pending.map { it.status })) {
-            // One bounded wait for the whole batch, so recovery cost does not grow with
-            // the number of queued rows.
-            delay(DownloadRecoveryPolicy.STARTUP_GRACE_MS)
-        }
-        pending.forEach { download ->
-            when (
-                DownloadRecoveryPolicy.actionFor(
-                    status = download.status,
-                    apiLevel = Build.VERSION.SDK_INT,
-                    isExecuting = manager.isDownloadExecuting(download.id),
-                    hasPlatformWork = hasPlatformWork(download.id),
-                )
-            ) {
-                DownloadRecoveryPolicy.Action.RESCHEDULE_WORK ->
-                    scheduleNormalDownload(download.id, replaceExisting = false)
-                DownloadRecoveryPolicy.Action.PAUSE_FOR_USER_RESUME ->
-                    // Non-terminal only: a transfer that finished during the grace window
-                    // must never be rewritten to PAUSED.
-                    repository.updateDownloadStatusIfNonTerminal(download.id, "PAUSED")
-                DownloadRecoveryPolicy.Action.KEEP_ACTIVE,
-                DownloadRecoveryPolicy.Action.SKIP -> Unit
+    suspend fun recoverPendingDownloads() =
+        withContext(Dispatchers.IO) {
+            val pending = repository.getPendingNormalDownloads()
+            if (pending.isEmpty()) return@withContext
+            if (DownloadRecoveryPolicy.needsStartupGrace(pending.map { it.status })) {
+                // One bounded wait for the whole batch, so recovery cost does not grow with
+                // the number of queued rows.
+                delay(DownloadRecoveryPolicy.STARTUP_GRACE_MS)
+            }
+            pending.forEach { download ->
+                when (
+                    DownloadRecoveryPolicy.actionFor(
+                        status = download.status,
+                        apiLevel = Build.VERSION.SDK_INT,
+                        isExecuting = manager.isDownloadExecuting(download.id),
+                        hasPlatformWork = hasPlatformWork(download.id),
+                    )
+                ) {
+                    DownloadRecoveryPolicy.Action.RESCHEDULE_WORK -> {
+                        scheduleNormalDownload(download.id, replaceExisting = false)
+                    }
+
+                    DownloadRecoveryPolicy.Action.PAUSE_FOR_USER_RESUME -> {
+                        // Non-terminal only: a transfer that finished during the grace window
+                        // must never be rewritten to PAUSED.
+                        repository.updateDownloadStatusIfNonTerminal(download.id, "PAUSED")
+                    }
+
+                    DownloadRecoveryPolicy.Action.KEEP_ACTIVE,
+                    DownloadRecoveryPolicy.Action.SKIP,
+                    -> {
+                        Unit
+                    }
+                }
             }
         }
-    }
 
     private suspend fun scheduleNormalDownload(
         downloadId: Long,
@@ -199,7 +216,7 @@ class DownloadCoordinator(context: Context) {
         if (download.isIncognito) return
 
         when (DownloadSchedulerPolicy.backendForSdk(Build.VERSION.SDK_INT)) {
-            DownloadSchedulerBackend.USER_INITIATED_JOB ->
+            DownloadSchedulerBackend.USER_INITIATED_JOB -> {
                 // JobInfo#setUserInitiated and JobService#setNotification(int, Notification, int)
                 // only exist on API 34+. backendForSdk already guarantees that, but the explicit
                 // guard keeps the call sites verifiable (and lint-clean) for minSdk 24.
@@ -208,8 +225,11 @@ class DownloadCoordinator(context: Context) {
                 } else {
                     scheduleWorkManager(download, replaceExisting)
                 }
-            DownloadSchedulerBackend.WORK_MANAGER ->
+            }
+
+            DownloadSchedulerBackend.WORK_MANAGER -> {
                 scheduleWorkManager(download, replaceExisting)
+            }
         }
     }
 
@@ -223,17 +243,19 @@ class DownloadCoordinator(context: Context) {
         if (!replaceExisting && scheduler.getPendingJob(jobId) != null) return
         if (replaceExisting) scheduler.cancel(jobId)
 
-        val extras = PersistableBundle().apply {
-            putLong(DownloadUidtJobService.EXTRA_DOWNLOAD_ID, download.id)
-            putString(DownloadUidtJobService.EXTRA_FILE_NAME, download.fileName)
-        }
-        val builder = JobInfo.Builder(
-            jobId,
-            ComponentName(appContext, DownloadUidtJobService::class.java),
-        )
-            .setUserInitiated(true)
-            .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
-            .setExtras(extras)
+        val extras =
+            PersistableBundle().apply {
+                putLong(DownloadUidtJobService.EXTRA_DOWNLOAD_ID, download.id)
+                putString(DownloadUidtJobService.EXTRA_FILE_NAME, download.fileName)
+            }
+        val builder =
+            JobInfo
+                .Builder(
+                    jobId,
+                    ComponentName(appContext, DownloadUidtJobService::class.java),
+                ).setUserInitiated(true)
+                .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+                .setExtras(extras)
 
         if (download.totalBytes > 0L) {
             builder.setEstimatedNetworkBytes(download.totalBytes, 0L)
@@ -249,15 +271,16 @@ class DownloadCoordinator(context: Context) {
         download: DownloadEntity,
         replaceExisting: Boolean,
     ) {
-        val request = OneTimeWorkRequestBuilder<DownloadWorker>()
-            .setInputData(workDataOf(DownloadWorker.KEY_DOWNLOAD_ID to download.id))
-            .setConstraints(
-                Constraints.Builder()
-                    .setRequiredNetworkType(NetworkType.CONNECTED)
-                    .build(),
-            )
-            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 10L, TimeUnit.SECONDS)
-            .build()
+        val request =
+            OneTimeWorkRequestBuilder<DownloadWorker>()
+                .setInputData(workDataOf(DownloadWorker.KEY_DOWNLOAD_ID to download.id))
+                .setConstraints(
+                    Constraints
+                        .Builder()
+                        .setRequiredNetworkType(NetworkType.CONNECTED)
+                        .build(),
+                ).setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 10L, TimeUnit.SECONDS)
+                .build()
 
         workManager.enqueueUniqueWork(
             DownloadSchedulerPolicy.uniqueWorkName(download.id),
@@ -266,17 +289,17 @@ class DownloadCoordinator(context: Context) {
         )
     }
 
-    private fun hasPlatformWork(downloadId: Long): Boolean {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+    private fun hasPlatformWork(downloadId: Long): Boolean =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             jobScheduler?.getPendingJob(jobIdFor(downloadId)) != null
         } else {
             runCatching {
-                workManager.getWorkInfosForUniqueWork(DownloadSchedulerPolicy.uniqueWorkName(downloadId))
+                workManager
+                    .getWorkInfosForUniqueWork(DownloadSchedulerPolicy.uniqueWorkName(downloadId))
                     .get(5, TimeUnit.SECONDS)
                     .any { !it.state.isFinished }
             }.getOrDefault(false)
         }
-    }
 
     private fun cancelScheduledWork(downloadId: Long) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
@@ -286,6 +309,5 @@ class DownloadCoordinator(context: Context) {
         }
     }
 
-    private fun jobIdFor(downloadId: Long): Int =
-        DownloadSchedulerPolicy.jobIdFor(downloadId)
+    private fun jobIdFor(downloadId: Long): Int = DownloadSchedulerPolicy.jobIdFor(downloadId)
 }

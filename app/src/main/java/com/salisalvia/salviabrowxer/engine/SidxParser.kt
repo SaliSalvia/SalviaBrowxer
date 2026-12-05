@@ -10,15 +10,19 @@ import java.nio.ByteBuffer
  * ISO spec is `firstOffset` bytes after the end of the sidx box itself.
  */
 object SidxParser {
-
-    data class SidxEntry(val offset: Long, val size: Long, val durationTicks: Long, val isSubsegment: Boolean)
+    data class SidxEntry(
+        val offset: Long,
+        val size: Long,
+        val durationTicks: Long,
+        val isSubsegment: Boolean,
+    )
 
     data class SidxInfo(
         /** Size of the sidx box in bytes (the box must start at offset 0 of the parsed buffer). */
         val boxSize: Long,
         val timescale: Long,
         val firstOffset: Long,
-        val entries: List<SidxEntry>
+        val entries: List<SidxEntry>,
     )
 
     /**

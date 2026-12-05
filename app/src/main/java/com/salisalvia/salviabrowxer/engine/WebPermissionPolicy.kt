@@ -12,14 +12,14 @@ import java.util.Locale
  * resources (including protected-media identifiers) are deliberately denied.
  */
 object WebPermissionPolicy {
-
     const val CAMERA_RESOURCE = PermissionRequest.RESOURCE_VIDEO_CAPTURE
     const val MICROPHONE_RESOURCE = PermissionRequest.RESOURCE_AUDIO_CAPTURE
 
-    val locationAndroidPermissions: List<String> = listOf(
-        Manifest.permission.ACCESS_COARSE_LOCATION,
-        Manifest.permission.ACCESS_FINE_LOCATION,
-    )
+    val locationAndroidPermissions: List<String> =
+        listOf(
+            Manifest.permission.ACCESS_COARSE_LOCATION,
+            Manifest.permission.ACCESS_FINE_LOCATION,
+        )
 
     fun androidPermissionsForCapture(resources: Collection<String>): List<String>? {
         if (resources.isEmpty()) return null
@@ -34,12 +34,17 @@ object WebPermissionPolicy {
         return permissions.distinct()
     }
 
-    fun isSameSecureOrigin(requestOrigin: String, currentPageUrl: String): Boolean {
+    fun isSameSecureOrigin(
+        requestOrigin: String,
+        currentPageUrl: String,
+    ): Boolean {
         val request = parseOrigin(requestOrigin) ?: return false
         val page = parseOrigin(currentPageUrl) ?: return false
         if (!isSecureScheme(request.scheme, request.host) ||
             !isSecureScheme(page.scheme, page.host)
-        ) return false
+        ) {
+            return false
+        }
 
         return request.scheme == page.scheme &&
             request.host == page.host &&
@@ -57,7 +62,10 @@ object WebPermissionPolicy {
         }.getOrNull()
     }
 
-    private fun isSecureScheme(scheme: String, host: String): Boolean {
+    private fun isSecureScheme(
+        scheme: String,
+        host: String,
+    ): Boolean {
         if (scheme == "https") return true
         if (scheme != "http") return false
         return host == "localhost" ||
@@ -65,9 +73,10 @@ object WebPermissionPolicy {
             host == "::1"
     }
 
-    private fun effectivePort(uri: URI): Int = when {
-        uri.port >= 0 -> uri.port
-        uri.scheme == "https" -> 443
-        else -> 80
-    }
+    private fun effectivePort(uri: URI): Int =
+        when {
+            uri.port >= 0 -> uri.port
+            uri.scheme == "https" -> 443
+            else -> 80
+        }
 }

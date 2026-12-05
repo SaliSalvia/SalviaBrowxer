@@ -5,8 +5,8 @@ import com.salisalvia.salviabrowxer.data.local.BrowserDatabase
 import com.salisalvia.salviabrowxer.data.local.BrowserRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
 /**
@@ -18,7 +18,6 @@ import kotlinx.coroutines.launch
  * process recreation.
  */
 object DownloadRuntime {
-
     private val lock = Any()
 
     @Volatile
@@ -65,7 +64,5 @@ object DownloadRuntime {
         }
     }
 
-    fun launchMaintenance(
-        block: suspend CoroutineScope.() -> Unit,
-    ): Job = applicationScope.launch(Dispatchers.IO, block = block)
+    fun launchMaintenance(block: suspend CoroutineScope.() -> Unit): Job = applicationScope.launch(Dispatchers.IO, block = block)
 }

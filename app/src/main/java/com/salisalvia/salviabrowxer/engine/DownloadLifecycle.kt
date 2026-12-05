@@ -12,14 +12,16 @@ import java.util.concurrent.atomic.AtomicBoolean
  * [DownloadRuntime] scope, never on a ViewModel scope, and is idempotent.
  */
 object DownloadLifecycle {
-
     private val bootstrapped = AtomicBoolean(false)
 
     /**
      * @param processStartedAt wall-clock time captured at process start; private rows
      * created before it belong to a previous process and are discarded.
      */
-    fun bootstrap(context: Context, processStartedAt: Long) {
+    fun bootstrap(
+        context: Context,
+        processStartedAt: Long,
+    ) {
         if (!bootstrapped.compareAndSet(false, true)) return
         val appContext = context.applicationContext
         DownloadRuntime.launchMaintenance {
@@ -28,7 +30,8 @@ object DownloadLifecycle {
             runCatching {
                 val repository = DownloadRuntime.repository(appContext)
                 repository.cleanupExpiredMediaRequestContexts()
-                DownloadRuntime.manager(appContext)
+                DownloadRuntime
+                    .manager(appContext)
                     .clearIncognitoDownloads(staleBefore = processStartedAt)
                 DownloadRuntime.coordinator(appContext).recoverPendingDownloads()
             }

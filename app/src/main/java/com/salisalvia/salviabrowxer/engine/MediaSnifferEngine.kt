@@ -26,14 +26,15 @@ import java.util.concurrent.TimeUnit
  * This engine does not reconstruct MSE buffers, extract DRM-protected content, or bypass access controls.
  */
 class MediaSnifferEngine {
-
-    private val client = OkHttpClient.Builder()
-        .connectTimeout(8, TimeUnit.SECONDS)
-        .readTimeout(12, TimeUnit.SECONDS)
-        // Probes are metadata-only: bound the whole call so a stalled server never pins a thread.
-        .callTimeout(25, TimeUnit.SECONDS)
-        .followRedirects(false)
-        .build()
+    private val client =
+        OkHttpClient
+            .Builder()
+            .connectTimeout(8, TimeUnit.SECONDS)
+            .readTimeout(12, TimeUnit.SECONDS)
+            // Probes are metadata-only: bound the whole call so a stalled server never pins a thread.
+            .callTimeout(25, TimeUnit.SECONDS)
+            .followRedirects(false)
+            .build()
 
     companion object {
         private const val MAX_TEXT_BODY_BYTES = 8L * 1024L * 1024L
@@ -41,14 +42,32 @@ class MediaSnifferEngine {
         private const val MIN_VIDEO_SIZE_BYTES = 850_000L
         private const val MIN_AUDIO_SIZE_BYTES = 120_000L
 
-        /// Shared with [DirectDownloadRequestPolicy] so a hand-off is classified by exactly
-        /// the same container list as network/DOM detection.
-        internal val videoExtensions = listOf(
-            ".mp4", ".m4v", ".webm", ".mov", ".m3u8", ".mpd", ".mkv", ".flv", ".3gp", ".ogv",
-        )
-        internal val audioExtensions = listOf(
-            ".mp3", ".m4a", ".aac", ".ogg", ".opus", ".wav", ".flac", ".weba",
-        )
+        // / Shared with [DirectDownloadRequestPolicy] so a hand-off is classified by exactly
+        // / the same container list as network/DOM detection.
+        internal val videoExtensions =
+            listOf(
+                ".mp4",
+                ".m4v",
+                ".webm",
+                ".mov",
+                ".m3u8",
+                ".mpd",
+                ".mkv",
+                ".flv",
+                ".3gp",
+                ".ogv",
+            )
+        internal val audioExtensions =
+            listOf(
+                ".mp3",
+                ".m4a",
+                ".aac",
+                ".ogg",
+                ".opus",
+                ".wav",
+                ".flac",
+                ".weba",
+            )
         private val chunkSegmentExtensions = listOf(".ts", ".m4s", ".cmfv", ".cmfa")
         private val initSegmentFileNames = setOf("init.mp4", "init.m4v", "init.webm", "init.mkv")
 
@@ -57,16 +76,31 @@ class MediaSnifferEngine {
          * `/download?file=movie.mp4`. Deliberately an allowlist: a redirect parameter such as
          * `?url=https://cdn/x.mp4` must not turn an unrelated page request into a candidate.
          */
-        private val mediaQueryParameterNames = setOf(
-            "file", "filename", "name", "media", "video", "audio", "src", "download",
-        )
+        private val mediaQueryParameterNames =
+            setOf(
+                "file",
+                "filename",
+                "name",
+                "media",
+                "video",
+                "audio",
+                "src",
+                "download",
+            )
 
         /** Media type / container signalled in the query string, however it is encoded. */
-        private val queryMediaHints = listOf(
-            "mime=video", "mime=audio",
-            "type=video", "type=audio",
-            "format=mp4", "format=webm", "format=m3u8", "format=mpd", "format=mov",
-        )
+        private val queryMediaHints =
+            listOf(
+                "mime=video",
+                "mime=audio",
+                "type=video",
+                "type=audio",
+                "format=mp4",
+                "format=webm",
+                "format=m3u8",
+                "format=mpd",
+                "format=mov",
+            )
     }
 
     fun isCandidateMediaUrl(url: String): Boolean {
@@ -87,11 +121,12 @@ class MediaSnifferEngine {
         val lower = url.lowercase()
         val hasVideoExt = videoExtensions.any { path.endsWith(it) || lower.contains("$it?") }
         val hasAudioExt = audioExtensions.any { path.endsWith(it) || lower.contains("$it?") }
-        val hasStreamingHint = lower.contains("playlist.m3u8") ||
-            lower.contains("master.m3u8") ||
-            lower.contains("manifest.mpd") ||
-            lower.contains(".ism/manifest") ||
-            queryCarriesMediaHint(uri)
+        val hasStreamingHint =
+            lower.contains("playlist.m3u8") ||
+                lower.contains("master.m3u8") ||
+                lower.contains("manifest.mpd") ||
+                lower.contains(".ism/manifest") ||
+                queryCarriesMediaHint(uri)
 
         return hasVideoExt || hasAudioExt || hasStreamingHint
     }
@@ -105,17 +140,22 @@ class MediaSnifferEngine {
      * that merely mentions a media URL is still not offered as a download.
      */
     private fun queryCarriesMediaHint(uri: Uri): Boolean {
-        val query = uri.query?.lowercase()?.replace("%3d", "=")?.replace("%2f", "/") ?: return false
+        val query =
+            uri.query
+                ?.lowercase()
+                ?.replace("%3d", "=")
+                ?.replace("%2f", "/") ?: return false
         if (query.isBlank()) return false
         if (queryMediaHints.any { query.contains(it) }) return true
 
         return uri.queryParameterNames.any { name ->
             if (name.lowercase() !in mediaQueryParameterNames) return@any false
-            val value = runCatching { uri.getQueryParameter(name) }
-                .getOrNull()
-                ?.lowercase()
-                ?.substringBefore('#')
-                .orEmpty()
+            val value =
+                runCatching { uri.getQueryParameter(name) }
+                    .getOrNull()
+                    ?.lowercase()
+                    ?.substringBefore('#')
+                    .orEmpty()
             value.isNotBlank() &&
                 (videoExtensions.any { value.endsWith(it) } || audioExtensions.any { value.endsWith(it) })
         }
@@ -125,7 +165,10 @@ class MediaSnifferEngine {
      * Converts page-relative media references to absolute HTTP(S) URLs before validation.
      * Opaque browser-managed references are preserved for the DOM parser, never as downloads.
      */
-    fun resolveMediaUrl(pageUrl: String, candidateUrl: String): String {
+    fun resolveMediaUrl(
+        pageUrl: String,
+        candidateUrl: String,
+    ): String {
         val candidate = candidateUrl.trim()
         if (
             candidate.isBlank() ||
@@ -148,67 +191,50 @@ class MediaSnifferEngine {
         cookieHeader: String? = null,
         contentTypeHint: String = "",
         requestHeadersByOrigin: Map<String, Map<String, String>> = emptyMap(),
-    ): DetectedMedia? = withContext(Dispatchers.IO) {
-        val normalizedUrl = resolveMediaUrl(pageUrl, mediaUrl)
-        val hintedType = contentTypeHint.substringBefore(";").trim().lowercase()
-        val hintedMedia = hintedType.startsWith("video/") || hintedType.startsWith("audio/") ||
-            hintedType.contains("mpegurl") || hintedType.contains("dash+xml")
-        if (!isCandidateMediaUrl(normalizedUrl) && !hintedMedia) return@withContext null
+    ): DetectedMedia? =
+        withContext(Dispatchers.IO) {
+            val normalizedUrl = resolveMediaUrl(pageUrl, mediaUrl)
+            val hintedType = contentTypeHint.substringBefore(";").trim().lowercase()
+            val hintedMedia =
+                hintedType.startsWith("video/") || hintedType.startsWith("audio/") ||
+                    hintedType.contains("mpegurl") || hintedType.contains("dash+xml")
+            if (!isCandidateMediaUrl(normalizedUrl) && !hintedMedia) return@withContext null
 
-        val lower = normalizedUrl.lowercase()
-        val isHls = lower.contains(".m3u8") || hintedType.contains("mpegurl")
-        val isDash = lower.contains(".mpd") || hintedType.contains("dash+xml")
-        val isAudio = audioExtensions.any { lower.contains(it) } || hintedType.startsWith("audio/")
-        val cleanTitle = sanitizeTitle(pageTitle, normalizedUrl)
-        val platform = MediaPlatformDetector.detect(pageUrl, normalizedUrl)
-        val cookies = cookieHeader ?: runCatching { CookieManager.getInstance().getCookie(normalizedUrl) }.getOrNull().orEmpty()
+            val lower = normalizedUrl.lowercase()
+            val isHls = lower.contains(".m3u8") || hintedType.contains("mpegurl")
+            val isDash = lower.contains(".mpd") || hintedType.contains("dash+xml")
+            val isAudio = audioExtensions.any { lower.contains(it) } || hintedType.startsWith("audio/")
+            val cleanTitle = sanitizeTitle(pageTitle, normalizedUrl)
+            val platform = MediaPlatformDetector.detect(pageUrl, normalizedUrl)
+            val cookies = cookieHeader ?: runCatching { CookieManager.getInstance().getCookie(normalizedUrl) }.getOrNull().orEmpty()
 
-        if (isHls) {
-            val qualities = parseHlsPlaylist(normalizedUrl, pageUrl, userAgent, cookies, requestHeadersByOrigin)
-            if (qualities.isEmpty()) {
-                return@withContext DetectedMedia(
-                    id = normalizeMediaKey(normalizedUrl),
-                    title = cleanTitle,
-                    sourcePageUrl = pageUrl,
-                    primaryUrl = normalizedUrl,
-                    priorityScore = 88,
-                    isMainVideo = true,
-                    detectionSource = MediaDetectionSource.NETWORK_HOOK,
-                    captureStatus = MediaCaptureStatus.DOWNLOADABLE,
-                    confidenceScore = (74 + platform.confidenceBonus).coerceIn(0, 100),
-                    platformLabel = platform.label,
-                    qualities = listOf(
-                        MediaQualityOption(
-                            label = "Auto Quality (HLS -> MP4)",
-                            resolutionHeight = 720,
-                            url = normalizedUrl,
-                            format = "HLS",
-                            mimeType = "video/mp4",
-                            isHls = true,
-                        ),
-                    ),
-                )
-            }
-            val topRes = qualities.maxOfOrNull { it.resolutionHeight } ?: 720
-            return@withContext DetectedMedia(
-                id = normalizeMediaKey(normalizedUrl),
-                title = cleanTitle,
-                sourcePageUrl = pageUrl,
-                primaryUrl = normalizedUrl,
-                height = topRes,
-                priorityScore = 100 + (topRes / 100),
-                isMainVideo = true,
-                detectionSource = MediaDetectionSource.NETWORK_HOOK,
-                captureStatus = MediaCaptureStatus.DOWNLOADABLE,
-                confidenceScore = (86 + platform.confidenceBonus).coerceIn(0, 100),
-                platformLabel = platform.label,
-                qualities = qualities,
-            )
-        }
-
-        if (isDash) {
-            val qualities = parseDashManifest(normalizedUrl, pageUrl, userAgent, cookies, requestHeadersByOrigin)
-            if (qualities.isNotEmpty()) {
+            if (isHls) {
+                val qualities = parseHlsPlaylist(normalizedUrl, pageUrl, userAgent, cookies, requestHeadersByOrigin)
+                if (qualities.isEmpty()) {
+                    return@withContext DetectedMedia(
+                        id = normalizeMediaKey(normalizedUrl),
+                        title = cleanTitle,
+                        sourcePageUrl = pageUrl,
+                        primaryUrl = normalizedUrl,
+                        priorityScore = 88,
+                        isMainVideo = true,
+                        detectionSource = MediaDetectionSource.NETWORK_HOOK,
+                        captureStatus = MediaCaptureStatus.DOWNLOADABLE,
+                        confidenceScore = (74 + platform.confidenceBonus).coerceIn(0, 100),
+                        platformLabel = platform.label,
+                        qualities =
+                            listOf(
+                                MediaQualityOption(
+                                    label = "Auto Quality (HLS -> MP4)",
+                                    resolutionHeight = 720,
+                                    url = normalizedUrl,
+                                    format = "HLS",
+                                    mimeType = "video/mp4",
+                                    isHls = true,
+                                ),
+                            ),
+                    )
+                }
                 val topRes = qualities.maxOfOrNull { it.resolutionHeight } ?: 720
                 return@withContext DetectedMedia(
                     id = normalizeMediaKey(normalizedUrl),
@@ -216,71 +242,94 @@ class MediaSnifferEngine {
                     sourcePageUrl = pageUrl,
                     primaryUrl = normalizedUrl,
                     height = topRes,
-                    priorityScore = 98 + (topRes / 100),
+                    priorityScore = 100 + (topRes / 100),
                     isMainVideo = true,
                     detectionSource = MediaDetectionSource.NETWORK_HOOK,
                     captureStatus = MediaCaptureStatus.DOWNLOADABLE,
-                    confidenceScore = (84 + platform.confidenceBonus).coerceIn(0, 100),
+                    confidenceScore = (86 + platform.confidenceBonus).coerceIn(0, 100),
                     platformLabel = platform.label,
                     qualities = qualities,
                 )
             }
-        }
 
-        val probe = headProbe(normalizedUrl, pageUrl, userAgent, cookies, requestHeadersByOrigin)
-        val contentLength = probe.first
-        val contentType = probe.second.ifBlank { hintedType }
+            if (isDash) {
+                val qualities = parseDashManifest(normalizedUrl, pageUrl, userAgent, cookies, requestHeadersByOrigin)
+                if (qualities.isNotEmpty()) {
+                    val topRes = qualities.maxOfOrNull { it.resolutionHeight } ?: 720
+                    return@withContext DetectedMedia(
+                        id = normalizeMediaKey(normalizedUrl),
+                        title = cleanTitle,
+                        sourcePageUrl = pageUrl,
+                        primaryUrl = normalizedUrl,
+                        height = topRes,
+                        priorityScore = 98 + (topRes / 100),
+                        isMainVideo = true,
+                        detectionSource = MediaDetectionSource.NETWORK_HOOK,
+                        captureStatus = MediaCaptureStatus.DOWNLOADABLE,
+                        confidenceScore = (84 + platform.confidenceBonus).coerceIn(0, 100),
+                        platformLabel = platform.label,
+                        qualities = qualities,
+                    )
+                }
+            }
 
-        if (!isAudio && contentLength > 0L && contentLength < MIN_VIDEO_SIZE_BYTES) {
-            return@withContext null
-        }
-        if (isAudio && contentLength > 0L && contentLength < MIN_AUDIO_SIZE_BYTES) {
-            return@withContext null
-        }
+            val probe = headProbe(normalizedUrl, pageUrl, userAgent, cookies, requestHeadersByOrigin)
+            val contentLength = probe.first
+            val contentType = probe.second.ifBlank { hintedType }
 
-        val format = inferFormat(normalizedUrl, contentType)
-        val guessedHeight = inferHeightFromUrl(normalizedUrl)
-        val qualityLabel = when {
-            isAudio -> "Audio ($format)"
-            guessedHeight >= 2160 -> "4K Ultra HD ($format)"
-            guessedHeight >= 1080 -> "1080p Full HD ($format)"
-            guessedHeight >= 720 -> "720p HD ($format)"
-            guessedHeight >= 480 -> "480p SD ($format)"
-            guessedHeight > 0 -> "${guessedHeight}p ($format)"
-            else -> "Original ($format)"
-        }
+            if (!isAudio && contentLength > 0L && contentLength < MIN_VIDEO_SIZE_BYTES) {
+                return@withContext null
+            }
+            if (isAudio && contentLength > 0L && contentLength < MIN_AUDIO_SIZE_BYTES) {
+                return@withContext null
+            }
 
-        DetectedMedia(
-            id = normalizeMediaKey(normalizedUrl),
-            title = cleanTitle,
-            sourcePageUrl = pageUrl,
-            primaryUrl = normalizedUrl,
-            height = guessedHeight,
-            priorityScore = if (isAudio) 40 else 85 + (guessedHeight / 100),
-            isMainVideo = !isAudio,
-            isAudioOnly = isAudio,
-            detectionSource = MediaDetectionSource.NETWORK_HOOK,
-            captureStatus = MediaCaptureStatus.DOWNLOADABLE,
-            confidenceScore = (
-                65 +
-                    (if (contentType.startsWith("video/") || contentType.startsWith("audio/")) 12 else 0) +
-                    (if (contentLength > 0L) 8 else 0) +
-                    platform.confidenceBonus
-                ).coerceIn(0, 100),
-            platformLabel = platform.label,
-            qualities = listOf(
-                MediaQualityOption(
-                    label = qualityLabel,
-                    resolutionHeight = guessedHeight,
-                    url = normalizedUrl,
-                    format = format,
-                    mimeType = contentType.ifBlank { if (isAudio) "audio/mpeg" else "video/mp4" },
-                    sizeBytes = contentLength,
-                    isHls = false,
-                ),
-            ),
-        )
-    }
+            val format = inferFormat(normalizedUrl, contentType)
+            val guessedHeight = inferHeightFromUrl(normalizedUrl)
+            val qualityLabel =
+                when {
+                    isAudio -> "Audio ($format)"
+                    guessedHeight >= 2160 -> "4K Ultra HD ($format)"
+                    guessedHeight >= 1080 -> "1080p Full HD ($format)"
+                    guessedHeight >= 720 -> "720p HD ($format)"
+                    guessedHeight >= 480 -> "480p SD ($format)"
+                    guessedHeight > 0 -> "${guessedHeight}p ($format)"
+                    else -> "Original ($format)"
+                }
+
+            DetectedMedia(
+                id = normalizeMediaKey(normalizedUrl),
+                title = cleanTitle,
+                sourcePageUrl = pageUrl,
+                primaryUrl = normalizedUrl,
+                height = guessedHeight,
+                priorityScore = if (isAudio) 40 else 85 + (guessedHeight / 100),
+                isMainVideo = !isAudio,
+                isAudioOnly = isAudio,
+                detectionSource = MediaDetectionSource.NETWORK_HOOK,
+                captureStatus = MediaCaptureStatus.DOWNLOADABLE,
+                confidenceScore =
+                    (
+                        65 +
+                            (if (contentType.startsWith("video/") || contentType.startsWith("audio/")) 12 else 0) +
+                            (if (contentLength > 0L) 8 else 0) +
+                            platform.confidenceBonus
+                    ).coerceIn(0, 100),
+                platformLabel = platform.label,
+                qualities =
+                    listOf(
+                        MediaQualityOption(
+                            label = qualityLabel,
+                            resolutionHeight = guessedHeight,
+                            url = normalizedUrl,
+                            format = format,
+                            mimeType = contentType.ifBlank { if (isAudio) "audio/mpeg" else "video/mp4" },
+                            sizeBytes = contentLength,
+                            isHls = false,
+                        ),
+                    ),
+            )
+        }
 
     /**
      * Platform extraction pass for public Instagram, TikTok, and X post pages.
@@ -296,61 +345,67 @@ class MediaSnifferEngine {
         userAgent: String,
         cookieHeader: String? = null,
         requestHeadersByOrigin: Map<String, Map<String, String>> = emptyMap(),
-    ): DetectedMedia? = withContext(Dispatchers.IO) {
-        // Platform-specific extractors remain authoritative; the generic fail-closed fallback
-        // (OpenGraph / JSON-LD / server-rendered media) is attempted for every page so detection
-        // works on sites without a dedicated extractor, mirroring a generic browser downloader.
-        val cookies = cookieHeader ?: runCatching { CookieManager.getInstance().getCookie(pageUrl) }.getOrNull().orEmpty()
-        val pageHost = pageHostOf(pageUrl)
-        val extraction = PlatformMediaExtractors.extract(pageUrl) { url ->
-            val reqBuilder = Request.Builder()
-                .url(url)
-                .header("User-Agent", userAgent)
-                .header("Referer", pageUrl)
-                .header("Accept", "text/html,application/xhtml+xml,application/json;q=0.9,*/*;q=0.8")
-            // Session cookies only ever travel to the post page's own site: auxiliary hosts
-            // (for example X's public syndication endpoint) are fetched anonymously so the
-            // extraction pass can never leak credentials cross-origin.
-            if (cookies.isNotBlank() && isSameSiteHost(pageHost, pageHostOf(url))) {
-                reqBuilder.header("Cookie", cookies)
-            }
-            executeProbeRequest(reqBuilder.build(), requestHeadersByOrigin).use { resp ->
-                if (!resp.isSuccessful) null else resp.body?.let(::readBodyCapped)?.takeIf { it.isNotBlank() }
-            }
-        } ?: return@withContext null
-        // Expand platform master manifests into explicit per-resolution choices (with paired
-        // audio for DASH), so platform pages offer the same quality picker as generic HLS/DASH.
-        // CDN manifests are fetched without page cookies.
-        val expanded = buildList {
-            if (extraction.hlsManifestUrl.isNotBlank()) {
-                addAll(parseHlsPlaylist(extraction.hlsManifestUrl, pageUrl, userAgent, "", requestHeadersByOrigin))
-            }
-            if (extraction.dashManifestUrl.isNotBlank()) {
-                addAll(parseDashManifest(extraction.dashManifestUrl, pageUrl, userAgent, "", requestHeadersByOrigin))
-            }
+    ): DetectedMedia? =
+        withContext(Dispatchers.IO) {
+            // Platform-specific extractors remain authoritative; the generic fail-closed fallback
+            // (OpenGraph / JSON-LD / server-rendered media) is attempted for every page so detection
+            // works on sites without a dedicated extractor, mirroring a generic browser downloader.
+            val cookies = cookieHeader ?: runCatching { CookieManager.getInstance().getCookie(pageUrl) }.getOrNull().orEmpty()
+            val pageHost = pageHostOf(pageUrl)
+            val extraction =
+                PlatformMediaExtractors.extract(pageUrl) { url ->
+                    val reqBuilder =
+                        Request
+                            .Builder()
+                            .url(url)
+                            .header("User-Agent", userAgent)
+                            .header("Referer", pageUrl)
+                            .header("Accept", "text/html,application/xhtml+xml,application/json;q=0.9,*/*;q=0.8")
+                    // Session cookies only ever travel to the post page's own site: auxiliary hosts
+                    // (for example X's public syndication endpoint) are fetched anonymously so the
+                    // extraction pass can never leak credentials cross-origin.
+                    if (cookies.isNotBlank() && isSameSiteHost(pageHost, pageHostOf(url))) {
+                        reqBuilder.header("Cookie", cookies)
+                    }
+                    executeProbeRequest(reqBuilder.build(), requestHeadersByOrigin).use { resp ->
+                        if (!resp.isSuccessful) null else resp.body?.let(::readBodyCapped)?.takeIf { it.isNotBlank() }
+                    }
+                } ?: return@withContext null
+            // Expand platform master manifests into explicit per-resolution choices (with paired
+            // audio for DASH), so platform pages offer the same quality picker as generic HLS/DASH.
+            // CDN manifests are fetched without page cookies.
+            val expanded =
+                buildList {
+                    if (extraction.hlsManifestUrl.isNotBlank()) {
+                        addAll(parseHlsPlaylist(extraction.hlsManifestUrl, pageUrl, userAgent, "", requestHeadersByOrigin))
+                    }
+                    if (extraction.dashManifestUrl.isNotBlank()) {
+                        addAll(parseDashManifest(extraction.dashManifestUrl, pageUrl, userAgent, "", requestHeadersByOrigin))
+                    }
+                }
+            val mergedQualities =
+                (expanded + extraction.qualities)
+                    .distinctBy { it.url + "|" + it.manifestRepresentationId + "|" + it.label }
+            val platform = MediaPlatformDetector.detect(pageUrl, extraction.primaryUrl)
+            DetectedMedia(
+                id = normalizeMediaKey(extraction.primaryUrl),
+                title = sanitizeTitle(extraction.title.ifBlank { pageTitle }, extraction.primaryUrl),
+                sourcePageUrl = pageUrl,
+                primaryUrl = extraction.primaryUrl,
+                thumbnailUrl = extraction.thumbnailUrl,
+                durationSeconds = extraction.durationSeconds,
+                width = extraction.width,
+                height = extraction.height,
+                priorityScore = 96 + (extraction.height / 100),
+                isMainVideo = !extraction.isAudioOnly,
+                isAudioOnly = extraction.isAudioOnly,
+                detectionSource = MediaDetectionSource.PLATFORM_EXTRACTOR,
+                captureStatus = MediaCaptureStatus.DOWNLOADABLE,
+                confidenceScore = extraction.confidenceScore.coerceIn(0, 100),
+                platformLabel = platform.label,
+                qualities = mergedQualities,
+            )
         }
-        val mergedQualities = (expanded + extraction.qualities)
-            .distinctBy { it.url + "|" + it.manifestRepresentationId + "|" + it.label }
-        val platform = MediaPlatformDetector.detect(pageUrl, extraction.primaryUrl)
-        DetectedMedia(
-            id = normalizeMediaKey(extraction.primaryUrl),
-            title = sanitizeTitle(extraction.title.ifBlank { pageTitle }, extraction.primaryUrl),
-            sourcePageUrl = pageUrl,
-            primaryUrl = extraction.primaryUrl,
-            thumbnailUrl = extraction.thumbnailUrl,
-            durationSeconds = extraction.durationSeconds,
-            width = extraction.width,
-            height = extraction.height,
-            priorityScore = 96 + (extraction.height / 100),
-            isMainVideo = !extraction.isAudioOnly,
-            isAudioOnly = extraction.isAudioOnly,
-            detectionSource = MediaDetectionSource.PLATFORM_EXTRACTOR,
-            captureStatus = MediaCaptureStatus.DOWNLOADABLE,
-            confidenceScore = extraction.confidenceScore.coerceIn(0, 100),
-            platformLabel = platform.label,
-            qualities = mergedQualities,
-        )
-    }
 
     /** Reads a text body with a hard size cap so a hostile/huge response cannot exhaust memory. */
     private fun readBodyCapped(body: okhttp3.ResponseBody): String? {
@@ -372,10 +427,12 @@ class MediaSnifferEngine {
         }
     }
 
-    private fun pageHostOf(url: String): String =
-        runCatching { Uri.parse(url).host }.getOrNull().orEmpty().lowercase()
+    private fun pageHostOf(url: String): String = runCatching { Uri.parse(url).host }.getOrNull().orEmpty().lowercase()
 
-    private fun isSameSiteHost(pageHost: String, requestHost: String): Boolean =
+    private fun isSameSiteHost(
+        pageHost: String,
+        requestHost: String,
+    ): Boolean =
         pageHost.isNotEmpty() &&
             (requestHost == pageHost || requestHost.endsWith(".$pageHost"))
 
@@ -396,11 +453,12 @@ class MediaSnifferEngine {
             val isLive = obj.optBoolean("isLive", false)
             val isMediaStreamReference = rawSrc.startsWith("mediastream:", ignoreCase = true)
             if (isMediaStreamReference && !isLive) continue
-            val src = if (isBlobReference || isMediaStreamReference) {
-                rawSrc
-            } else {
-                resolveMediaUrl(pageUrl, rawSrc)
-            }
+            val src =
+                if (isBlobReference || isMediaStreamReference) {
+                    rawSrc
+                } else {
+                    resolveMediaUrl(pageUrl, rawSrc)
+                }
             if (!isBlobReference && !isMediaStreamReference && !isHttpMediaUrl(src)) continue
             if (isHttpMediaUrl(src) && AdBlockerEngine.isAdOrPreRollMediaUrl(src)) continue
 
@@ -413,17 +471,19 @@ class MediaSnifferEngine {
             val isAdClass = obj.optBoolean("isAdElement", false)
             val poster = obj.optString("poster", "")
             val titleHint = obj.optString("title", "").ifBlank { pageTitle }
-            val declaredSource = when (obj.optString("source", "").uppercase()) {
-                "HTML5_ELEMENT" -> MediaDetectionSource.HTML5_ELEMENT
-                "JSON_LD" -> MediaDetectionSource.JSON_LD
-                "OPEN_GRAPH" -> MediaDetectionSource.OPEN_GRAPH
-                else -> MediaDetectionSource.UNKNOWN
-            }
-            val detectionSource = if (isBlobReference) {
-                MediaDetectionSource.MSE_REFERENCE
-            } else {
-                declaredSource
-            }
+            val declaredSource =
+                when (obj.optString("source", "").uppercase()) {
+                    "HTML5_ELEMENT" -> MediaDetectionSource.HTML5_ELEMENT
+                    "JSON_LD" -> MediaDetectionSource.JSON_LD
+                    "OPEN_GRAPH" -> MediaDetectionSource.OPEN_GRAPH
+                    else -> MediaDetectionSource.UNKNOWN
+                }
+            val detectionSource =
+                if (isBlobReference) {
+                    MediaDetectionSource.MSE_REFERENCE
+                } else {
+                    declaredSource
+                }
 
             if (isAdClass) continue
             if (!isAudio && !isLive && duration > 0.0 && duration < MIN_VIDEO_DURATION_SECONDS) continue
@@ -440,16 +500,18 @@ class MediaSnifferEngine {
                         if (!isHttpMediaUrl(sUrl) || AdBlockerEngine.isAdOrPreRollMediaUrl(sUrl)) continue
 
                         val res = sObj.optInt("height", height)
-                        val sLabel = sObj.optString("label", "").ifBlank {
-                            if (res > 0) "${res}p" else "Original"
-                        }
+                        val sLabel =
+                            sObj.optString("label", "").ifBlank {
+                                if (res > 0) "${res}p" else "Original"
+                            }
                         val isHls = sUrl.lowercase().contains(".m3u8")
                         val isDash = sUrl.lowercase().contains(".mpd")
-                        val format = when {
-                            isHls -> "HLS"
-                            isDash -> "DASH"
-                            else -> inferFormat(sUrl, "")
-                        }
+                        val format =
+                            when {
+                                isHls -> "HLS"
+                                isDash -> "DASH"
+                                else -> inferFormat(sUrl, "")
+                            }
                         qualityList.add(
                             MediaQualityOption(
                                 label = "$sLabel ($format)",
@@ -467,19 +529,21 @@ class MediaSnifferEngine {
                 if (!isBlobReference && !isMediaStreamReference && qualityList.isEmpty()) {
                     val isHls = src.lowercase().contains(".m3u8")
                     val isDash = src.lowercase().contains(".mpd")
-                    val format = when {
-                        isHls -> "HLS"
-                        isDash -> "DASH"
-                        else -> inferFormat(src, "")
-                    }
+                    val format =
+                        when {
+                            isHls -> "HLS"
+                            isDash -> "DASH"
+                            else -> inferFormat(src, "")
+                        }
                     val resolvedHeight = if (height > 0) height else inferHeightFromUrl(src)
-                    val qualityLabel = when {
-                        isAudio -> "Audio ($format)"
-                        resolvedHeight >= 1080 -> "1080p Full HD ($format)"
-                        resolvedHeight >= 720 -> "720p HD ($format)"
-                        resolvedHeight > 0 -> "${resolvedHeight}p ($format)"
-                        else -> "Original ($format)"
-                    }
+                    val qualityLabel =
+                        when {
+                            isAudio -> "Audio ($format)"
+                            resolvedHeight >= 1080 -> "1080p Full HD ($format)"
+                            resolvedHeight >= 720 -> "720p HD ($format)"
+                            resolvedHeight > 0 -> "${resolvedHeight}p ($format)"
+                            else -> "Original ($format)"
+                        }
                     qualityList.add(
                         MediaQualityOption(
                             label = qualityLabel,
@@ -497,22 +561,27 @@ class MediaSnifferEngine {
             var score = 50
             if (isVisible) score += 60
             if (domArea > 40_000L) score += 50
-            if (duration >= 60.0) score += 40 else if (duration >= 20.0) score += 20
+            if (duration >= 60.0) {
+                score += 40
+            } else if (duration >= 20.0) {
+                score += 20
+            }
             if (height >= 720) score += 25
             if (isAudio) score -= 40
             if (qualityList.isEmpty()) score = 0
 
             val platform = MediaPlatformDetector.detect(pageUrl, src)
-            val confidence = calculateDomConfidence(
-                source = detectionSource,
-                visible = isVisible,
-                domAreaPx = domArea,
-                durationSeconds = duration,
-                width = width,
-                height = height,
-                qualityCount = qualityList.size,
-                platformBonus = platform.confidenceBonus,
-            )
+            val confidence =
+                calculateDomConfidence(
+                    source = detectionSource,
+                    visible = isVisible,
+                    domAreaPx = domArea,
+                    durationSeconds = duration,
+                    width = width,
+                    height = height,
+                    qualityCount = qualityList.size,
+                    platformBonus = platform.confidenceBonus,
+                )
 
             results.add(
                 DetectedMedia(
@@ -529,12 +598,20 @@ class MediaSnifferEngine {
                     isAudioOnly = isAudio,
                     qualities = qualityList.distinctBy { it.url }.sortedByDescending { it.resolutionHeight },
                     detectionSource = detectionSource,
-                    captureStatus = when {
-                        isLive -> MediaCaptureStatus.LIVE_MEDIA_STREAM_REFERENCE_ONLY
-                        isBlobReference && qualityList.isEmpty() ->
-                            MediaCaptureStatus.BLOB_OR_MSE_REFERENCE_ONLY
-                        else -> MediaCaptureStatus.DOWNLOADABLE
-                    },
+                    captureStatus =
+                        when {
+                            isLive -> {
+                                MediaCaptureStatus.LIVE_MEDIA_STREAM_REFERENCE_ONLY
+                            }
+
+                            isBlobReference && qualityList.isEmpty() -> {
+                                MediaCaptureStatus.BLOB_OR_MSE_REFERENCE_ONLY
+                            }
+
+                            else -> {
+                                MediaCaptureStatus.DOWNLOADABLE
+                            }
+                        },
                     confidenceScore = confidence,
                     platformLabel = platform.label,
                 ),
@@ -554,44 +631,61 @@ class MediaSnifferEngine {
         if (current == null) {
             map[incoming.id] = incoming
         } else {
-            val mergedQualities = (current.qualities + incoming.qualities)
-                .distinctBy { "${it.url}|${it.audioUrl}" }
-                .sortedByDescending { it.resolutionHeight }
-            val strongerEvidence = if (
-                evidenceStrength(incoming.detectionSource) > evidenceStrength(current.detectionSource)
-            ) incoming else current
-            val mergedCaptureStatus = when {
-                incoming.captureStatus == MediaCaptureStatus.DOWNLOADABLE && incoming.qualities.isNotEmpty() ->
-                    MediaCaptureStatus.DOWNLOADABLE
-                current.captureStatus == MediaCaptureStatus.DOWNLOADABLE && current.qualities.isNotEmpty() ->
-                    MediaCaptureStatus.DOWNLOADABLE
-                incoming.captureStatus == MediaCaptureStatus.LIVE_MEDIA_STREAM_REFERENCE_ONLY ->
-                    MediaCaptureStatus.LIVE_MEDIA_STREAM_REFERENCE_ONLY
-                incoming.captureStatus == MediaCaptureStatus.BLOB_OR_MSE_REFERENCE_ONLY ||
-                    current.captureStatus == MediaCaptureStatus.BLOB_OR_MSE_REFERENCE_ONLY ->
-                    MediaCaptureStatus.BLOB_OR_MSE_REFERENCE_ONLY
-                else -> MediaCaptureStatus.DOWNLOADABLE
-            }
-            map[incoming.id] = current.copy(
-                title = if (incoming.title.length > current.title.length) incoming.title else current.title,
-                thumbnailUrl = current.thumbnailUrl.ifBlank { incoming.thumbnailUrl },
-                durationSeconds = maxOf(current.durationSeconds, incoming.durationSeconds),
-                width = maxOf(current.width, incoming.width),
-                height = maxOf(current.height, incoming.height),
-                domAreaPx = maxOf(current.domAreaPx, incoming.domAreaPx),
-                priorityScore = maxOf(current.priorityScore, incoming.priorityScore),
-                qualities = mergedQualities,
-                detectionSource = strongerEvidence.detectionSource,
-                captureStatus = mergedCaptureStatus,
-                confidenceScore = maxOf(current.confidenceScore, incoming.confidenceScore),
-                platformLabel = current.platformLabel.takeIf { it != "Web" } ?: incoming.platformLabel,
-            )
+            val mergedQualities =
+                (current.qualities + incoming.qualities)
+                    .distinctBy { "${it.url}|${it.audioUrl}" }
+                    .sortedByDescending { it.resolutionHeight }
+            val strongerEvidence =
+                if (
+                    evidenceStrength(incoming.detectionSource) > evidenceStrength(current.detectionSource)
+                ) {
+                    incoming
+                } else {
+                    current
+                }
+            val mergedCaptureStatus =
+                when {
+                    incoming.captureStatus == MediaCaptureStatus.DOWNLOADABLE && incoming.qualities.isNotEmpty() -> {
+                        MediaCaptureStatus.DOWNLOADABLE
+                    }
+
+                    current.captureStatus == MediaCaptureStatus.DOWNLOADABLE && current.qualities.isNotEmpty() -> {
+                        MediaCaptureStatus.DOWNLOADABLE
+                    }
+
+                    incoming.captureStatus == MediaCaptureStatus.LIVE_MEDIA_STREAM_REFERENCE_ONLY -> {
+                        MediaCaptureStatus.LIVE_MEDIA_STREAM_REFERENCE_ONLY
+                    }
+
+                    incoming.captureStatus == MediaCaptureStatus.BLOB_OR_MSE_REFERENCE_ONLY ||
+                        current.captureStatus == MediaCaptureStatus.BLOB_OR_MSE_REFERENCE_ONLY -> {
+                        MediaCaptureStatus.BLOB_OR_MSE_REFERENCE_ONLY
+                    }
+
+                    else -> {
+                        MediaCaptureStatus.DOWNLOADABLE
+                    }
+                }
+            map[incoming.id] =
+                current.copy(
+                    title = if (incoming.title.length > current.title.length) incoming.title else current.title,
+                    thumbnailUrl = current.thumbnailUrl.ifBlank { incoming.thumbnailUrl },
+                    durationSeconds = maxOf(current.durationSeconds, incoming.durationSeconds),
+                    width = maxOf(current.width, incoming.width),
+                    height = maxOf(current.height, incoming.height),
+                    domAreaPx = maxOf(current.domAreaPx, incoming.domAreaPx),
+                    priorityScore = maxOf(current.priorityScore, incoming.priorityScore),
+                    qualities = mergedQualities,
+                    detectionSource = strongerEvidence.detectionSource,
+                    captureStatus = mergedCaptureStatus,
+                    confidenceScore = maxOf(current.confidenceScore, incoming.confidenceScore),
+                    platformLabel = current.platformLabel.takeIf { it != "Web" } ?: incoming.platformLabel,
+                )
         }
         return prioritizeMedia(map.values.toList())
     }
 
-    fun prioritizeMedia(items: List<DetectedMedia>): List<DetectedMedia> =
-        MediaCandidateRanker.prioritize(items)
+    fun prioritizeMedia(items: List<DetectedMedia>): List<DetectedMedia> = MediaCandidateRanker.prioritize(items)
 
     private fun parseHlsPlaylist(
         masterUrl: String,
@@ -601,16 +695,19 @@ class MediaSnifferEngine {
         requestHeadersByOrigin: Map<String, Map<String, String>>,
     ): List<MediaQualityOption> {
         return runCatching {
-            val reqBuilder = Request.Builder()
-                .url(masterUrl)
-                .header("User-Agent", userAgent)
-                .header("Referer", referer)
+            val reqBuilder =
+                Request
+                    .Builder()
+                    .url(masterUrl)
+                    .header("User-Agent", userAgent)
+                    .header("Referer", referer)
             if (cookies.isNotBlank()) reqBuilder.header("Cookie", cookies)
 
-            val body = executeProbeRequest(reqBuilder.build(), requestHeadersByOrigin).use { resp ->
-                if (!resp.isSuccessful) return emptyList()
-                resp.body?.let(::readBodyCapped).orEmpty()
-            }
+            val body =
+                executeProbeRequest(reqBuilder.build(), requestHeadersByOrigin).use { resp ->
+                    if (!resp.isSuccessful) return emptyList()
+                    resp.body?.let(::readBodyCapped).orEmpty()
+                }
             if (!body.contains("#EXT-X-STREAM-INF")) return emptyList()
 
             val baseUri = Uri.parse(masterUrl)
@@ -647,16 +744,17 @@ class MediaSnifferEngine {
                     }
                     if (j < lines.size) {
                         val variantUrl = resolveRelativeUrl(baseUri, lines[j])
-                        val label = when {
-                            height >= 2160 -> "2160p 4K (MP4)"
-                            height >= 1440 -> "1440p 2K (MP4)"
-                            height >= 1080 -> "1080p Full HD (MP4)"
-                            height >= 720 -> "720p HD (MP4)"
-                            height >= 480 -> "480p SD (MP4)"
-                            height > 0 -> "${height}p (MP4)"
-                            bandwidth > 0 -> "${bandwidth / 1000} kbps (HLS)"
-                            else -> "HLS Stream (MP4)"
-                        }
+                        val label =
+                            when {
+                                height >= 2160 -> "2160p 4K (MP4)"
+                                height >= 1440 -> "1440p 2K (MP4)"
+                                height >= 1080 -> "1080p Full HD (MP4)"
+                                height >= 720 -> "720p HD (MP4)"
+                                height >= 480 -> "480p SD (MP4)"
+                                height > 0 -> "${height}p (MP4)"
+                                bandwidth > 0 -> "${bandwidth / 1000} kbps (HLS)"
+                                else -> "HLS Stream (MP4)"
+                            }
                         variants.add(
                             MediaQualityOption(
                                 label = label,
@@ -676,9 +774,11 @@ class MediaSnifferEngine {
                 }
             }
 
-            val sorted = variants.distinctBy { "${it.resolutionHeight}_${it.url}" }
-                .sortedByDescending { if (it.resolutionHeight > 0) it.resolutionHeight.toLong() else it.bandwidthBps }
-                .toMutableList()
+            val sorted =
+                variants
+                    .distinctBy { "${it.resolutionHeight}_${it.url}" }
+                    .sortedByDescending { if (it.resolutionHeight > 0) it.resolutionHeight.toLong() else it.bandwidthBps }
+                    .toMutableList()
 
             val firstAudio = audioGroups.values.firstOrNull()
             if (!firstAudio.isNullOrBlank()) {
@@ -708,16 +808,19 @@ class MediaSnifferEngine {
         requestHeadersByOrigin: Map<String, Map<String, String>>,
     ): List<MediaQualityOption> {
         return runCatching {
-            val reqBuilder = Request.Builder()
-                .url(mpdUrl)
-                .header("User-Agent", userAgent)
-                .header("Referer", referer)
+            val reqBuilder =
+                Request
+                    .Builder()
+                    .url(mpdUrl)
+                    .header("User-Agent", userAgent)
+                    .header("Referer", referer)
             if (cookies.isNotBlank()) reqBuilder.header("Cookie", cookies)
 
-            val xml = executeProbeRequest(reqBuilder.build(), requestHeadersByOrigin).use { resp ->
-                if (!resp.isSuccessful) return emptyList()
-                resp.body?.let(::readBodyCapped).orEmpty()
-            }
+            val xml =
+                executeProbeRequest(reqBuilder.build(), requestHeadersByOrigin).use { resp ->
+                    if (!resp.isSuccessful) return emptyList()
+                    resp.body?.let(::readBodyCapped).orEmpty()
+                }
             if (!xml.contains("<MPD", ignoreCase = true)) return emptyList()
             // Never hand a DTD-bearing document to either XML parser (XXE / billion laughs).
             if (DashManifestParser.containsDtd(xml)) return emptyList()
@@ -728,21 +831,26 @@ class MediaSnifferEngine {
                 return@runCatching emptyList()
             }
             if (parsedDash != null && parsedDash.unsupported == null) {
-                val video = parsedDash.representations.filter { it.isVideo }
-                    .sortedWith(compareByDescending<com.salisalvia.salviabrowxer.engine.DashRepresentation> { it.height }
-                        .thenByDescending { it.bandwidth })
+                val video =
+                    parsedDash.representations
+                        .filter { it.isVideo }
+                        .sortedWith(
+                            compareByDescending<com.salisalvia.salviabrowxer.engine.DashRepresentation> { it.height }
+                                .thenByDescending { it.bandwidth },
+                        )
                 val audio = parsedDash.pickAudio(null)
                 if (video.isNotEmpty()) {
                     return@runCatching video.map { rep ->
-                        val label = when {
-                            rep.height >= 2160 -> "2160p 4K (DASH)"
-                            rep.height >= 1440 -> "1440p 2K (DASH)"
-                            rep.height >= 1080 -> "1080p Full HD (DASH)"
-                            rep.height >= 720 -> "720p HD (DASH)"
-                            rep.height >= 480 -> "480p SD (DASH)"
-                            rep.height > 0 -> rep.height.toString() + "p (DASH)"
-                            else -> (rep.bandwidth / 1000).toString() + " kbps (DASH)"
-                        }
+                        val label =
+                            when {
+                                rep.height >= 2160 -> "2160p 4K (DASH)"
+                                rep.height >= 1440 -> "1440p 2K (DASH)"
+                                rep.height >= 1080 -> "1080p Full HD (DASH)"
+                                rep.height >= 720 -> "720p HD (DASH)"
+                                rep.height >= 480 -> "480p SD (DASH)"
+                                rep.height > 0 -> rep.height.toString() + "p (DASH)"
+                                else -> (rep.bandwidth / 1000).toString() + " kbps (DASH)"
+                            }
                         MediaQualityOption(
                             label = label,
                             resolutionHeight = rep.height,
@@ -754,18 +862,21 @@ class MediaSnifferEngine {
                             manifestRepresentationId = rep.id,
                             manifestAudioRepresentationId = audio?.id.orEmpty(),
                         )
-                    } + listOfNotNull(audio?.let { rep ->
-                        MediaQualityOption(
-                            label = "Audio Only (DASH)",
-                            resolutionHeight = 0,
-                            url = mpdUrl,
-                            format = "DASH",
-                            mimeType = "audio/mp4",
-                            bandwidthBps = rep.bandwidth,
-                            isDash = true,
-                            manifestRepresentationId = rep.id,
+                    } +
+                        listOfNotNull(
+                            audio?.let { rep ->
+                                MediaQualityOption(
+                                    label = "Audio Only (DASH)",
+                                    resolutionHeight = 0,
+                                    url = mpdUrl,
+                                    format = "DASH",
+                                    mimeType = "audio/mp4",
+                                    bandwidthBps = rep.bandwidth,
+                                    isDash = true,
+                                    manifestRepresentationId = rep.id,
+                                )
+                            },
                         )
-                    })
                 }
             }
 
@@ -794,12 +905,14 @@ class MediaSnifferEngine {
                             "AdaptationSet" -> {
                                 currentAdaptMime = parser.getAttributeValue(null, "mimeType").orEmpty()
                             }
+
                             "Representation" -> {
                                 val repMime = parser.getAttributeValue(null, "mimeType").orEmpty().ifBlank { currentAdaptMime }
                                 val h = parser.getAttributeValue(null, "height")?.toIntOrNull() ?: 0
                                 val bw = parser.getAttributeValue(null, "bandwidth")?.toLongOrNull() ?: 0L
                                 currentRep = DashRep(repMime, h, bw)
                             }
+
                             "BaseURL" -> {
                                 val text = parser.nextText().trim()
                                 if (text.isNotBlank()) {
@@ -814,6 +927,7 @@ class MediaSnifferEngine {
                             }
                         }
                     }
+
                     XmlPullParser.END_TAG -> {
                         if (parser.name == "Representation") {
                             currentRep?.let { rep ->
@@ -835,29 +949,31 @@ class MediaSnifferEngine {
             }
 
             val bestAudioUrl = audioReps.maxByOrNull { it.bandwidth }?.baseUrl.orEmpty()
-            val results = videoReps
-                .sortedByDescending { if (it.height > 0) it.height.toLong() else it.bandwidth }
-                .distinctBy { "${it.height}_${it.baseUrl}" }
-                .map { rep ->
-                    val label = when {
-                        rep.height >= 2160 -> "2160p 4K (DASH)"
-                        rep.height >= 1080 -> "1080p Full HD (DASH)"
-                        rep.height >= 720 -> "720p HD (DASH)"
-                        rep.height >= 480 -> "480p SD (DASH)"
-                        rep.height > 0 -> "${rep.height}p (DASH)"
-                        else -> "${rep.bandwidth / 1000} kbps (DASH)"
-                    }
-                    MediaQualityOption(
-                        label = label,
-                        resolutionHeight = rep.height,
-                        url = rep.baseUrl,
-                        audioUrl = bestAudioUrl,
-                        format = "DASH",
-                        mimeType = "video/mp4",
-                        bandwidthBps = rep.bandwidth,
-                        isDash = true,
-                    )
-                }.toMutableList()
+            val results =
+                videoReps
+                    .sortedByDescending { if (it.height > 0) it.height.toLong() else it.bandwidth }
+                    .distinctBy { "${it.height}_${it.baseUrl}" }
+                    .map { rep ->
+                        val label =
+                            when {
+                                rep.height >= 2160 -> "2160p 4K (DASH)"
+                                rep.height >= 1080 -> "1080p Full HD (DASH)"
+                                rep.height >= 720 -> "720p HD (DASH)"
+                                rep.height >= 480 -> "480p SD (DASH)"
+                                rep.height > 0 -> "${rep.height}p (DASH)"
+                                else -> "${rep.bandwidth / 1000} kbps (DASH)"
+                            }
+                        MediaQualityOption(
+                            label = label,
+                            resolutionHeight = rep.height,
+                            url = rep.baseUrl,
+                            audioUrl = bestAudioUrl,
+                            format = "DASH",
+                            mimeType = "video/mp4",
+                            bandwidthBps = rep.bandwidth,
+                            isDash = true,
+                        )
+                    }.toMutableList()
 
             if (bestAudioUrl.isNotBlank()) {
                 results.add(
@@ -880,23 +996,28 @@ class MediaSnifferEngine {
         userAgent: String,
         cookies: String,
         requestHeadersByOrigin: Map<String, Map<String, String>>,
-    ): Pair<Long, String> {
-        return runCatching {
-            val reqBuilder = Request.Builder()
-                .url(url)
-                .head()
-                .header("User-Agent", userAgent)
-                .header("Referer", referer)
+    ): Pair<Long, String> =
+        runCatching {
+            val reqBuilder =
+                Request
+                    .Builder()
+                    .url(url)
+                    .head()
+                    .header("User-Agent", userAgent)
+                    .header("Referer", referer)
             if (cookies.isNotBlank()) reqBuilder.header("Cookie", cookies)
 
             executeProbeRequest(reqBuilder.build(), requestHeadersByOrigin).use { resp ->
                 val len = resp.header("Content-Length")?.toLongOrNull() ?: -1L
-                val type = resp.header("Content-Type").orEmpty().substringBefore(";").trim()
+                val type =
+                    resp
+                        .header("Content-Type")
+                        .orEmpty()
+                        .substringBefore(";")
+                        .trim()
                 len to type
             }
         }.getOrDefault(-1L to "")
-    }
-
 
     /**
      * Optional request metadata must not weaken the established probe path.
@@ -912,31 +1033,34 @@ class MediaSnifferEngine {
 
         var previouslyInjectedHeaderNames = emptySet<String>()
         repeat(10) { redirectCount ->
-            val execution = MediaRequestHeaderExecution.execute(
-                client = client,
-                baseRequest = request,
-                contextsByOrigin = contextsByOrigin,
-                previouslyInjectedHeaderNames = previouslyInjectedHeaderNames,
-            )
+            val execution =
+                MediaRequestHeaderExecution.execute(
+                    client = client,
+                    baseRequest = request,
+                    contextsByOrigin = contextsByOrigin,
+                    previouslyInjectedHeaderNames = previouslyInjectedHeaderNames,
+                )
             val response = execution.response
             val location = response.header("Location")
             if (response.code !in redirectCodes || location.isNullOrBlank()) return response
 
             val target = response.request.url.resolve(location) ?: return response
-            val next = MediaRequestRedirectPolicy.nextRequest(
-                response = response,
-                target = target,
-                resolveCookiePerHop = false,
-                resetRefererOnCrossOrigin = false,
-            ) ?: return response
+            val next =
+                MediaRequestRedirectPolicy.nextRequest(
+                    response = response,
+                    target = target,
+                    resolveCookiePerHop = false,
+                    resetRefererOnCrossOrigin = false,
+                ) ?: return response
 
             if (redirectCount == 9) {
                 response.close()
                 throw java.net.ProtocolException("Too many media probe redirects")
             }
 
-            val sameOrigin = MediaRequestHeaderPolicy.originForUrl(response.request.url.toString()) ==
-                MediaRequestHeaderPolicy.originForUrl(target.toString())
+            val sameOrigin =
+                MediaRequestHeaderPolicy.originForUrl(response.request.url.toString()) ==
+                    MediaRequestHeaderPolicy.originForUrl(target.toString())
             previouslyInjectedHeaderNames = if (sameOrigin) execution.injectedHeaderNames else emptySet()
             response.close()
             request = next
@@ -945,17 +1069,24 @@ class MediaSnifferEngine {
         throw java.net.ProtocolException("Media probe redirect limit exceeded")
     }
 
-    private fun resolveRelativeUrl(base: Uri, relative: String): String {
+    private fun resolveRelativeUrl(
+        base: Uri,
+        relative: String,
+    ): String {
         if (relative.startsWith("http://") || relative.startsWith("https://")) return relative
         return runCatching {
-            val resolved = java.net.URI(base.toString())
-                .resolve(java.net.URI(relative))
-                .normalize()
+            val resolved =
+                java.net
+                    .URI(base.toString())
+                    .resolve(java.net.URI(relative))
+                    .normalize()
             val authority = resolved.rawAuthority ?: return@runCatching resolved.toString()
             // java.net.URI.normalize() intentionally preserves leading parent segments on
             // absolute paths (for example /../video.mp4). Clamp those at the origin root.
-            val normalizedPath = resolved.rawPath.orEmpty()
-                .replace(Regex("^/(?:\\.\\./)+"), "/")
+            val normalizedPath =
+                resolved.rawPath
+                    .orEmpty()
+                    .replace(Regex("^/(?:\\.\\./)+"), "/")
             buildString {
                 append(resolved.scheme)
                 append("://")
@@ -982,7 +1113,10 @@ class MediaSnifferEngine {
         }.getOrDefault(url)
     }
 
-    private fun inferFormat(url: String, contentType: String): String {
+    private fun inferFormat(
+        url: String,
+        contentType: String,
+    ): String {
         val lower = url.lowercase()
         return when {
             lower.contains(".m3u8") || contentType.contains("mpegurl") -> "HLS"
@@ -1001,8 +1135,7 @@ class MediaSnifferEngine {
         return match?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 0
     }
 
-    private fun isHttpMediaUrl(value: String): Boolean =
-        MediaSourceUrlPolicy.isVerifiedHttpUrl(value)
+    private fun isHttpMediaUrl(value: String): Boolean = MediaSourceUrlPolicy.isVerifiedHttpUrl(value)
 
     private fun calculateDomConfidence(
         source: MediaDetectionSource,
@@ -1014,15 +1147,16 @@ class MediaSnifferEngine {
         qualityCount: Int,
         platformBonus: Int,
     ): Int {
-        var confidence = when (source) {
-            MediaDetectionSource.HTML5_ELEMENT -> 70
-            MediaDetectionSource.NETWORK_HOOK -> 68
-            MediaDetectionSource.PLATFORM_EXTRACTOR -> 68
-            MediaDetectionSource.JSON_LD -> 60
-            MediaDetectionSource.OPEN_GRAPH -> 48
-            MediaDetectionSource.MSE_REFERENCE -> 40
-            MediaDetectionSource.UNKNOWN -> 45
-        }
+        var confidence =
+            when (source) {
+                MediaDetectionSource.HTML5_ELEMENT -> 70
+                MediaDetectionSource.NETWORK_HOOK -> 68
+                MediaDetectionSource.PLATFORM_EXTRACTOR -> 68
+                MediaDetectionSource.JSON_LD -> 60
+                MediaDetectionSource.OPEN_GRAPH -> 48
+                MediaDetectionSource.MSE_REFERENCE -> 40
+                MediaDetectionSource.UNKNOWN -> 45
+            }
         if (visible) confidence += 10
         if (domAreaPx >= 40_000L) confidence += 8
         if (durationSeconds >= 20.0) confidence += 6
@@ -1031,17 +1165,21 @@ class MediaSnifferEngine {
         return (confidence + platformBonus).coerceIn(0, 100)
     }
 
-    private fun evidenceStrength(source: MediaDetectionSource): Int = when (source) {
-        MediaDetectionSource.HTML5_ELEMENT -> 5
-        MediaDetectionSource.NETWORK_HOOK -> 4
-        MediaDetectionSource.PLATFORM_EXTRACTOR -> 4
-        MediaDetectionSource.JSON_LD -> 3
-        MediaDetectionSource.OPEN_GRAPH -> 2
-        MediaDetectionSource.MSE_REFERENCE -> 1
-        MediaDetectionSource.UNKNOWN -> 0
-    }
+    private fun evidenceStrength(source: MediaDetectionSource): Int =
+        when (source) {
+            MediaDetectionSource.HTML5_ELEMENT -> 5
+            MediaDetectionSource.NETWORK_HOOK -> 4
+            MediaDetectionSource.PLATFORM_EXTRACTOR -> 4
+            MediaDetectionSource.JSON_LD -> 3
+            MediaDetectionSource.OPEN_GRAPH -> 2
+            MediaDetectionSource.MSE_REFERENCE -> 1
+            MediaDetectionSource.UNKNOWN -> 0
+        }
 
-    private fun sanitizeTitle(pageTitle: String, fallbackUrl: String): String {
+    private fun sanitizeTitle(
+        pageTitle: String,
+        fallbackUrl: String,
+    ): String {
         val cleaned = pageTitle.trim()
         if (cleaned.isNotBlank() && cleaned != "about:blank") return cleaned.take(72)
         val segment = runCatching { Uri.parse(fallbackUrl).lastPathSegment }.getOrNull().orEmpty()
@@ -1052,7 +1190,8 @@ class MediaSnifferEngine {
      * Early hook that reports direct URLs seen in fetch/XHR requests and response text.
      * It cannot expose browser-managed blob/MSE buffers or reconstruct MediaSource segments.
      */
-    fun earlyMediaHookScript(): String = """
+    fun earlyMediaHookScript(): String =
+        """
         (function() {
             if (window.__salviaEarlyMediaHook) return;
             window.__salviaEarlyMediaHook = true;
@@ -1262,9 +1401,10 @@ class MediaSnifferEngine {
                 };
             }
         })();
-    """.trimIndent()
+        """.trimIndent()
 
-    fun domSnifferScript(): String = """
+    fun domSnifferScript(): String =
+        """
         (function() {
             function scanMedia() {
                 try {
@@ -1416,5 +1556,5 @@ class MediaSnifferEngine {
             window.addEventListener('pageshow', function() { idleDelay = 4500; scheduleScan(); });
             scheduleScan();
         })();
-    """.trimIndent()
+        """.trimIndent()
 }

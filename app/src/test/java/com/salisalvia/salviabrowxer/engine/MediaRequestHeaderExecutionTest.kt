@@ -9,10 +9,12 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Test
 
 class MediaRequestHeaderExecutionTest {
-    private val client = OkHttpClient.Builder()
-        .followRedirects(false)
-        .followSslRedirects(false)
-        .build()
+    private val client =
+        OkHttpClient
+            .Builder()
+            .followRedirects(false)
+            .followSslRedirects(false)
+            .build()
 
     @Test
     fun `403 caused by injected context retries exactly once using untouched request`() {
@@ -24,11 +26,12 @@ class MediaRequestHeaderExecutionTest {
             val origin = MediaRequestHeaderPolicy.originForUrl(server.url("/").toString())!!
             val request = Request.Builder().url(server.url("/asset")).build()
 
-            val execution = MediaRequestHeaderExecution.execute(
-                client = client,
-                baseRequest = request,
-                contextsByOrigin = mapOf(origin to mapOf("Accept" to "video/*")),
-            )
+            val execution =
+                MediaRequestHeaderExecution.execute(
+                    client = client,
+                    baseRequest = request,
+                    contextsByOrigin = mapOf(origin to mapOf("Accept" to "video/*")),
+                )
             try {
                 assertEquals(200, execution.response.code)
                 assertEquals("legacy accepted", execution.response.body?.string())
@@ -61,7 +64,9 @@ class MediaRequestHeaderExecutionTest {
 
             val first = MediaRequestHeaderExecution.execute(client, request, contexts, injectedNames)
             assertEquals(302, first.response.code)
-            val target = first.response.request.url.resolve(first.response.header("Location")!!)!!
+            val target =
+                first.response.request.url
+                    .resolve(first.response.header("Location")!!)!!
             val next = MediaRequestRedirectPolicy.nextRequest(first.response, target)!!
             injectedNames = first.injectedHeaderNames
             first.response.close()
@@ -96,11 +101,12 @@ class MediaRequestHeaderExecutionTest {
         try {
             server.enqueue(MockResponse().setResponseCode(200).setBody("ok"))
             val origin = MediaRequestHeaderPolicy.originForUrl(server.url("/").toString())!!
-            val execution = MediaRequestHeaderExecution.execute(
-                client = client,
-                baseRequest = Request.Builder().url(server.url("/asset")).build(),
-                contextsByOrigin = mapOf(origin to mapOf("Accept" to "video/*")),
-            )
+            val execution =
+                MediaRequestHeaderExecution.execute(
+                    client = client,
+                    baseRequest = Request.Builder().url(server.url("/asset")).build(),
+                    contextsByOrigin = mapOf(origin to mapOf("Accept" to "video/*")),
+                )
             try {
                 assertEquals(200, execution.response.code)
                 assertEquals(setOf("accept"), execution.injectedHeaderNames)
@@ -122,11 +128,12 @@ class MediaRequestHeaderExecutionTest {
         try {
             server.enqueue(MockResponse().setResponseCode(500).setBody("server error"))
             val origin = MediaRequestHeaderPolicy.originForUrl(server.url("/").toString())!!
-            val execution = MediaRequestHeaderExecution.execute(
-                client = client,
-                baseRequest = Request.Builder().url(server.url("/asset")).build(),
-                contextsByOrigin = mapOf(origin to mapOf("Accept" to "video/*")),
-            )
+            val execution =
+                MediaRequestHeaderExecution.execute(
+                    client = client,
+                    baseRequest = Request.Builder().url(server.url("/asset")).build(),
+                    contextsByOrigin = mapOf(origin to mapOf("Accept" to "video/*")),
+                )
             try {
                 assertEquals(500, execution.response.code)
                 assertEquals(setOf("accept"), execution.injectedHeaderNames)

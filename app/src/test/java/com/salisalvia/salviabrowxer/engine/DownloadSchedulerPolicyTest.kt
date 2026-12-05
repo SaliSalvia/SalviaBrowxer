@@ -6,7 +6,6 @@ import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class DownloadSchedulerPolicyTest {
-
     @Test
     fun `API 24 through 33 use WorkManager`() {
         (24..33).forEach { api ->

@@ -8,7 +8,6 @@ import java.io.IOException
 import java.net.SocketTimeoutException
 
 class DownloadFilePolicyTest {
-
     @Test
     fun `part count adapts to file size and is deterministic`() {
         assertEquals(1, DownloadFilePolicy.partCountFor(-1L))

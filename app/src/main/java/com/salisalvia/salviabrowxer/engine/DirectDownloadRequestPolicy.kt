@@ -11,7 +11,6 @@ import com.salisalvia.salviabrowxer.ui.MediaQualityOption
  * for the download and can be verified without an instrumented UI test.
  */
 internal object DirectDownloadRequestPolicy {
-
     private val streamingMimeMarkers = listOf("mpegurl", "dash+xml")
 
     /**
@@ -19,7 +18,10 @@ internal object DirectDownloadRequestPolicy {
      * path must end in a known audio/video container. Query strings and fragments never
      * promote an unrelated navigation to a media download.
      */
-    fun isMediaResponse(mimeType: String, url: String): Boolean {
+    fun isMediaResponse(
+        mimeType: String,
+        url: String,
+    ): Boolean {
         val normalizedMime = mimeType.substringBefore(';').trim().lowercase()
         if (normalizedMime.startsWith("video/") || normalizedMime.startsWith("audio/")) return true
         if (streamingMimeMarkers.any(normalizedMime::contains)) return true

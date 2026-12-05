@@ -16,31 +16,47 @@ import java.io.File
  *   records written by older versions are transparently converted.
  */
 object DownloadFileAccess {
-
     const val DOWNLOAD_FOLDER = "SalviaBrowxer"
 
     fun authority(context: Context): String = context.packageName + ".fileprovider"
 
-    fun shareableUriForFile(context: Context, file: File): Uri =
+    fun shareableUriForFile(
+        context: Context,
+        file: File,
+    ): Uri =
         runCatching { FileProvider.getUriForFile(context, authority(context), file) }
             .getOrElse { Uri.fromFile(file) }
 
     /** Converts a stored localUri into a URI that is safe to pass in an Intent. */
-    fun shareableUri(context: Context, storedUri: String): Uri? {
+    fun shareableUri(
+        context: Context,
+        storedUri: String,
+    ): Uri? {
         if (storedUri.isBlank()) return null
         val parsed = runCatching { Uri.parse(storedUri) }.getOrNull() ?: return null
         return when (parsed.scheme) {
-            ContentResolver.SCHEME_CONTENT -> parsed
+            ContentResolver.SCHEME_CONTENT -> {
+                parsed
+            }
+
             ContentResolver.SCHEME_FILE -> {
                 val file = File(parsed.path ?: return null)
                 if (!file.exists()) return null
                 runCatching { FileProvider.getUriForFile(context, authority(context), file) }.getOrNull()
             }
-            else -> null
+
+            else -> {
+                null
+            }
         }
     }
 
-    fun openIntent(context: Context, storedUri: String, mimeType: String, fileName: String): Intent? {
+    fun openIntent(
+        context: Context,
+        storedUri: String,
+        mimeType: String,
+        fileName: String,
+    ): Intent? {
         val uri = shareableUri(context, storedUri) ?: return null
         val type = DownloadFilePolicy.outputMimeType(mimeType, fileName)
         return Intent(Intent.ACTION_VIEW).apply {
@@ -49,15 +65,21 @@ object DownloadFileAccess {
         }
     }
 
-    fun shareIntent(context: Context, storedUri: String, mimeType: String, fileName: String): Intent? {
+    fun shareIntent(
+        context: Context,
+        storedUri: String,
+        mimeType: String,
+        fileName: String,
+    ): Intent? {
         val uri = shareableUri(context, storedUri) ?: return null
         val type = DownloadFilePolicy.outputMimeType(mimeType, fileName)
-        val send = Intent(Intent.ACTION_SEND).apply {
-            this.type = type
-            putExtra(Intent.EXTRA_STREAM, uri)
-            putExtra(Intent.EXTRA_TITLE, fileName)
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }
+        val send =
+            Intent(Intent.ACTION_SEND).apply {
+                this.type = type
+                putExtra(Intent.EXTRA_STREAM, uri)
+                putExtra(Intent.EXTRA_TITLE, fileName)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
         return Intent.createChooser(send, fileName).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
     }
 
@@ -67,7 +89,10 @@ object DownloadFileAccess {
      * URI is removed through the resolver (the app owns its own MediaStore rows), a legacy
      * file only when it lives inside this app's download folder.
      */
-    fun deletePublishedFile(context: Context, storedUri: String): Boolean {
+    fun deletePublishedFile(
+        context: Context,
+        storedUri: String,
+    ): Boolean {
         if (storedUri.isBlank()) return true
         val parsed = runCatching { Uri.parse(storedUri) }.getOrNull() ?: return false
         return runCatching {
@@ -79,22 +104,30 @@ object DownloadFileAccess {
                         context.contentResolver.delete(parsed, null, null) >= 0
                     }
                 }
+
                 ContentResolver.SCHEME_FILE -> {
                     val file = File(parsed.path ?: return@runCatching false)
                     if (!isInsideDownloadFolder(context, file)) return@runCatching false
                     file.delete() || !file.exists()
                 }
-                else -> false
+
+                else -> {
+                    false
+                }
             }
         }.getOrDefault(false)
     }
 
-    private fun downloadRoots(context: Context): List<File> = listOfNotNull(
-        context.getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS),
-        File(context.filesDir, "downloads"),
-    ).map { File(it, DOWNLOAD_FOLDER) }
+    private fun downloadRoots(context: Context): List<File> =
+        listOfNotNull(
+            context.getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS),
+            File(context.filesDir, "downloads"),
+        ).map { File(it, DOWNLOAD_FOLDER) }
 
-    private fun isInsideDownloadFolder(context: Context, file: File): Boolean {
+    private fun isInsideDownloadFolder(
+        context: Context,
+        file: File,
+    ): Boolean {
         val canonical = runCatching { file.canonicalPath }.getOrNull() ?: return false
         return downloadRoots(context).any { root ->
             val rootPath = runCatching { root.canonicalPath }.getOrNull() ?: return@any false
@@ -103,7 +136,10 @@ object DownloadFileAccess {
     }
 
     /** Resolves a FileProvider URI produced by [shareableUriForFile] back to its file. */
-    private fun legacyFileFor(context: Context, uri: Uri): File? {
+    private fun legacyFileFor(
+        context: Context,
+        uri: Uri,
+    ): File? {
         val name = uri.lastPathSegment ?: return null
         return downloadRoots(context)
             .map { File(it, name) }

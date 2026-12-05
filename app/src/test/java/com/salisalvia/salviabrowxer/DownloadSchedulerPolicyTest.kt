@@ -7,7 +7,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DownloadSchedulerPolicyTest {
-
     @Test
     fun `API 33 and below use WorkManager compatibility scheduler`() {
         assertEquals(DownloadSchedulerBackend.WORK_MANAGER, DownloadSchedulerPolicy.backendForSdk(24))

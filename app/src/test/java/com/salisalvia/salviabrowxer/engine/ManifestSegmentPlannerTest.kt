@@ -12,7 +12,8 @@ import org.robolectric.RobolectricTestRunner
 class ManifestSegmentPlannerTest {
     @Test
     fun parsesHlsSequenceKeysAndImplicitByteRanges() {
-        val text = """
+        val text =
+            """
             #EXTM3U
             #EXT-X-MEDIA-SEQUENCE:42
             #EXT-X-KEY:METHOD=AES-128,URI="key.bin"
@@ -21,7 +22,7 @@ class ManifestSegmentPlannerTest {
             #EXT-X-BYTERANGE:4
             media.ts
             #EXT-X-ENDLIST
-        """.trimIndent()
+            """.trimIndent()
         val plan = ManifestSegmentPlanner.parseHls("https://cdn.example/path/list.m3u8", text)
         assertEquals(42L, plan.segments[0].sequence)
         assertEquals(0L, plan.segments[0].range?.offset)
@@ -35,7 +36,8 @@ class ManifestSegmentPlannerTest {
         val tokenId = "$" + "RepresentationID" + "$"
         val tokenNumber = "$" + "Number%03d" + "$"
         val tokenTime = "$" + "Time" + "$"
-        val xml = """
+        val xml =
+            """
             <MPD type="static" mediaPresentationDuration="PT6S">
               <BaseURL>https://cdn.example/video/</BaseURL>
               <Period>
@@ -51,10 +53,10 @@ class ManifestSegmentPlannerTest {
                 </AdaptationSet>
               </Period>
             </MPD>
-        """.trimIndent()
-            .replace("TOKEN_ID", tokenId)
-            .replace("TOKEN_NUMBER", tokenNumber)
-            .replace("TOKEN_TIME", tokenTime)
+            """.trimIndent()
+                .replace("TOKEN_ID", tokenId)
+                .replace("TOKEN_NUMBER", tokenNumber)
+                .replace("TOKEN_TIME", tokenTime)
         val plan = DashManifestParser.parse(xml, "https://cdn.example/master.mpd")
         assertNull(plan.unsupported)
         val rep = plan.representations.single()
@@ -66,28 +68,32 @@ class ManifestSegmentPlannerTest {
 
     @Test
     fun rejectsDynamicDashRatherThanOfferingPartialOfflineDownload() {
-        val xml = """
+        val xml =
+            """
             <MPD type="dynamic">
               <Period><AdaptationSet mimeType="video/mp4">
                 <Representation id="v1"><BaseURL>https://cdn.example/v.mp4</BaseURL></Representation>
               </AdaptationSet></Period>
             </MPD>
-        """.trimIndent()
+            """.trimIndent()
         val result = DashManifestParser.parse(xml, "https://cdn.example/live.mpd")
         assertEquals("LIVE", result.unsupported)
     }
 
     @Test
     fun rejectsSampleAesHls() {
-        val text = """
+        val text =
+            """
             #EXTM3U
             #EXT-X-KEY:METHOD=SAMPLE-AES,URI="drm.key"
             #EXTINF:2,
             segment.ts
             #EXT-X-ENDLIST
-        """.trimIndent()
-        assertFalse(runCatching {
-            ManifestSegmentPlanner.parseHls("https://cdn.example/list.m3u8", text)
-        }.isSuccess)
+            """.trimIndent()
+        assertFalse(
+            runCatching {
+                ManifestSegmentPlanner.parseHls("https://cdn.example/list.m3u8", text)
+            }.isSuccess,
+        )
     }
 }

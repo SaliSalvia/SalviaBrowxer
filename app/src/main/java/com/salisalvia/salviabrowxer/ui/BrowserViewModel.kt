@@ -20,7 +20,10 @@ import com.salisalvia.salviabrowxer.data.local.DownloadEntity
 import com.salisalvia.salviabrowxer.data.local.ExtensionEntity
 import com.salisalvia.salviabrowxer.data.local.HistoryEntity
 import com.salisalvia.salviabrowxer.data.local.PreferencesRepository
+import com.salisalvia.salviabrowxer.data.local.RecentlyClosedTabEntity
 import com.salisalvia.salviabrowxer.data.local.SearchEngine
+import com.salisalvia.salviabrowxer.data.local.StartupBehavior
+import com.salisalvia.salviabrowxer.data.local.TabSessionEntity
 import com.salisalvia.salviabrowxer.data.local.ThemePreference
 import com.salisalvia.salviabrowxer.engine.AdBlockerEngine
 import com.salisalvia.salviabrowxer.engine.BlockCategory
@@ -28,19 +31,21 @@ import com.salisalvia.salviabrowxer.engine.BlockDecision
 import com.salisalvia.salviabrowxer.engine.BlockedStatsAccumulator
 import com.salisalvia.salviabrowxer.engine.BridgeGuard
 import com.salisalvia.salviabrowxer.engine.BrowserScripts
-import com.salisalvia.salviabrowxer.engine.HttpsUpgradePolicy
-import com.salisalvia.salviabrowxer.engine.ExtensionEngine
+import com.salisalvia.salviabrowxer.engine.CookieBannerEngine
 import com.salisalvia.salviabrowxer.engine.DirectDownloadRequestPolicy
 import com.salisalvia.salviabrowxer.engine.DownloadRuntime
-import com.salisalvia.salviabrowxer.engine.MediaSnifferEngine
-import com.salisalvia.salviabrowxer.engine.UrlInputNormalizer
-import com.salisalvia.salviabrowxer.engine.WebViewConfigurator
+import com.salisalvia.salviabrowxer.engine.ExtensionEngine
+import com.salisalvia.salviabrowxer.engine.HttpsUpgradePolicy
 import com.salisalvia.salviabrowxer.engine.MediaRequestHeaderPolicy
 import com.salisalvia.salviabrowxer.engine.MediaRequestHeaderStore
-import com.salisalvia.salviabrowxer.engine.SitePermissionStore
-import com.salisalvia.salviabrowxer.engine.TabRetentionPolicy
+import com.salisalvia.salviabrowxer.engine.MediaSnifferEngine
 import com.salisalvia.salviabrowxer.engine.MseNetworkAttributionPolicy
 import com.salisalvia.salviabrowxer.engine.PlatformMediaExtractors
+import com.salisalvia.salviabrowxer.engine.SearchEngineRegistry
+import com.salisalvia.salviabrowxer.engine.SitePermissionStore
+import com.salisalvia.salviabrowxer.engine.TabRetentionPolicy
+import com.salisalvia.salviabrowxer.engine.UrlInputNormalizer
+import com.salisalvia.salviabrowxer.engine.WebViewConfigurator
 import com.salisalvia.salviabrowxer.ui.i18n.AppStrings
 import com.salisalvia.salviabrowxer.ui.i18n.stringsFor
 import kotlinx.coroutines.Dispatchers
@@ -58,13 +63,15 @@ import java.util.ArrayDeque
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
-class BrowserViewModel(application: Application) : AndroidViewModel(application) {
-
+class BrowserViewModel(
+    application: Application,
+) : AndroidViewModel(application) {
     private val db = BrowserDatabase.getInstance(application)
     private val repository = BrowserRepository(db)
     private val prefsRepository = PreferencesRepository(application)
     private val mediaSniffer = MediaSnifferEngine()
     private val mediaRequestHeaderStore = MediaRequestHeaderStore()
+
     // Process-wide coordinator: the notification receiver and startup recovery use the
     // same scheduler facade, so no download state lives in this ViewModel.
     private val downloadCoordinator = DownloadRuntime.coordinator(application)
@@ -78,16 +85,18 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     private val devToolsLogStore = DevToolsLogStore()
     private val blockedStats = BlockedStatsAccumulator()
     private var statsFlushJob: kotlinx.coroutines.Job? = null
+
     @Volatile
     private var lastDevToolsSyncMs: Long = 0L
     private var devToolsTrailingSyncJob: kotlinx.coroutines.Job? = null
     private var incognitoSessionGeneration: Long = 0L
     private var incognitoCleanupJob: kotlinx.coroutines.Job? = null
 
-    private val maxLiveWebViews: Int = runCatching {
-        val am = application.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
-        if (am?.isLowRamDevice == true) 2 else 3
-    }.getOrDefault(3)
+    private val maxLiveWebViews: Int =
+        runCatching {
+            val am = application.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+            if (am?.isLowRamDevice == true) 2 else 3
+        }.getOrDefault(3)
 
     private val initialTab = BrowserTab(title = "Start Page", isStartPage = true)
     private val _tabs = MutableStateFlow(listOf(initialTab))
@@ -108,23 +117,29 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     private val _findInPageQuery = MutableStateFlow("")
     val findInPageQuery: StateFlow<String> = _findInPageQuery.asStateFlow()
 
-    val settings: StateFlow<BrowserSettings> = prefsRepository.settingsFlow
-        .stateIn(viewModelScope, SharingStarted.Eagerly, BrowserSettings())
+    val settings: StateFlow<BrowserSettings> =
+        prefsRepository.settingsFlow
+            .stateIn(viewModelScope, SharingStarted.Eagerly, BrowserSettings())
 
-    val bookmarks: StateFlow<List<BookmarkEntity>> = repository.bookmarks
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val bookmarks: StateFlow<List<BookmarkEntity>> =
+        repository.bookmarks
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val history: StateFlow<List<HistoryEntity>> = repository.history
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val history: StateFlow<List<HistoryEntity>> =
+        repository.history
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val extensions: StateFlow<List<ExtensionEntity>> = repository.extensions
-        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val extensions: StateFlow<List<ExtensionEntity>> =
+        repository.extensions
+            .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
-    val downloads: StateFlow<List<DownloadEntity>> = repository.downloads
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val downloads: StateFlow<List<DownloadEntity>> =
+        repository.downloads
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val customAdRules: StateFlow<List<AdBlockRuleEntity>> = repository.customAdRules
-        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val customAdRules: StateFlow<List<AdBlockRuleEntity>> =
+        repository.customAdRules
+            .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     init {
         // Clear leftovers from a previous process before any private WebView is created.
@@ -136,12 +151,69 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             // process-start cutoff. Deleting every private row here could remove a transfer that
             // is still running while this ViewModel is being recreated.
             repository.ensureSeeded()
+            restoreTabsIfNeeded()
+        }
+    }
+
+    /**
+     * Restores persisted tabs on startup according to the user's startup behavior setting.
+     * Incognito tabs are never persisted and are not restored.
+     */
+    private suspend fun restoreTabsIfNeeded() {
+        val behavior = settings.value.startupBehavior
+        when (behavior) {
+            StartupBehavior.CONTINUE -> {
+                val saved = repository.loadTabSessions()
+                if (saved.isNotEmpty()) {
+                    withContext(Dispatchers.Main) {
+                        val restored =
+                            saved.map { entity ->
+                                BrowserTab(
+                                    id = entity.id,
+                                    title = entity.title,
+                                    url = entity.url,
+                                    isStartPage = entity.isStartPage,
+                                    isDesktopMode = entity.isDesktopMode,
+                                    isPinned = entity.isPinned,
+                                    tabGroupId = entity.tabGroupId,
+                                )
+                            }
+                        _tabs.value = restored
+                        _activeTabId.value = restored.firstOrNull()?.id ?: initialTab.id
+                        restored.forEach { touchTabMru(it.id) }
+                        syncWebViewLifecycleAndMemory(_activeTabId.value)
+                    }
+                }
+            }
+
+            StartupBehavior.HOMEPAGE -> {
+                val homepage = settings.value.homepageUrl
+                if (homepage.isNotBlank()) {
+                    withContext(Dispatchers.Main) {
+                        val newTab =
+                            BrowserTab(
+                                title = s().startPageTitle,
+                                url = homepage,
+                                isStartPage = false,
+                                isIncognito = false,
+                            )
+                        _tabs.value = listOf(newTab)
+                        _activeTabId.value = newTab.id
+                        touchTabMru(newTab.id)
+                    }
+                }
+            }
+
+            StartupBehavior.NEW_TAB -> { /* keep initial tab */ }
         }
     }
 
     private fun s(): AppStrings = stringsFor(settings.value.appLanguage)
 
-    private fun cookieHeaderForTab(tab: BrowserTab, url: String): String {
+    private fun cookieHeaderForTab(
+        tab: BrowserTab,
+        url: String,
+    ): String {
         val tabWebView = webViews[tab.id]
         // A missing/hibernated private WebView must never fall back to normal-profile cookies.
         if (tab.isIncognito && tabWebView == null) return ""
@@ -151,10 +223,12 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     private fun cookieManagerForTab(tab: BrowserTab): CookieManager? =
         WebViewConfigurator.cookieManagerForTab(webViews[tab.id], tab.isIncognito)
 
-    fun getCurrentTab(): BrowserTab =
-        _tabs.value.firstOrNull { it.id == _activeTabId.value } ?: _tabs.value.first()
+    fun getCurrentTab(): BrowserTab = _tabs.value.firstOrNull { it.id == _activeTabId.value } ?: _tabs.value.first()
 
-    fun registerWebView(tabId: String, webView: WebView) {
+    fun registerWebView(
+        tabId: String,
+        webView: WebView,
+    ) {
         webViews[tabId] = webView
         touchTabMru(tabId)
         syncWebViewLifecycleAndMemory(activeId = _activeTabId.value)
@@ -163,9 +237,10 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     fun getWebView(tabId: String): WebView? = webViews[tabId]
 
     fun onIncognitoIsolationUnavailable() {
-        _statusToast.value = getApplication<Application>().getString(
-            com.salisalvia.salviabrowxer.R.string.incognito_isolation_unavailable,
-        )
+        _statusToast.value =
+            getApplication<Application>().getString(
+                com.salisalvia.salviabrowxer.R.string.incognito_isolation_unavailable,
+            )
     }
 
     fun onPopupBlocked() {
@@ -204,14 +279,15 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 runCatching { wv.onPause() }
             }
         }
-        val evictIds = synchronized(tabMruOrder) {
-            TabRetentionPolicy.evictableTabs(
-                mruOrder = tabMruOrder.toList(),
-                liveTabIds = webViews.keys.toSet(),
-                activeTabId = activeId,
-                maxLiveWebViews = maxLiveWebViews,
-            )
-        }
+        val evictIds =
+            synchronized(tabMruOrder) {
+                TabRetentionPolicy.evictableTabs(
+                    mruOrder = tabMruOrder.toList(),
+                    liveTabIds = webViews.keys.toSet(),
+                    activeTabId = activeId,
+                    maxLiveWebViews = maxLiveWebViews,
+                )
+            }
         evictIds.forEach { hibernateWebView(it) }
     }
 
@@ -232,6 +308,9 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
 
     fun openSheet(sheet: ActiveSheet) {
         _activeSheet.value = sheet
+        if (sheet == ActiveSheet.TABS) {
+            loadRecentlyClosedTabs()
+        }
         if (sheet == ActiveSheet.DEVTOOLS) {
             syncDevToolsBuffers(_activeTabId.value)
             refreshDomInspection()
@@ -264,7 +343,36 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
 
     // --- Tab Management ---
 
-    fun createNewTab(isIncognito: Boolean = false, initialUrl: String? = null) {
+    /**
+     * Persists the current normal (non-incognito) tabs to the database so they can be restored
+     * after a restart or process death. Incognito tabs are never persisted.
+     */
+    fun persistTabSessions() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val entities =
+                _tabs.value
+                    .filterNot { it.isIncognito }
+                    .mapIndexed { index, tab ->
+                        TabSessionEntity(
+                            id = tab.id,
+                            title = tab.title,
+                            url = tab.url,
+                            isStartPage = tab.isStartPage,
+                            isDesktopMode = tab.isDesktopMode,
+                            isPinned = tab.isPinned,
+                            tabGroupId = tab.tabGroupId,
+                            orderIndex = index,
+                            lastActiveAt = System.currentTimeMillis(),
+                        )
+                    }
+            repository.saveTabSessions(entities)
+        }
+    }
+
+    fun createNewTab(
+        isIncognito: Boolean = false,
+        initialUrl: String? = null,
+    ) {
         if (isIncognito) {
             incognitoSessionGeneration += 1L
             incognitoCleanupJob?.cancel()
@@ -272,17 +380,19 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         }
         val resolved = initialUrl?.let { normalizeInputToUrl(it) }
         val strings = s()
-        val newTab = BrowserTab(
-            title = if (isIncognito) strings.incognitoTabTitle else strings.newTabTitle,
-            url = resolved.orEmpty(),
-            isStartPage = resolved.isNullOrBlank(),
-            isIncognito = isIncognito,
-        )
+        val newTab =
+            BrowserTab(
+                title = if (isIncognito) strings.incognitoTabTitle else strings.newTabTitle,
+                url = resolved.orEmpty(),
+                isStartPage = resolved.isNullOrBlank(),
+                isIncognito = isIncognito,
+            )
         _tabs.update { it + newTab }
         _activeTabId.value = newTab.id
         _activeSheet.value = ActiveSheet.NONE
         touchTabMru(newTab.id)
         syncWebViewLifecycleAndMemory(newTab.id)
+        if (!isIncognito) persistTabSessions()
     }
 
     fun selectTab(tabId: String) {
@@ -296,6 +406,18 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
 
     fun closeTab(tabId: String) {
         val tabToClose = _tabs.value.firstOrNull { it.id == tabId } ?: return
+        // Record recently closed tab (only normal tabs, not incognito).
+        if (!tabToClose.isIncognito && !tabToClose.isStartPage) {
+            viewModelScope.launch(Dispatchers.IO) {
+                repository.recordRecentlyClosed(
+                    RecentlyClosedTabEntity(
+                        title = tabToClose.title,
+                        url = tabToClose.url,
+                        isDesktopMode = tabToClose.isDesktopMode,
+                    ),
+                )
+            }
+        }
         destroyWebView(tabId)
         savedTabStates.remove(tabId)
         devToolsLogStore.forgetTab(tabId)
@@ -312,15 +434,73 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             touchTabMru(fresh.id)
         } else {
             _tabs.value = remaining
-            TabRetentionPolicy.nextActiveTab(
-                remainingTabIds = remaining.map { it.id },
-                closedTabId = tabId,
-                currentActiveId = _activeTabId.value,
-            )?.let { nextId -> _activeTabId.value = nextId }
+            TabRetentionPolicy
+                .nextActiveTab(
+                    remainingTabIds = remaining.map { it.id },
+                    closedTabId = tabId,
+                    currentActiveId = _activeTabId.value,
+                )?.let { nextId -> _activeTabId.value = nextId }
             touchTabMru(_activeTabId.value)
             syncWebViewLifecycleAndMemory(_activeTabId.value)
         }
+        persistTabSessions()
+    }
 
+    // --- Recently closed tabs ---
+
+    private val _recentlyClosedTabs = MutableStateFlow<List<RecentlyClosedTabEntity>>(emptyList())
+    val recentlyClosedTabs: StateFlow<List<RecentlyClosedTabEntity>> = _recentlyClosedTabs.asStateFlow()
+
+    fun loadRecentlyClosedTabs() {
+        viewModelScope.launch(Dispatchers.IO) {
+            _recentlyClosedTabs.value = repository.getRecentlyClosedTabs()
+        }
+    }
+
+    fun reopenRecentlyClosedTab(closedTab: RecentlyClosedTabEntity) {
+        createNewTab(initialUrl = closedTab.url)
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.removeRecentlyClosedTab(closedTab.id)
+            _recentlyClosedTabs.value = repository.getRecentlyClosedTabs()
+        }
+    }
+
+    fun clearRecentlyClosedTabs() {
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.clearRecentlyClosedTabs()
+            _recentlyClosedTabs.value = emptyList()
+        }
+    }
+
+    // --- Pinned tabs ---
+
+    fun togglePinTab(tabId: String) {
+        updateTab(tabId) { it.copy(isPinned = !it.isPinned) }
+        persistTabSessions()
+    }
+
+    // --- Duplicate tab ---
+
+    fun duplicateTab(tabId: String) {
+        val tab = _tabs.value.firstOrNull { it.id == tabId } ?: return
+        createNewTab(isIncognito = tab.isIncognito, initialUrl = tab.url)
+    }
+
+    // --- Close others ---
+
+    fun closeOtherTabs(keepTabId: String) {
+        val toClose = _tabs.value.filter { it.id != keepTabId && !it.isPinned }
+        toClose.forEach { closeTab(it.id) }
+    }
+
+    // --- Tab search ---
+
+    fun searchTabs(query: String): List<BrowserTab> {
+        if (query.isBlank()) return _tabs.value
+        val lower = query.lowercase()
+        return _tabs.value.filter { tab ->
+            tab.title.lowercase().contains(lower) || tab.url.lowercase().contains(lower)
+        }
     }
 
     fun closeAllIncognitoTabs() {
@@ -357,36 +537,47 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     fun onIncognitoSessionClosed() {
         val requestedGeneration = incognitoSessionGeneration
         incognitoCleanupJob?.cancel()
-        incognitoCleanupJob = viewModelScope.launch {
-            // A short grace period prevents a close/open gesture from deleting the new session.
-            delay(750L)
-            if (requestedGeneration != incognitoSessionGeneration || _tabs.value.any { it.isIncognito }) {
-                return@launch
-            }
-
-            // Stop private transfers and remove their Room metadata before deleting the profile.
-            withContext(Dispatchers.IO) {
-                downloadCoordinator.clearIncognitoDownloads()
-            }
-
-            // ProfileStore is a UI-thread API. Revalidate after returning to Main before deletion.
-            val profileCleanupSucceeded = withContext(Dispatchers.Main) {
+        incognitoCleanupJob =
+            viewModelScope.launch {
+                // A short grace period prevents a close/open gesture from deleting the new session.
+                delay(750L)
                 if (requestedGeneration != incognitoSessionGeneration || _tabs.value.any { it.isIncognito }) {
-                    return@withContext null
+                    return@launch
                 }
-                WebViewConfigurator.clearIncognitoAndVolatileData(
-                    getApplication(),
-                    clearCookiesToo = false,
-                )
-            } ?: return@launch
 
-            val cleanupMessage = when {
-                profileCleanupSucceeded -> com.salisalvia.salviabrowxer.R.string.incognito_profile_cleared
-                !WebViewConfigurator.supportsIsolatedIncognitoProfiles() -> com.salisalvia.salviabrowxer.R.string.incognito_isolation_unavailable
-                else -> com.salisalvia.salviabrowxer.R.string.incognito_cleanup_failed
+                // Stop private transfers and remove their Room metadata before deleting the profile.
+                withContext(Dispatchers.IO) {
+                    downloadCoordinator.clearIncognitoDownloads()
+                }
+
+                // ProfileStore is a UI-thread API. Revalidate after returning to Main before deletion.
+                val profileCleanupSucceeded =
+                    withContext(Dispatchers.Main) {
+                        if (requestedGeneration != incognitoSessionGeneration || _tabs.value.any { it.isIncognito }) {
+                            return@withContext null
+                        }
+                        WebViewConfigurator.clearIncognitoAndVolatileData(
+                            getApplication(),
+                            clearCookiesToo = false,
+                        )
+                    } ?: return@launch
+
+                val cleanupMessage =
+                    when {
+                        profileCleanupSucceeded -> {
+                            com.salisalvia.salviabrowxer.R.string.incognito_profile_cleared
+                        }
+
+                        !WebViewConfigurator.supportsIsolatedIncognitoProfiles() -> {
+                            com.salisalvia.salviabrowxer.R.string.incognito_isolation_unavailable
+                        }
+
+                        else -> {
+                            com.salisalvia.salviabrowxer.R.string.incognito_cleanup_failed
+                        }
+                    }
+                _statusToast.value = getApplication<Application>().getString(cleanupMessage)
             }
-            _statusToast.value = getApplication<Application>().getString(cleanupMessage)
-        }
     }
 
     private fun destroyWebView(tabId: String) {
@@ -422,13 +613,15 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     }
 
     /** Loads a URL attaching DNT/GPC request headers when the user enabled them. */
-    fun loadUrlWithPrivacy(webView: WebView, url: String) {
+    fun loadUrlWithPrivacy(
+        webView: WebView,
+        url: String,
+    ) {
         val headers = privacyRequestHeaders()
         if (headers.isEmpty()) webView.loadUrl(url) else webView.loadUrl(url, headers)
     }
 
-    fun privacyRequestHeaders(): Map<String, String> =
-        BrowserScripts.privacyHeaders(settings.value.doNotTrackEnabled)
+    fun privacyRequestHeaders(): Map<String, String> = BrowserScripts.privacyHeaders(settings.value.doNotTrackEnabled)
 
     fun isPrivacySignalEnabled(): Boolean = settings.value.doNotTrackEnabled
 
@@ -436,13 +629,19 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
      * HTTPS-First for in-page navigations. Returns the https:// URL the main frame should load
      * instead, or null to continue unchanged.
      */
-    fun httpsUpgradeFor(tabId: String, url: String): String? {
+    fun httpsUpgradeFor(
+        tabId: String,
+        url: String,
+    ): String? {
         if (!settings.value.httpsUpgradeEnabled) return null
         return httpsUpgradePolicy.upgradeFor(tabId, url)
     }
 
     /** Safe Browsing blocked a main-frame navigation; the interstitial is already showing. */
-    fun onSafeBrowsingBlocked(tabId: String, url: String) {
+    fun onSafeBrowsingBlocked(
+        tabId: String,
+        url: String,
+    ) {
         android.util.Log.w("SalviaSafeBrowsing", "Blocked ${url.take(200)} in tab $tabId")
         _statusToast.value = s().toastSafeBrowsingBlocked
     }
@@ -451,7 +650,11 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
      * Main-frame load failure. Returns an http:// URL to fall back to when the failure was an
      * automatic HTTPS upgrade; otherwise records the error so the browser error page shows.
      */
-    fun onMainFrameError(tabId: String, failingUrl: String, description: String): String? {
+    fun onMainFrameError(
+        tabId: String,
+        failingUrl: String,
+        description: String,
+    ): String? {
         httpsUpgradePolicy.fallbackFor(tabId, failingUrl)?.let { return it }
         updateTab(tabId) {
             it.copy(
@@ -464,7 +667,11 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     }
 
     /** The WebView renderer died. The WebView is unusable and must be destroyed and recreated. */
-    fun onRendererGone(tabId: String, view: WebView, crashed: Boolean) {
+    fun onRendererGone(
+        tabId: String,
+        view: WebView,
+        crashed: Boolean,
+    ) {
         if (webViews[tabId] === view) webViews.remove(tabId)
         runCatching {
             (view.parent as? android.view.ViewGroup)?.removeView(view)
@@ -475,11 +682,12 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             it.copy(
                 isLoading = false,
                 progress = 0,
-                loadError = PageLoadError(
-                    url = it.url,
-                    description = if (crashed) strings.errorRendererCrashed else strings.errorRendererKilled,
-                    isRendererCrash = true,
-                ),
+                loadError =
+                    PageLoadError(
+                        url = it.url,
+                        description = if (crashed) strings.errorRendererCrashed else strings.errorRendererKilled,
+                        isRendererCrash = true,
+                    ),
             )
         }
     }
@@ -494,7 +702,10 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         if (target.isNotBlank()) loadUrlWithPrivacy(wv, target)
     }
 
-    fun allowBridgeCall(tabId: String, channel: String): Boolean = bridgeGuard.allow(tabId, channel)
+    fun allowBridgeCall(
+        tabId: String,
+        channel: String,
+    ): Boolean = bridgeGuard.allow(tabId, channel)
 
     /** Toggles reader mode for the active tab (restores the page when already in reader mode). */
     fun toggleReaderMode(isDarkTheme: Boolean) {
@@ -597,8 +808,65 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         _statusToast.value = if (nextDesktop) s().toastDesktopEnabled else s().toastMobileEnabled
     }
 
+    // --- Default browser (Wave 2) ---
+
+    fun requestDefaultBrowserRole(activity: android.app.Activity) {
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+            val roleManager = activity.getSystemService(android.app.role.RoleManager::class.java)
+            if (roleManager != null && !roleManager.isRoleHeld(android.app.role.RoleManager.ROLE_BROWSER)) {
+                val intent = roleManager.createRequestRoleIntent(android.app.role.RoleManager.ROLE_BROWSER)
+                activity.startActivityForResult(intent, 1001)
+            } else {
+                _statusToast.value =
+                    getApplication<Application>().getString(com.salisalvia.salviabrowxer.R.string.toast_already_default_browser)
+            }
+        } else {
+            _statusToast.value =
+                getApplication<Application>().getString(
+                    com.salisalvia.salviabrowxer.R.string.toast_default_browser_unsupported,
+                )
+        }
+    }
+
+    fun isDefaultBrowser(activity: android.app.Activity): Boolean =
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+            val roleManager = activity.getSystemService(android.app.role.RoleManager::class.java)
+            roleManager?.isRoleHeld(android.app.role.RoleManager.ROLE_BROWSER) == true
+        } else {
+            false
+        }
+
+    // --- Voice search (Wave 2) ---
+
+    fun launchVoiceSearch(
+        activity: android.app.Activity,
+        requestCode: Int = 1002,
+    ) {
+        val intent =
+            android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                putExtra(
+                    android.speech.RecognizerIntent.EXTRA_PROMPT,
+                    getApplication<Application>().getString(com.salisalvia.salviabrowxer.R.string.voice_search_prompt),
+                )
+                putExtra(android.speech.RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+            }
+        try {
+            activity.startActivityForResult(intent, requestCode)
+        } catch (e: android.content.ActivityNotFoundException) {
+            _statusToast.value =
+                getApplication<Application>().getString(com.salisalvia.salviabrowxer.R.string.toast_voice_search_unavailable)
+        }
+    }
+
     fun normalizeInputToUrl(input: String): String {
         val currentSettings = settings.value
+        // Wave 2: omnibox keyword shortcuts such as "g kotlin" or "!ddg privacy".
+        val shortcut = SearchEngineRegistry.resolveShortcut(input)
+        if (shortcut != null) {
+            val expanded = SearchEngineRegistry.expand(shortcut.engine, shortcut.query)
+            if (expanded.isNotEmpty()) return expanded
+        }
         return UrlInputNormalizer.normalize(
             input = input,
             httpsUpgradeEnabled = currentSettings.httpsUpgradeEnabled,
@@ -608,7 +876,10 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
 
     // --- WebView Callbacks & Engines ---
 
-    fun onPageStarted(tabId: String, url: String) {
+    fun onPageStarted(
+        tabId: String,
+        url: String,
+    ) {
         pendingProbedUrls.removeIf { it.startsWith("$tabId|") }
         updateTab(tabId) {
             it.copy(
@@ -625,13 +896,22 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    fun onPageProgress(tabId: String, progress: Int) {
+    fun onPageProgress(
+        tabId: String,
+        progress: Int,
+    ) {
         updateTab(tabId) {
             it.copy(progress = progress, isLoading = progress < 100)
         }
     }
 
-    fun onPageFinished(tabId: String, url: String, title: String?, canBack: Boolean, canForward: Boolean) {
+    fun onPageFinished(
+        tabId: String,
+        url: String,
+        title: String?,
+        canBack: Boolean,
+        canForward: Boolean,
+    ) {
         val resolvedTitle = title?.takeIf { it.isNotBlank() } ?: url
         val tab = _tabs.value.firstOrNull { it.id == tabId }
         // Failed loads are not added to history and do not get page scripts injected.
@@ -661,22 +941,32 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
 
         // Inject Aloha AdBlock cosmetic/popup shield, Media Sniffer, Console Hook, and active Firefox-style Extensions
         webViews[tabId]?.let { wv ->
-            if (settings.value.adBlockEnabled && !AdBlockerEngine.isSiteWhitelisted(
+            if (settings.value.adBlockEnabled &&
+                !AdBlockerEngine.isSiteWhitelisted(
                     runCatching { Uri.parse(url).host }.getOrNull(),
                     customAdRules.value,
                 )
             ) {
+                val pageHost = runCatching { Uri.parse(url).host }.getOrNull()
                 wv.evaluateJavascript(AdBlockerEngine.cosmeticAdHideScript(customAdRules.value), null)
+                val cosmeticScript = AdBlockerEngine.filterListEngine?.cosmeticScript(pageHost)
+                if (!cosmeticScript.isNullOrBlank()) {
+                    wv.evaluateJavascript(cosmeticScript, null)
+                }
+            }
+            if (settings.value.cookieBannerAutoReject && tab?.isIncognito != true) {
+                wv.evaluateJavascript(CookieBannerEngine.rejectScript(), null)
             }
             wv.evaluateJavascript(mediaSniffer.earlyMediaHookScript(), null)
             wv.evaluateJavascript(mediaSniffer.domSnifferScript(), null)
             wv.evaluateJavascript(consoleHookScript(), null)
-            val extScript = ExtensionEngine.buildInjectionScript(
-                extensions.value,
-                url,
-                "document_end",
-                isIncognito = tab?.isIncognito == true,
-            )
+            val extScript =
+                ExtensionEngine.buildInjectionScript(
+                    extensions.value,
+                    url,
+                    "document_end",
+                    isIncognito = tab?.isIncognito == true,
+                )
             if (extScript.isNotBlank()) {
                 wv.evaluateJavascript(extScript, null)
             }
@@ -688,12 +978,13 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             if (pendingProbedUrls.add(platformCacheKey)) {
                 val ua = WebViewConfigurator.resolveUserAgent(getApplication(), platformTab.isDesktopMode)
                 viewModelScope.launch(Dispatchers.IO) {
-                    val detected = mediaSniffer.probePlatformPage(
-                        pageUrl = url,
-                        pageTitle = resolvedTitle,
-                        userAgent = ua,
-                        cookieHeader = cookieHeaderForTab(platformTab, url),
-                    )
+                    val detected =
+                        mediaSniffer.probePlatformPage(
+                            pageUrl = url,
+                            pageTitle = resolvedTitle,
+                            userAgent = ua,
+                            cookieHeader = cookieHeaderForTab(platformTab, url),
+                        )
                     if (detected != null) {
                         updateTab(tabId) { current ->
                             current.copy(detectedMedia = mediaSniffer.mergeAndPrioritize(current.detectedMedia, detected))
@@ -705,12 +996,16 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     }
 
     /** Scripts registered with addDocumentStartJavaScript where supported (run before page JS). */
-    fun documentStartScripts(): List<String> = buildList {
-        add(mediaSniffer.earlyMediaHookScript())
-        if (settings.value.doNotTrackEnabled) add(BrowserScripts.privacySignalsScript())
-    }
+    fun documentStartScripts(): List<String> =
+        buildList {
+            add(mediaSniffer.earlyMediaHookScript())
+            if (settings.value.doNotTrackEnabled) add(BrowserScripts.privacySignalsScript())
+        }
 
-    fun injectStartExtensions(tabId: String, url: String) {
+    fun injectStartExtensions(
+        tabId: String,
+        url: String,
+    ) {
         // Fallback for WebViews without DOCUMENT_START_SCRIPT; the scripts are idempotent.
         webViews[tabId]?.evaluateJavascript(mediaSniffer.earlyMediaHookScript(), null)
         if (settings.value.doNotTrackEnabled) {
@@ -720,6 +1015,9 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         val script = ExtensionEngine.buildInjectionScript(extensions.value, url, "document_start", isIncognito)
         if (script.isNotBlank()) {
             webViews[tabId]?.evaluateJavascript(script, null)
+        }
+        if (settings.value.cookieBannerAutoReject && !isIncognito) {
+            webViews[tabId]?.evaluateJavascript(CookieBannerEngine.rejectScript(), null)
         }
     }
 
@@ -733,17 +1031,18 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         val tab = _tabs.value.firstOrNull { it.id == tabId }
         val tabUrl = tab?.url.orEmpty()
         val pageHost = if (tabUrl.isNotBlank()) runCatching { Uri.parse(tabUrl).host }.getOrNull() else null
-        val decision = if (isMainFrame) {
-            BlockDecision(false)
-        } else {
-            AdBlockerEngine.evaluate(
-                url = requestUrl,
-                pageHost = pageHost,
-                adBlockEnabled = settings.value.adBlockEnabled,
-                trackerBlockEnabled = settings.value.trackerBlockEnabled,
-                customRules = customAdRules.value,
-            )
-        }
+        val decision =
+            if (isMainFrame) {
+                BlockDecision(false)
+            } else {
+                AdBlockerEngine.evaluate(
+                    url = requestUrl,
+                    pageHost = pageHost,
+                    adBlockEnabled = settings.value.adBlockEnabled,
+                    trackerBlockEnabled = settings.value.trackerBlockEnabled,
+                    customRules = customAdRules.value,
+                )
+            }
 
         val isCandidateMedia = !decision.isBlocked && mediaSniffer.isCandidateMediaUrl(requestUrl)
         if (!decision.isBlocked) {
@@ -775,15 +1074,16 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         }
 
         val resourceType = inferResourceType(requestUrl, isMainFrame, isCandidateMedia)
-        val entry = NetworkRequestEntry(
-            method = method,
-            url = requestUrl,
-            resourceType = resourceType,
-            isBlocked = decision.isBlocked,
-            blockReason = decision.matchedRule.orEmpty(),
-            isMediaDetected = isCandidateMedia,
-            headersSummary = MediaRequestHeaderPolicy.safeSummary(headers),
-        )
+        val entry =
+            NetworkRequestEntry(
+                method = method,
+                url = requestUrl,
+                resourceType = resourceType,
+                isBlocked = decision.isBlocked,
+                blockReason = decision.matchedRule.orEmpty(),
+                isMediaDetected = isCandidateMedia,
+                headersSummary = MediaRequestHeaderPolicy.safeSummary(headers),
+            )
         devToolsLogStore.addNetwork(tabId, entry)
         if (_activeSheet.value == ActiveSheet.DEVTOOLS && _activeTabId.value == tabId) {
             syncDevToolsBuffersThrottled(tabId)
@@ -800,18 +1100,25 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         scheduleBlockedStatsFlush()
     }
 
-
     private fun isLikelyMediaSegmentUrl(url: String): Boolean {
-        val path = runCatching { Uri.parse(url).path?.lowercase().orEmpty() }.getOrDefault("")
+        val path =
+            runCatching {
+                Uri
+                    .parse(url)
+                    .path
+                    ?.lowercase()
+                    .orEmpty()
+            }.getOrDefault("")
         return listOf(".ts", ".m4s", ".cmfv", ".cmfa", ".aac", ".vtt").any(path::endsWith)
     }
 
     private fun scheduleBlockedStatsFlush() {
         if (statsFlushJob?.isActive == true) return
-        statsFlushJob = viewModelScope.launch(Dispatchers.IO) {
-            kotlinx.coroutines.delay(1500L)
-            flushBlockedStatsNow()
-        }
+        statsFlushJob =
+            viewModelScope.launch(Dispatchers.IO) {
+                kotlinx.coroutines.delay(1500L)
+                flushBlockedStatsNow()
+            }
     }
 
     private suspend fun flushBlockedStatsNow() {
@@ -834,12 +1141,13 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             if (pendingProbedUrls.add(platformCacheKey)) {
                 val ua = WebViewConfigurator.resolveUserAgent(getApplication(), tab.isDesktopMode)
                 viewModelScope.launch(Dispatchers.IO) {
-                    val detected = mediaSniffer.probePlatformPage(
-                        pageUrl = tab.url,
-                        pageTitle = tab.title,
-                        userAgent = ua,
-                        cookieHeader = cookieHeaderForTab(tab, tab.url),
-                    )
+                    val detected =
+                        mediaSniffer.probePlatformPage(
+                            pageUrl = tab.url,
+                            pageTitle = tab.title,
+                            userAgent = ua,
+                            cookieHeader = cookieHeaderForTab(tab, tab.url),
+                        )
                     if (detected != null) {
                         updateTab(tab.id) { current ->
                             current.copy(detectedMedia = mediaSniffer.mergeAndPrioritize(current.detectedMedia, detected))
@@ -851,7 +1159,11 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         _statusToast.value = s().toastDeepMediaScan
     }
 
-    fun onHookedMediaUrl(tabId: String, mediaUrl: String, titleHint: String) {
+    fun onHookedMediaUrl(
+        tabId: String,
+        mediaUrl: String,
+        titleHint: String,
+    ) {
         val tab = _tabs.value.firstOrNull { it.id == tabId } ?: return
         val resolvedMediaUrl = mediaSniffer.resolveMediaUrl(tab.url, mediaUrl)
         if (!mediaSniffer.isCandidateMediaUrl(resolvedMediaUrl)) return
@@ -865,12 +1177,21 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     }
 
     /** Accepts extensionless network resources only when the browser observed a media MIME type. */
-    fun onHookedResource(tabId: String, mediaUrl: String, titleHint: String, contentType: String) {
+    fun onHookedResource(
+        tabId: String,
+        mediaUrl: String,
+        titleHint: String,
+        contentType: String,
+    ) {
         val tab = _tabs.value.firstOrNull { it.id == tabId } ?: return
         val mime = contentType.substringBefore(";").trim().lowercase()
-        if (!(mime.startsWith("video/") || mime.startsWith("audio/") ||
-                mime.contains("mpegurl") || mime.contains("dash+xml"))
-        ) return
+        if (!(
+                mime.startsWith("video/") || mime.startsWith("audio/") ||
+                    mime.contains("mpegurl") || mime.contains("dash+xml")
+            )
+        ) {
+            return
+        }
         val resolved = mediaSniffer.resolveMediaUrl(tab.url, mediaUrl)
         if (!MediaSourceUrlPolicy.isVerifiedHttpUrl(resolved)) return
         mediaRequestHeaderStore.markMedia(tabId, resolved)
@@ -893,14 +1214,15 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     ) {
         val tab = _tabs.value.firstOrNull { it.id == tabId } ?: return
         val resolved = mediaSniffer.resolveMediaUrl(tab.url, sourceUrl)
-        val verified = MseNetworkAttributionPolicy.verifiedSourceUrl(
-            sourceBufferMimeType = sourceBufferMimeType,
-            responseContentType = responseContentType,
-            sourceUrl = resolved,
-            byteLength = byteLength,
-            responseStatus = responseStatus,
-            contentRange = contentRange,
-        ) ?: return
+        val verified =
+            MseNetworkAttributionPolicy.verifiedSourceUrl(
+                sourceBufferMimeType = sourceBufferMimeType,
+                responseContentType = responseContentType,
+                sourceUrl = resolved,
+                byteLength = byteLength,
+                responseStatus = responseStatus,
+                contentRange = contentRange,
+            ) ?: return
         onHookedResource(
             tabId = tabId,
             mediaUrl = verified,
@@ -925,22 +1247,24 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         val cacheKey = "$tabId|$mediaUrl"
         if (!pendingProbedUrls.add(cacheKey)) return
         val sourceTab = _tabs.value.firstOrNull { it.id == tabId } ?: return
-        val ua = WebViewConfigurator.resolveUserAgent(
-            getApplication(),
-            desktopMode = sourceTab.isDesktopMode,
-        )
+        val ua =
+            WebViewConfigurator.resolveUserAgent(
+                getApplication(),
+                desktopMode = sourceTab.isDesktopMode,
+            )
         val cookieHeader = cookieHeaderForTab(sourceTab, mediaUrl)
         val requestHeadersByOrigin = mediaRequestHeaderStore.snapshot(tabId, mediaUrl)
         viewModelScope.launch(Dispatchers.IO) {
-            val detected = mediaSniffer.probeNetworkMedia(
-                mediaUrl = mediaUrl,
-                pageUrl = pageUrl,
-                pageTitle = pageTitle,
-                userAgent = ua,
-                cookieHeader = cookieHeader,
-                contentTypeHint = contentTypeHint,
-                requestHeadersByOrigin = requestHeadersByOrigin,
-            )
+            val detected =
+                mediaSniffer.probeNetworkMedia(
+                    mediaUrl = mediaUrl,
+                    pageUrl = pageUrl,
+                    pageTitle = pageTitle,
+                    userAgent = ua,
+                    cookieHeader = cookieHeader,
+                    contentTypeHint = contentTypeHint,
+                    requestHeadersByOrigin = requestHeadersByOrigin,
+                )
             if (detected != null) {
                 updateTab(tabId) { current ->
                     current.copy(
@@ -951,7 +1275,10 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    fun onDomMediaSniffed(tabId: String, jsonPayload: String) {
+    fun onDomMediaSniffed(
+        tabId: String,
+        jsonPayload: String,
+    ) {
         val tab = _tabs.value.firstOrNull { it.id == tabId } ?: return
         val items = mediaSniffer.parseDomMediaPayload(jsonPayload, tab.url, tab.title)
         if (items.isEmpty()) return
@@ -972,7 +1299,11 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
 
     // --- Media Download Action ---
 
-    fun downloadMedia(fileName: String, quality: MediaQualityOption, sourcePageUrl: String) {
+    fun downloadMedia(
+        fileName: String,
+        quality: MediaQualityOption,
+        sourcePageUrl: String,
+    ) {
         if (!quality.isVerifiedDownloadSource) {
             _statusToast.value = s().unavailableMediaSourceNotice
             return
@@ -995,16 +1326,21 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 )
             }.onFailure {
                 withContext(Dispatchers.Main) {
-                    _statusToast.value = getApplication<Application>().getString(
-                        com.salisalvia.salviabrowxer.R.string.download_schedule_failed,
-                    )
+                    _statusToast.value =
+                        getApplication<Application>().getString(
+                            com.salisalvia.salviabrowxer.R.string.download_schedule_failed,
+                        )
                 }
             }
         }
         _statusToast.value = String.format(s().toastDownloadStartedFormat, fileName)
     }
 
-    fun downloadGenericUrl(url: String, mimeType: String, contentDisposition: String?) {
+    fun downloadGenericUrl(
+        url: String,
+        mimeType: String,
+        contentDisposition: String?,
+    ) {
         if (!MediaSourceUrlPolicy.isVerifiedHttpUrl(url)) {
             _statusToast.value = s().unavailableMediaSourceNotice
             return
@@ -1014,20 +1350,22 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         val ua = WebViewConfigurator.resolveUserAgent(getApplication(), tab.isDesktopMode)
         val strings = s()
         // Classification and the request entry are engine policy, not UI policy.
-        val opt = DirectDownloadRequestPolicy.qualityOption(
-            url = url,
-            fileName = guessedName,
-            mimeType = mimeType,
-            label = strings.directDownloadLabel,
-        )
+        val opt =
+            DirectDownloadRequestPolicy.qualityOption(
+                url = url,
+                fileName = guessedName,
+                mimeType = mimeType,
+                label = strings.directDownloadLabel,
+            )
         val sessionCookieManager = cookieManagerForTab(tab)
         val isMediaDownload = DirectDownloadRequestPolicy.isMediaResponse(mimeType, url)
         if (isMediaDownload) mediaRequestHeaderStore.markMedia(tab.id, url)
-        val requestHeadersByOrigin = if (isMediaDownload) {
-            mediaRequestHeaderStore.snapshot(tab.id, url)
-        } else {
-            emptyMap()
-        }
+        val requestHeadersByOrigin =
+            if (isMediaDownload) {
+                mediaRequestHeaderStore.snapshot(tab.id, url)
+            } else {
+                emptyMap()
+            }
         DownloadRuntime.launchMaintenance {
             runCatching {
                 downloadCoordinator.enqueue(
@@ -1042,9 +1380,10 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 )
             }.onFailure {
                 withContext(Dispatchers.Main) {
-                    _statusToast.value = getApplication<Application>().getString(
-                        com.salisalvia.salviabrowxer.R.string.download_schedule_failed,
-                    )
+                    _statusToast.value =
+                        getApplication<Application>().getString(
+                            com.salisalvia.salviabrowxer.R.string.download_schedule_failed,
+                        )
                 }
             }
         }
@@ -1058,35 +1397,41 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun resumeDownload(download: DownloadEntity) {
-        val sessionTab = if (download.isIncognito) {
-            _tabs.value.firstOrNull { it.isIncognito }
-        } else {
-            getCurrentTab()
-        }
+        val sessionTab =
+            if (download.isIncognito) {
+                _tabs.value.firstOrNull { it.isIncognito }
+            } else {
+                getCurrentTab()
+            }
         if (download.isIncognito && sessionTab == null) {
-            _statusToast.value = getApplication<Application>().getString(
-                com.salisalvia.salviabrowxer.R.string.incognito_isolation_unavailable,
-            )
+            _statusToast.value =
+                getApplication<Application>().getString(
+                    com.salisalvia.salviabrowxer.R.string.incognito_isolation_unavailable,
+                )
             return
         }
-        val ua = WebViewConfigurator.resolveUserAgent(
-            getApplication(),
-            desktopMode = download.isDesktopMode,
-        )
-        val sessionCookieManager = if (download.isIncognito && sessionTab != null) {
-            cookieManagerForTab(sessionTab)
-        } else {
-            CookieManager.getInstance()
-        }
-        val privateRequestHeadersByOrigin = if (download.isIncognito && sessionTab != null) {
-            mediaRequestHeaderStore.snapshot(sessionTab.id, download.url)
-        } else {
-            emptyMap()
-        }
-        if (download.isIncognito && sessionCookieManager == null) {
-            _statusToast.value = getApplication<Application>().getString(
-                com.salisalvia.salviabrowxer.R.string.incognito_isolation_unavailable,
+        val ua =
+            WebViewConfigurator.resolveUserAgent(
+                getApplication(),
+                desktopMode = download.isDesktopMode,
             )
+        val sessionCookieManager =
+            if (download.isIncognito && sessionTab != null) {
+                cookieManagerForTab(sessionTab)
+            } else {
+                CookieManager.getInstance()
+            }
+        val privateRequestHeadersByOrigin =
+            if (download.isIncognito && sessionTab != null) {
+                mediaRequestHeaderStore.snapshot(sessionTab.id, download.url)
+            } else {
+                emptyMap()
+            }
+        if (download.isIncognito && sessionCookieManager == null) {
+            _statusToast.value =
+                getApplication<Application>().getString(
+                    com.salisalvia.salviabrowxer.R.string.incognito_isolation_unavailable,
+                )
             return
         }
         DownloadRuntime.launchMaintenance {
@@ -1105,8 +1450,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    fun isHostWhitelisted(host: String?): Boolean =
-        AdBlockerEngine.isSiteWhitelisted(host, customAdRules.value)
+    fun isHostWhitelisted(host: String?): Boolean = AdBlockerEngine.isSiteWhitelisted(host, customAdRules.value)
 
     fun toggleSiteAdBlock(host: String) {
         if (host.isBlank()) return
@@ -1123,7 +1467,10 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         webViews[_activeTabId.value]?.reload()
     }
 
-    fun deleteDownload(download: DownloadEntity, deleteFile: Boolean = true) {
+    fun deleteDownload(
+        download: DownloadEntity,
+        deleteFile: Boolean = true,
+    ) {
         DownloadRuntime.launchMaintenance {
             val removed = downloadCoordinator.delete(download, deleteFile)
             if (deleteFile && !removed) {
@@ -1146,7 +1493,12 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
 
     // --- DevTools ---
 
-    fun onConsoleLog(tabId: String, level: String, message: String, source: String) {
+    fun onConsoleLog(
+        tabId: String,
+        level: String,
+        message: String,
+        source: String,
+    ) {
         val entry = ConsoleLogEntry(level = level, message = message, source = source)
         devToolsLogStore.addConsole(tabId, entry)
         if (_activeSheet.value == ActiveSheet.DEVTOOLS && _activeTabId.value == tabId) {
@@ -1164,7 +1516,8 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             onConsoleLog(tab.id, "WARN", s().devToolsPromptOpenPage, "DevTools")
             return
         }
-        val wrapped = """
+        val wrapped =
+            """
             (function() {
                 try {
                     var res = eval(${JSONObject.quote(trimmed)});
@@ -1174,12 +1527,16 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                     return 'Error: ' + e.message;
                 }
             })();
-        """.trimIndent()
+            """.trimIndent()
         wv.evaluateJavascript(wrapped) { result ->
-            val unquoted = runCatching {
-                if (result != null && result.startsWith("\"")) JSONObject("{\"v\":$result}").getString("v")
-                else result ?: "undefined"
-            }.getOrDefault(result ?: "undefined")
+            val unquoted =
+                runCatching {
+                    if (result != null && result.startsWith("\"")) {
+                        JSONObject("{\"v\":$result}").getString("v")
+                    } else {
+                        result ?: "undefined"
+                    }
+                }.getOrDefault(result ?: "undefined")
             val lvl = if (unquoted.startsWith("Error:")) "ERROR" else "LOG"
             onConsoleLog(tab.id, lvl, unquoted, "Result")
         }
@@ -1203,13 +1560,14 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             lastDevToolsSyncMs = now
             syncDevToolsBuffers(tabId)
         } else if (devToolsTrailingSyncJob?.isActive != true) {
-            devToolsTrailingSyncJob = viewModelScope.launch {
-                kotlinx.coroutines.delay(250L)
-                if (_activeSheet.value == ActiveSheet.DEVTOOLS && _activeTabId.value == tabId) {
-                    lastDevToolsSyncMs = System.currentTimeMillis()
-                    syncDevToolsBuffers(tabId)
+            devToolsTrailingSyncJob =
+                viewModelScope.launch {
+                    kotlinx.coroutines.delay(250L)
+                    if (_activeSheet.value == ActiveSheet.DEVTOOLS && _activeTabId.value == tabId) {
+                        lastDevToolsSyncMs = System.currentTimeMillis()
+                        syncDevToolsBuffers(tabId)
+                    }
                 }
-            }
         }
     }
 
@@ -1223,7 +1581,8 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         val tab = getCurrentTab()
         val wv = webViews[tab.id] ?: return
         if (tab.isStartPage) return
-        val inspectJs = """
+        val inspectJs =
+            """
             (function() {
                 try {
                     var metas = [];
@@ -1249,42 +1608,45 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                     return JSON.stringify({ error: e.message });
                 }
             })();
-        """.trimIndent()
+            """.trimIndent()
 
         wv.evaluateJavascript(inspectJs) { raw ->
-            val jsonStr = runCatching {
-                if (raw != null && raw.startsWith("\"")) JSONObject("{\"v\":$raw}").getString("v") else raw
-            }.getOrNull() ?: return@evaluateJavascript
+            val jsonStr =
+                runCatching {
+                    if (raw != null && raw.startsWith("\"")) JSONObject("{\"v\":$raw}").getString("v") else raw
+                }.getOrNull() ?: return@evaluateJavascript
 
             val obj = runCatching { JSONObject(jsonStr) }.getOrNull() ?: return@evaluateJavascript
             val metasArr = obj.optJSONArray("metas")
-            val metaList = buildList {
-                if (metasArr != null) {
-                    for (i in 0 until metasArr.length()) {
-                        val pair = metasArr.optJSONArray(i)
-                        if (pair != null && pair.length() >= 2) {
-                            add(pair.optString(0) to pair.optString(1))
+            val metaList =
+                buildList {
+                    if (metasArr != null) {
+                        for (i in 0 until metasArr.length()) {
+                            val pair = metasArr.optJSONArray(i)
+                            if (pair != null && pair.length() >= 2) {
+                                add(pair.optString(0) to pair.optString(1))
+                            }
                         }
                     }
                 }
-            }
             val currentUrl = obj.optString("url", tab.url)
             // Read cookies from the tab-owned profile; private tabs must never expose default-profile cookies.
             val cookies = cookieHeaderForTab(tab, currentUrl)
             val ua = wv.settings.userAgentString
             updateTab(tab.id) { current ->
                 current.copy(
-                    domSnapshot = DomInspectionSnapshot(
-                        url = currentUrl,
-                        title = obj.optString("title", tab.title),
-                        htmlSource = obj.optString("html", ""),
-                        metaTags = metaList,
-                        cookies = cookies,
-                        localStorageJson = obj.optString("localStorage", "{}"),
-                        sessionStorageJson = obj.optString("sessionStorage", "{}"),
-                        userAgent = ua,
-                        viewport = obj.optString("viewport", ""),
-                    ),
+                    domSnapshot =
+                        DomInspectionSnapshot(
+                            url = currentUrl,
+                            title = obj.optString("title", tab.title),
+                            htmlSource = obj.optString("html", ""),
+                            metaTags = metaList,
+                            cookies = cookies,
+                            localStorageJson = obj.optString("localStorage", "{}"),
+                            sessionStorageJson = obj.optString("sessionStorage", "{}"),
+                            userAgent = ua,
+                            viewport = obj.optString("viewport", ""),
+                        ),
                 )
             }
         }
@@ -1309,9 +1671,10 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     fun toggleBookmarkActiveTab() {
         val tab = getCurrentTab()
         if (tab.isIncognito) {
-            _statusToast.value = getApplication<Application>().getString(
-                com.salisalvia.salviabrowxer.R.string.incognito_bookmark_blocked,
-            )
+            _statusToast.value =
+                getApplication<Application>().getString(
+                    com.salisalvia.salviabrowxer.R.string.incognito_bookmark_blocked,
+                )
             return
         }
         if (tab.isStartPage || tab.url.isBlank()) return
@@ -1327,7 +1690,11 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    fun addQuickBookmark(title: String, url: String, pinned: Boolean) {
+    fun addQuickBookmark(
+        title: String,
+        url: String,
+        pinned: Boolean,
+    ) {
         viewModelScope.launch(Dispatchers.IO) {
             repository.addBookmark(title, normalizeInputToUrl(url), pinned = pinned)
         }
@@ -1350,13 +1717,19 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
 
     // --- Extensions ---
 
-    fun setExtensionEnabled(id: String, enabled: Boolean) {
+    fun setExtensionEnabled(
+        id: String,
+        enabled: Boolean,
+    ) {
         viewModelScope.launch(Dispatchers.IO) {
             repository.setExtensionEnabled(id, enabled)
         }
     }
 
-    fun setExtensionInstalled(id: String, installed: Boolean) {
+    fun setExtensionInstalled(
+        id: String,
+        installed: Boolean,
+    ) {
         viewModelScope.launch(Dispatchers.IO) {
             repository.setExtensionInstalled(id, installed)
         }
@@ -1376,23 +1749,24 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             _statusToast.value = strings.toastInvalidMatchPattern
             return
         }
-        val ext = ExtensionEntity(
-            id = "custom_${UUID.randomUUID().toString().take(8)}",
-            name = name.trim(),
-            version = "1.0.0",
-            author = strings.extCustomAuthorDefault,
-            description = description.ifBlank { strings.extCustomDescDefault },
-            iconKey = "extension",
-            matchPattern = pattern,
-            runAt = runAt,
-            // Declares the real capability: page scripting on the matched hosts.
-            permissions = if (ExtensionEngine.isAllSitesPattern(pattern)) "scripting, <all_urls>" else "scripting, $pattern",
-            jsCode = jsCode,
-            cssCode = cssCode,
-            isInstalled = true,
-            isEnabled = true,
-            isBuiltIn = false,
-        )
+        val ext =
+            ExtensionEntity(
+                id = "custom_${UUID.randomUUID().toString().take(8)}",
+                name = name.trim(),
+                version = "1.0.0",
+                author = strings.extCustomAuthorDefault,
+                description = description.ifBlank { strings.extCustomDescDefault },
+                iconKey = "extension",
+                matchPattern = pattern,
+                runAt = runAt,
+                // Declares the real capability: page scripting on the matched hosts.
+                permissions = if (ExtensionEngine.isAllSitesPattern(pattern)) "scripting, <all_urls>" else "scripting, $pattern",
+                jsCode = jsCode,
+                cssCode = cssCode,
+                isInstalled = true,
+                isEnabled = true,
+                isBuiltIn = false,
+            )
         viewModelScope.launch(Dispatchers.IO) {
             repository.saveCustomExtension(ext)
             _statusToast.value = String.format(strings.toastCustomExtInstalledFormat, ext.name)
@@ -1408,17 +1782,35 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     // --- Settings & Privacy ---
 
     fun setAdBlockEnabled(enabled: Boolean) = viewModelScope.launch { prefsRepository.setAdBlockEnabled(enabled) }
+
+    fun setCookieBannerAutoReject(enabled: Boolean) = viewModelScope.launch { prefsRepository.setCookieBannerAutoReject(enabled) }
+
     fun setTrackerBlockEnabled(enabled: Boolean) = viewModelScope.launch { prefsRepository.setTrackerBlockEnabled(enabled) }
+
     fun setHttpsUpgradeEnabled(enabled: Boolean) = viewModelScope.launch { prefsRepository.setHttpsUpgradeEnabled(enabled) }
+
     fun setIncognito3pCookieBlock(enabled: Boolean) = viewModelScope.launch { prefsRepository.setIncognito3pCookieBlock(enabled) }
+
     fun setJavaScriptEnabled(enabled: Boolean) = viewModelScope.launch { prefsRepository.setJavaScriptEnabled(enabled) }
+
     fun setDoNotTrackEnabled(enabled: Boolean) = viewModelScope.launch { prefsRepository.setDoNotTrackEnabled(enabled) }
+
+    fun setStartupBehavior(behavior: StartupBehavior) = viewModelScope.launch { prefsRepository.setStartupBehavior(behavior) }
+
+    fun setHomepageUrl(url: String) = viewModelScope.launch { prefsRepository.setHomepageUrl(url) }
+
     fun setPullToRefreshEnabled(enabled: Boolean) = viewModelScope.launch { prefsRepository.setPullToRefreshEnabled(enabled) }
+
     fun setSearchEngine(engine: SearchEngine) = viewModelScope.launch { prefsRepository.setSearchEngine(engine) }
+
     fun setThemePreference(theme: ThemePreference) = viewModelScope.launch { prefsRepository.setThemePreference(theme) }
+
     fun setAppLanguage(language: AppLanguage) = viewModelScope.launch { prefsRepository.setAppLanguage(language) }
 
-    fun addCustomAdRule(pattern: String, isWhitelist: Boolean) {
+    fun addCustomAdRule(
+        pattern: String,
+        isWhitelist: Boolean,
+    ) {
         if (pattern.isBlank()) return
         viewModelScope.launch(Dispatchers.IO) {
             repository.addAdBlockRule(pattern, isWhitelist)
@@ -1449,26 +1841,40 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    private fun updateTab(tabId: String, transform: (BrowserTab) -> BrowserTab) {
+    private fun updateTab(
+        tabId: String,
+        transform: (BrowserTab) -> BrowserTab,
+    ) {
         _tabs.update { list ->
             list.map { if (it.id == tabId) transform(it) else it }
         }
     }
 
-    private fun inferResourceType(url: String, isMainFrame: Boolean, isMedia: Boolean): String {
+    private fun inferResourceType(
+        url: String,
+        isMainFrame: Boolean,
+        isMedia: Boolean,
+    ): String {
         if (isMainFrame) return "DOC"
         if (isMedia) return "MEDIA"
         val lower = url.lowercase()
         return when {
             lower.contains(".js") -> "SCRIPT"
+
             lower.contains(".css") -> "CSS"
-            lower.endsWith(".png") || lower.endsWith(".jpg") || lower.endsWith(".jpeg") || lower.endsWith(".webp") || lower.endsWith(".svg") -> "IMG"
+
+            lower.endsWith(
+                ".png",
+            ) || lower.endsWith(".jpg") || lower.endsWith(".jpeg") || lower.endsWith(".webp") || lower.endsWith(".svg") -> "IMG"
+
             lower.contains("xhr") || lower.contains("api") || lower.contains("graphql") || lower.contains("json") -> "XHR"
+
             else -> "OTHER"
         }
     }
 
-    private fun consoleHookScript(): String = """
+    private fun consoleHookScript(): String =
+        """
         (function() {
             if (window.__navaConsoleHooked) return;
             window.__navaConsoleHooked = true;
@@ -1498,7 +1904,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 }
             });
         })();
-    """.trimIndent()
+        """.trimIndent()
 
     override fun onCleared() {
         // Release all live/hibernated WebViews first. Private download tasks are

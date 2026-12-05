@@ -16,39 +16,39 @@ import com.salisalvia.salviabrowxer.data.local.BrowserRepository
 import com.salisalvia.salviabrowxer.data.local.DownloadEntity
 import com.salisalvia.salviabrowxer.ui.MediaQualityOption
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
-import kotlin.random.Random
+import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.IOException
-import java.security.MessageDigest
-import java.net.ProtocolException
 import java.io.OutputStream
+import java.net.ProtocolException
 import java.nio.ByteBuffer
+import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 import javax.crypto.Cipher
 import javax.crypto.spec.IvParameterSpec
 import javax.crypto.spec.SecretKeySpec
+import kotlin.random.Random
 
 class MediaDownloadManager(
     private val context: Context,
@@ -58,11 +58,13 @@ class MediaDownloadManager(
     private val activeJobs = ConcurrentHashMap<Long, Job>()
     private val pausedIds = ConcurrentHashMap.newKeySet<Long>()
 
-    private val client = OkHttpClient.Builder()
-        .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(30, TimeUnit.SECONDS)
-        .followRedirects(false)
-        .build()
+    private val client =
+        OkHttpClient
+            .Builder()
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(30, TimeUnit.SECONDS)
+            .followRedirects(false)
+            .build()
 
     fun startDownload(
         fileName: String,
@@ -75,13 +77,14 @@ class MediaDownloadManager(
         allowGlobalCookieFallback: Boolean = !isIncognito,
     ) {
         scope.launch(Dispatchers.IO) {
-            val downloadId = createDownloadRecord(
-                fileName = fileName,
-                quality = quality,
-                sourcePageUrl = sourcePageUrl,
-                isIncognito = isIncognito,
-                isDesktopMode = isDesktopMode,
-            )
+            val downloadId =
+                createDownloadRecord(
+                    fileName = fileName,
+                    quality = quality,
+                    sourcePageUrl = sourcePageUrl,
+                    isIncognito = isIncognito,
+                    isDesktopMode = isDesktopMode,
+                )
             executePersistedDownload(
                 downloadId = downloadId,
                 userAgent = userAgent,
@@ -127,15 +130,16 @@ class MediaDownloadManager(
         sessionCookieManager: CookieManager? = null,
         allowGlobalCookieFallback: Boolean = true,
         requestHeaderContextOverride: Map<String, Map<String, String>> = emptyMap(),
-    ): Job = scope.launch(Dispatchers.IO) {
-        executePersistedDownload(
-            downloadId = downloadId,
-            userAgent = userAgent,
-            sessionCookieManager = sessionCookieManager,
-            allowGlobalCookieFallback = allowGlobalCookieFallback,
-            requestHeaderContextOverride = requestHeaderContextOverride,
-        )
-    }
+    ): Job =
+        scope.launch(Dispatchers.IO) {
+            executePersistedDownload(
+                downloadId = downloadId,
+                userAgent = userAgent,
+                sessionCookieManager = sessionCookieManager,
+                allowGlobalCookieFallback = allowGlobalCookieFallback,
+                requestHeaderContextOverride = requestHeaderContextOverride,
+            )
+        }
 
     suspend fun markDownloadQueued(downloadId: Long) {
         repository.updateDownloadStatus(downloadId, "QUEUED")
@@ -155,23 +159,24 @@ class MediaDownloadManager(
         // A fresh explicit resume must not inherit an old scheduler-stop marker.
         pausedIds.remove(downloadId)
 
-        val job = launchJobForEntity(
-            downloadId = download.id,
-            fileName = download.fileName,
-            url = download.url,
-            audioUrl = download.audioUrl,
-            referer = download.sourcePageUrl,
-            userAgent = userAgent,
-            mimeType = download.mimeType,
-            isHls = download.isHlsStream || download.url.lowercase().contains(".m3u8"),
-            isDash = download.isDashStream || download.url.lowercase().contains(".mpd"),
-            manifestRepresentationId = download.manifestRepresentationId,
-            manifestAudioRepresentationId = download.manifestAudioRepresentationId,
-            sessionCookieManager = sessionCookieManager,
-            allowGlobalCookieFallback = allowGlobalCookieFallback && !download.isIncognito,
-            requestHeaderContextOverride = requestHeaderContextOverride,
-            isIncognito = download.isIncognito,
-        )
+        val job =
+            launchJobForEntity(
+                downloadId = download.id,
+                fileName = download.fileName,
+                url = download.url,
+                audioUrl = download.audioUrl,
+                referer = download.sourcePageUrl,
+                userAgent = userAgent,
+                mimeType = download.mimeType,
+                isHls = download.isHlsStream || download.url.lowercase().contains(".m3u8"),
+                isDash = download.isDashStream || download.url.lowercase().contains(".mpd"),
+                manifestRepresentationId = download.manifestRepresentationId,
+                manifestAudioRepresentationId = download.manifestAudioRepresentationId,
+                sessionCookieManager = sessionCookieManager,
+                allowGlobalCookieFallback = allowGlobalCookieFallback && !download.isIncognito,
+                requestHeaderContextOverride = requestHeaderContextOverride,
+                isIncognito = download.isIncognito,
+            )
         val callerContext = currentCoroutineContext()
         try {
             job.join()
@@ -197,8 +202,7 @@ class MediaDownloadManager(
         }
     }
 
-    fun isDownloadExecuting(downloadId: Long): Boolean =
-        activeJobs[downloadId]?.isActive == true
+    fun isDownloadExecuting(downloadId: Long): Boolean = activeJobs[downloadId]?.isActive == true
 
     suspend fun pauseDownloadAndWait(download: DownloadEntity) {
         pausedIds.add(download.id)
@@ -261,9 +265,10 @@ class MediaDownloadManager(
      * covers every private row, as needed when a live private session is being closed.
      */
     suspend fun clearIncognitoDownloads(staleBefore: Long = Long.MAX_VALUE) {
-        val privateDownloads = repository.getIncognitoDownloads().filter { download ->
-            download.createdAt < staleBefore && !isDownloadExecuting(download.id)
-        }
+        val privateDownloads =
+            repository.getIncognitoDownloads().filter { download ->
+                download.createdAt < staleBefore && !isDownloadExecuting(download.id)
+            }
         privateDownloads.forEach { download ->
             pausedIds.remove(download.id)
             activeJobs.remove(download.id)?.cancelAndJoin()
@@ -300,42 +305,95 @@ class MediaDownloadManager(
         allowGlobalCookieFallback: Boolean,
         requestHeaderContextOverride: Map<String, Map<String, String>> = emptyMap(),
         isIncognito: Boolean = false,
-    ): Job = synchronized(activeJobs) {
-        activeJobs[downloadId]?.takeIf { it.isActive }?.let { return@synchronized it }
+    ): Job =
+        synchronized(activeJobs) {
+            activeJobs[downloadId]?.takeIf { it.isActive }?.let { return@synchronized it }
 
-        val job = scope.launch(context = Dispatchers.IO, start = CoroutineStart.LAZY) {
-            val encodedOverride = if (requestHeaderContextOverride.isNotEmpty()) {
-                MediaRequestHeaderPolicy.encodeContext(requestHeaderContextOverride)
-            } else {
-                ""
-            }
-            val persisted = if (encodedOverride.isBlank() && !isIncognito) {
-                repository.cleanupExpiredMediaRequestContexts()
-                repository.getMediaRequestContext(downloadId)?.contextData.orEmpty()
-            } else {
-                ""
-            }
-            val requestContexts = MediaRequestHeaderPolicy.decodeContext(
-                encodedOverride.ifBlank { persisted },
-            )
-            withContext(MediaRequestHeaderContextElement(requestContexts)) {
-                when {
-                    isHls -> downloadHlsStream(downloadId, fileName, url, audioUrl, referer, userAgent, sessionCookieManager, allowGlobalCookieFallback)
-                    isDash && manifestRepresentationId.isNotBlank() -> downloadDashManifestAndMux(downloadId, fileName, url, manifestRepresentationId, manifestAudioRepresentationId, referer, userAgent, sessionCookieManager, allowGlobalCookieFallback)
-                    isDash && audioUrl.isNotBlank() -> downloadDashAndMux(downloadId, fileName, url, audioUrl, referer, userAgent, sessionCookieManager, allowGlobalCookieFallback)
-                    else -> downloadDirectMultiPart(downloadId, fileName, url, referer, userAgent, mimeType, sessionCookieManager, allowGlobalCookieFallback)
+            val job =
+                scope.launch(context = Dispatchers.IO, start = CoroutineStart.LAZY) {
+                    val encodedOverride =
+                        if (requestHeaderContextOverride.isNotEmpty()) {
+                            MediaRequestHeaderPolicy.encodeContext(requestHeaderContextOverride)
+                        } else {
+                            ""
+                        }
+                    val persisted =
+                        if (encodedOverride.isBlank() && !isIncognito) {
+                            repository.cleanupExpiredMediaRequestContexts()
+                            repository.getMediaRequestContext(downloadId)?.contextData.orEmpty()
+                        } else {
+                            ""
+                        }
+                    val requestContexts =
+                        MediaRequestHeaderPolicy.decodeContext(
+                            encodedOverride.ifBlank { persisted },
+                        )
+                    withContext(MediaRequestHeaderContextElement(requestContexts)) {
+                        when {
+                            isHls -> {
+                                downloadHlsStream(
+                                    downloadId,
+                                    fileName,
+                                    url,
+                                    audioUrl,
+                                    referer,
+                                    userAgent,
+                                    sessionCookieManager,
+                                    allowGlobalCookieFallback,
+                                )
+                            }
+
+                            isDash && manifestRepresentationId.isNotBlank() -> {
+                                downloadDashManifestAndMux(
+                                    downloadId,
+                                    fileName,
+                                    url,
+                                    manifestRepresentationId,
+                                    manifestAudioRepresentationId,
+                                    referer,
+                                    userAgent,
+                                    sessionCookieManager,
+                                    allowGlobalCookieFallback,
+                                )
+                            }
+
+                            isDash && audioUrl.isNotBlank() -> {
+                                downloadDashAndMux(
+                                    downloadId,
+                                    fileName,
+                                    url,
+                                    audioUrl,
+                                    referer,
+                                    userAgent,
+                                    sessionCookieManager,
+                                    allowGlobalCookieFallback,
+                                )
+                            }
+
+                            else -> {
+                                downloadDirectMultiPart(
+                                    downloadId,
+                                    fileName,
+                                    url,
+                                    referer,
+                                    userAgent,
+                                    mimeType,
+                                    sessionCookieManager,
+                                    allowGlobalCookieFallback,
+                                )
+                            }
+                        }
+                    }
+                    val finalStatus = repository.getDownloadById(downloadId)?.status
+                    if (finalStatus == "COMPLETED" || finalStatus == "CANCELLED") {
+                        repository.deleteMediaRequestContext(downloadId)
+                    }
                 }
-            }
-            val finalStatus = repository.getDownloadById(downloadId)?.status
-            if (finalStatus == "COMPLETED" || finalStatus == "CANCELLED") {
-                repository.deleteMediaRequestContext(downloadId)
-            }
+            activeJobs[downloadId] = job
+            job.invokeOnCompletion { activeJobs.remove(downloadId, job) }
+            job.start()
+            job
         }
-        activeJobs[downloadId] = job
-        job.invokeOnCompletion { activeJobs.remove(downloadId, job) }
-        job.start()
-        job
-    }
 
     /**
      * Adaptive multi-connection Range downloader (up to [DownloadFilePolicy.MAX_PARTS] parts)
@@ -365,44 +423,46 @@ class MediaDownloadManager(
                 supportsResume = true,
             )
 
-            val rangeProbe = probeRangeSupport(
-                url = url,
-                referer = referer,
-                userAgent = userAgent,
-                sessionCookieManager = sessionCookieManager,
-                allowGlobalCookieFallback = allowGlobalCookieFallback,
-            )
+            val rangeProbe =
+                probeRangeSupport(
+                    url = url,
+                    referer = referer,
+                    userAgent = userAgent,
+                    sessionCookieManager = sessionCookieManager,
+                    allowGlobalCookieFallback = allowGlobalCookieFallback,
+                )
             val totalBytes = rangeProbe.first
             var supportsRanges = rangeProbe.second
             val partCount = if (supportsRanges) DownloadFilePolicy.partCountFor(totalBytes) else 1
 
             if (supportsRanges && partCount > 1) {
-                val completed = runCatching {
-                    downloadInParallelParts(
-                        downloadId = downloadId,
-                        fileName = fileName,
-                        url = url,
-                        totalBytes = totalBytes,
-                        partCount = partCount,
-                        tempDir = tempDir,
-                        referer = referer,
-                        userAgent = userAgent,
-                        mimeType = mimeType,
-                        sessionCookieManager = sessionCookieManager,
-                        allowGlobalCookieFallback = allowGlobalCookieFallback,
-                    )
-                    true
-                }.getOrElse { error ->
-                    // A server that stops honoring ranges is downloaded with one connection
-                    // instead of failing; every other error keeps the parts for a later resume.
-                    if (error is NonRetryableDownloadException) {
-                        tempDir.listFiles()?.forEach { it.delete() }
-                        supportsRanges = false
-                        false
-                    } else {
-                        throw error
+                val completed =
+                    runCatching {
+                        downloadInParallelParts(
+                            downloadId = downloadId,
+                            fileName = fileName,
+                            url = url,
+                            totalBytes = totalBytes,
+                            partCount = partCount,
+                            tempDir = tempDir,
+                            referer = referer,
+                            userAgent = userAgent,
+                            mimeType = mimeType,
+                            sessionCookieManager = sessionCookieManager,
+                            allowGlobalCookieFallback = allowGlobalCookieFallback,
+                        )
+                        true
+                    }.getOrElse { error ->
+                        // A server that stops honoring ranges is downloaded with one connection
+                        // instead of failing; every other error keeps the parts for a later resume.
+                        if (error is NonRetryableDownloadException) {
+                            tempDir.listFiles()?.forEach { it.delete() }
+                            supportsRanges = false
+                            false
+                        } else {
+                            throw error
+                        }
                     }
-                }
                 if (completed) return
             }
 
@@ -454,7 +514,9 @@ class MediaDownloadManager(
         if (!markerMatches) {
             // Never append to part files produced by a different split (older versions used
             // a fixed 4-part layout) — that would silently corrupt the output.
-            tempDir.listFiles()?.filter { it.name.startsWith("part_") || it.name == "single.bin" }
+            tempDir
+                .listFiles()
+                ?.filter { it.name.startsWith("part_") || it.name == "single.bin" }
                 ?.forEach { it.delete() }
             marker.writeText(layout)
         }
@@ -470,21 +532,22 @@ class MediaDownloadManager(
 
         val reporter = ProgressReporter(downloadId, staged, totalBytes, supportsResume = true)
         coroutineScope {
-            ranges.mapIndexed { index, range ->
-                async(Dispatchers.IO) {
-                    downloadRangePart(
-                        url = url,
-                        range = range,
-                        partFile = partFiles[index],
-                        totalBytes = totalBytes,
-                        referer = referer,
-                        userAgent = userAgent,
-                        sessionCookieManager = sessionCookieManager,
-                        allowGlobalCookieFallback = allowGlobalCookieFallback,
-                        reporter = reporter,
-                    )
-                }
-            }.awaitAll()
+            ranges
+                .mapIndexed { index, range ->
+                    async(Dispatchers.IO) {
+                        downloadRangePart(
+                            url = url,
+                            range = range,
+                            partFile = partFiles[index],
+                            totalBytes = totalBytes,
+                            referer = referer,
+                            userAgent = userAgent,
+                            sessionCookieManager = sessionCookieManager,
+                            allowGlobalCookieFallback = allowGlobalCookieFallback,
+                            reporter = reporter,
+                        )
+                    }
+                }.awaitAll()
         }
 
         val assembledBytes = partFiles.sumOf { part -> if (part.exists()) part.length() else 0L }
@@ -492,18 +555,19 @@ class MediaDownloadManager(
             throw IOException("Incomplete download: $assembledBytes of $totalBytes bytes")
         }
 
-        val published = publishFile(fileName, mimeType) { output ->
-            val buffer = ByteArray(64 * 1024)
-            partFiles.forEach { part ->
-                FileInputStream(part).use { input ->
-                    while (true) {
-                        val count = input.read(buffer)
-                        if (count == -1) break
-                        output.write(buffer, 0, count)
+        val published =
+            publishFile(fileName, mimeType) { output ->
+                val buffer = ByteArray(64 * 1024)
+                partFiles.forEach { part ->
+                    FileInputStream(part).use { input ->
+                        while (true) {
+                            val count = input.read(buffer)
+                            if (count == -1) break
+                            output.write(buffer, 0, count)
+                        }
                     }
                 }
             }
-        }
         tempDir.deleteRecursively()
         completeDownload(downloadId, fileName, published, totalBytes, supportsResume = true)
     }
@@ -530,12 +594,14 @@ class MediaDownloadManager(
             if (existingBytes == expectedPartLength) return@withRetries
 
             val requestStart = range.first + existingBytes
-            val request = Request.Builder()
-                .url(url)
-                .header("User-Agent", userAgent)
-                .header("Range", "bytes=$requestStart-${range.last}")
-                .apply { if (referer.isNotBlank()) header("Referer", referer) }
-                .build()
+            val request =
+                Request
+                    .Builder()
+                    .url(url)
+                    .header("User-Agent", userAgent)
+                    .header("Range", "bytes=$requestStart-${range.last}")
+                    .apply { if (referer.isNotBlank()) header("Referer", referer) }
+                    .build()
 
             executeWithProfileCookies(request, sessionCookieManager, allowGlobalCookieFallback).use { response ->
                 if (response.code != 206) {
@@ -544,8 +610,9 @@ class MediaDownloadManager(
                     }
                     throw HttpStatusException(response.code)
                 }
-                val rangeMatch = RangeResponseParser.parse(response.header("Content-Range"))
-                    ?: throw NonRetryableDownloadException("Missing or invalid Content-Range")
+                val rangeMatch =
+                    RangeResponseParser.parse(response.header("Content-Range"))
+                        ?: throw NonRetryableDownloadException("Missing or invalid Content-Range")
                 if (rangeMatch.start != requestStart ||
                     rangeMatch.end != range.last ||
                     rangeMatch.totalBytes != totalBytes
@@ -593,14 +660,15 @@ class MediaDownloadManager(
             if (existingBytes > 0L && expectedTotal > 0L && existingBytes == expectedTotal) return@withRetries
             reporter.reset(existingBytes)
 
-            val request = Request.Builder()
-                .url(url)
-                .header("User-Agent", userAgent)
-                .apply {
-                    if (referer.isNotBlank()) header("Referer", referer)
-                    if (existingBytes > 0L) header("Range", "bytes=$existingBytes-")
-                }
-                .build()
+            val request =
+                Request
+                    .Builder()
+                    .url(url)
+                    .header("User-Agent", userAgent)
+                    .apply {
+                        if (referer.isNotBlank()) header("Referer", referer)
+                        if (existingBytes > 0L) header("Range", "bytes=$existingBytes-")
+                    }.build()
 
             executeWithProfileCookies(request, sessionCookieManager, allowGlobalCookieFallback).use { response ->
                 val append = existingBytes > 0L && response.code == 206
@@ -616,11 +684,12 @@ class MediaDownloadManager(
 
                 val body = response.body ?: throw IOException("Empty download response body")
                 val responseLength = body.contentLength()
-                expectedTotal = when {
-                    knownTotalBytes > 0L -> knownTotalBytes
-                    responseLength > 0L -> (if (append) existingBytes else 0L) + responseLength
-                    else -> -1L
-                }
+                expectedTotal =
+                    when {
+                        knownTotalBytes > 0L -> knownTotalBytes
+                        responseLength > 0L -> (if (append) existingBytes else 0L) + responseLength
+                        else -> -1L
+                    }
                 reporter.totalBytes = expectedTotal
                 if (!append) ensureStorageFor(expectedTotal, 0L)
 
@@ -633,9 +702,10 @@ class MediaDownloadManager(
             }
         }
 
-        val published = publishFile(fileName, mimeType) { output ->
-            FileInputStream(singleFile).use { input -> input.copyTo(output, 64 * 1024) }
-        }
+        val published =
+            publishFile(fileName, mimeType) { output ->
+                FileInputStream(singleFile).use { input -> input.copyTo(output, 64 * 1024) }
+            }
         val completedBytes = singleFile.length()
         tempDir.deleteRecursively()
         completeDownload(downloadId, fileName, published, completedBytes, supportsResume = rangesUsable)
@@ -660,15 +730,16 @@ class MediaDownloadManager(
             repository.updateDownloadProgress(downloadId, 0L, -1L, 0L, "DOWNLOADING", supportsResume = true)
 
             val rawVideoFile = File(tempDir, "hls_video.raw")
-            val totalWritten = downloadSingleHlsPlaylistToFile(
-                downloadId = downloadId,
-                playlistUrl = playlistUrl,
-                targetFile = rawVideoFile,
-                referer = referer,
-                userAgent = userAgent,
-                sessionCookieManager = sessionCookieManager,
-                allowGlobalCookieFallback = allowGlobalCookieFallback,
-            )
+            val totalWritten =
+                downloadSingleHlsPlaylistToFile(
+                    downloadId = downloadId,
+                    playlistUrl = playlistUrl,
+                    targetFile = rawVideoFile,
+                    referer = referer,
+                    userAgent = userAgent,
+                    sessionCookieManager = sessionCookieManager,
+                    allowGlobalCookieFallback = allowGlobalCookieFallback,
+                )
             if (totalWritten <= 0L) {
                 repository.updateDownloadStatus(downloadId, "FAILED")
                 return
@@ -677,15 +748,16 @@ class MediaDownloadManager(
             var rawAudioFile: File? = null
             if (audioPlaylistUrl.isNotBlank()) {
                 val audioTemp = File(tempDir, "hls_audio.raw")
-                val audioBytes = downloadSingleHlsPlaylistToFile(
-                    downloadId = downloadId,
-                    playlistUrl = audioPlaylistUrl,
-                    targetFile = audioTemp,
-                    referer = referer,
-                    userAgent = userAgent,
-                    sessionCookieManager = sessionCookieManager,
-                    allowGlobalCookieFallback = allowGlobalCookieFallback,
-                )
+                val audioBytes =
+                    downloadSingleHlsPlaylistToFile(
+                        downloadId = downloadId,
+                        playlistUrl = audioPlaylistUrl,
+                        targetFile = audioTemp,
+                        referer = referer,
+                        userAgent = userAgent,
+                        sessionCookieManager = sessionCookieManager,
+                        allowGlobalCookieFallback = allowGlobalCookieFallback,
+                    )
                 if (audioBytes > 0L) rawAudioFile = audioTemp
             }
 
@@ -697,11 +769,12 @@ class MediaDownloadManager(
             // When MediaMuxer cannot remux (rare codecs), the untouched MPEG-TS stream is kept
             // with an honest .ts name/MIME instead of being mislabeled as MP4.
             val outputName = if (remuxed) mp4FileName else DownloadFilePolicy.withExtension(fileName, "ts")
-            val published = if (remuxed) {
-                publishFromFile(remuxedTempMp4, outputName, "video/mp4")
-            } else {
-                publishFromFile(rawVideoFile, outputName, "video/mp2t")
-            }
+            val published =
+                if (remuxed) {
+                    publishFromFile(remuxedTempMp4, outputName, "video/mp4")
+                } else {
+                    publishFromFile(rawVideoFile, outputName, "video/mp2t")
+                }
             val finalSize = if (remuxed) remuxedTempMp4.length() else totalWritten
             tempDir.deleteRecursively()
             completeDownload(downloadId, fileName, published, finalSize, supportsResume = true)
@@ -735,18 +808,28 @@ class MediaDownloadManager(
         val tempDir = chunkDir(downloadId).apply { if (!exists()) mkdirs() }
         try {
             repository.updateDownloadProgress(downloadId, 0L, -1L, 0L, "DOWNLOADING", supportsResume = true)
-            val xml = fetchText(mpdUrl, referer, userAgent, sessionCookieManager, allowGlobalCookieFallback)
-                ?: throw IOException("Could not fetch DASH MPD")
+            val xml =
+                fetchText(mpdUrl, referer, userAgent, sessionCookieManager, allowGlobalCookieFallback)
+                    ?: throw IOException("Could not fetch DASH MPD")
             val manifest = DashManifestParser.parse(xml, mpdUrl)
             if (manifest.unsupported != null) throw IOException("DASH manifest unsupported: " + manifest.unsupported)
-            val selected = manifest.representations.firstOrNull { it.id == videoRepresentationId }
-                ?: throw IOException("Selected DASH representation is no longer available")
+            val selected =
+                manifest.representations.firstOrNull { it.id == videoRepresentationId }
+                    ?: throw IOException("Selected DASH representation is no longer available")
             if (!selected.isVideo) {
                 val audioOnly = File(tempDir, "dash_audio_" + safeSegmentName(selected.id) + ".m4a")
                 val audioResumeSupported = !selected.isSingleFile || selected.byteRanges.isNotEmpty() || selected.sidxUrl != null
-                downloadDashRepresentation(selected, audioOnly, tempDir,
-                    "audio_" + manifestFingerprint(xml) + "_" + safeSegmentName(selected.id), referer, userAgent,
-                    sessionCookieManager, allowGlobalCookieFallback, downloadId)
+                downloadDashRepresentation(
+                    selected,
+                    audioOnly,
+                    tempDir,
+                    "audio_" + manifestFingerprint(xml) + "_" + safeSegmentName(selected.id),
+                    referer,
+                    userAgent,
+                    sessionCookieManager,
+                    allowGlobalCookieFallback,
+                    downloadId,
+                )
                 val outName = fileName.substringBeforeLast('.') + ".m4a"
                 val published = publishFromFile(audioOnly, outName, "audio/mp4")
                 val bytes = audioOnly.length()
@@ -758,17 +841,36 @@ class MediaDownloadManager(
             val videoRep = selected
             val videoFile = File(tempDir, "dash_video_" + safeSegmentName(videoRep.id) + ".mp4")
             var supportsResume = !videoRep.isSingleFile || videoRep.byteRanges.isNotEmpty() || videoRep.sidxUrl != null
-            downloadDashRepresentation(videoRep, videoFile, tempDir, "video_" + manifestFingerprint(xml) + "_" + safeSegmentName(videoRep.id), referer, userAgent,
-                sessionCookieManager, allowGlobalCookieFallback, downloadId)
+            downloadDashRepresentation(
+                videoRep,
+                videoFile,
+                tempDir,
+                "video_" + manifestFingerprint(xml) + "_" + safeSegmentName(videoRep.id),
+                referer,
+                userAgent,
+                sessionCookieManager,
+                allowGlobalCookieFallback,
+                downloadId,
+            )
 
             var audioFile: File? = null
             if (audioRepresentationId.isNotBlank()) {
                 val audioRep = manifest.representations.firstOrNull { !it.isVideo && it.id == audioRepresentationId }
                 if (audioRep != null) {
                     audioFile = File(tempDir, "dash_audio_" + safeSegmentName(audioRep.id) + ".m4a")
-                    supportsResume = supportsResume && (!audioRep.isSingleFile || audioRep.byteRanges.isNotEmpty() || audioRep.sidxUrl != null)
-                    downloadDashRepresentation(audioRep, audioFile, tempDir, "audio_" + manifestFingerprint(xml) + "_" + safeSegmentName(audioRep.id), referer, userAgent,
-                        sessionCookieManager, allowGlobalCookieFallback, downloadId)
+                    supportsResume =
+                        supportsResume && (!audioRep.isSingleFile || audioRep.byteRanges.isNotEmpty() || audioRep.sidxUrl != null)
+                    downloadDashRepresentation(
+                        audioRep,
+                        audioFile,
+                        tempDir,
+                        "audio_" + manifestFingerprint(xml) + "_" + safeSegmentName(audioRep.id),
+                        referer,
+                        userAgent,
+                        sessionCookieManager,
+                        allowGlobalCookieFallback,
+                        downloadId,
+                    )
                 }
             }
 
@@ -808,13 +910,18 @@ class MediaDownloadManager(
         var rep = representation
         if (rep.sidxUrl != null && rep.sidxRange != null) {
             val indexRange = rep.sidxRange
-            val indexBytes = fetchHlsBytes(
-                rep.sidxUrl,
-                ManifestSegmentPlanner.ByteRange(indexRange.last - indexRange.first + 1L, indexRange.first),
-                referer, userAgent, sessionCookieManager, allowGlobalCookieFallback,
-            )
-            val sidx = runCatching { SidxParser.parse(indexBytes) }.getOrNull()
-                ?: throw IOException("Invalid DASH sidx index")
+            val indexBytes =
+                fetchHlsBytes(
+                    rep.sidxUrl,
+                    ManifestSegmentPlanner.ByteRange(indexRange.last - indexRange.first + 1L, indexRange.first),
+                    referer,
+                    userAgent,
+                    sessionCookieManager,
+                    allowGlobalCookieFallback,
+                )
+            val sidx =
+                runCatching { SidxParser.parse(indexBytes) }.getOrNull()
+                    ?: throw IOException("Invalid DASH sidx index")
             require(sidx.entries.none { it.isSubsegment }) { "Nested DASH sidx references are not supported safely" }
             val urls = mutableListOf<String>()
             val ranges = mutableListOf<LongRange?>()
@@ -831,13 +938,26 @@ class MediaDownloadManager(
                 ranges.add(cursor..(cursor + entry.size - 1L))
                 cursor += entry.size
             }
-            rep = rep.copy(urls = urls, byteRanges = ranges, isSingleFile = false,
-                sidxUrl = null, sidxRange = null, initRange = null)
+            rep =
+                rep.copy(
+                    urls = urls,
+                    byteRanges = ranges,
+                    isSingleFile = false,
+                    sidxUrl = null,
+                    sidxRange = null,
+                    initRange = null,
+                )
         }
 
         if (rep.isSingleFile && rep.byteRanges.isEmpty()) {
-            downloadUrlToFile(rep.urls.first(), target, referer, userAgent,
-                sessionCookieManager, allowGlobalCookieFallback) { dl, total, speed ->
+            downloadUrlToFile(
+                rep.urls.first(),
+                target,
+                referer,
+                userAgent,
+                sessionCookieManager,
+                allowGlobalCookieFallback,
+            ) { dl, total, speed ->
                 repository.updateDownloadProgress(downloadId, dl, total, speed, "DOWNLOADING", supportsResume = true)
             }
             return
@@ -846,6 +966,7 @@ class MediaDownloadManager(
         val plan = rep
         val ranges = plan.byteRanges.ifEmpty { List(plan.urls.size) { null } }
         val files = plan.urls.indices.map { File(staging, "dash_" + label + "_" + it + ".part") }
+
         fun isDone(index: Int): Boolean {
             val range = ranges.getOrNull(index)
             val file = files[index]
@@ -854,33 +975,38 @@ class MediaDownloadManager(
         }
         val stagedBytes = files.indices.filter(::isDone).sumOf { files[it].length() }
         val reporter = ProgressReporter(downloadId, stagedBytes, -1L, supportsResume = true)
-        val doneCount = java.util.concurrent.atomic.AtomicInteger(files.indices.count(::isDone))
+        val doneCount =
+            java.util.concurrent.atomic
+                .AtomicInteger(files.indices.count(::isDone))
         val doneBytes = AtomicLong(stagedBytes)
         val semaphore = Semaphore(DownloadFilePolicy.SEGMENT_CONCURRENCY)
         coroutineScope {
-            plan.urls.indices.filterNot(::isDone).map { index ->
-                async(Dispatchers.IO) {
-                    semaphore.withPermit {
-                        val range = ranges.getOrNull(index)
-                        val file = files[index]
-                        file.delete()
-                        fetchToFile(
-                            url = plan.urls[index],
-                            range = range?.let { ManifestSegmentPlanner.ByteRange(it.last - it.first + 1L, it.first) },
-                            target = file,
-                            referer = referer,
-                            userAgent = userAgent,
-                            sessionCookieManager = sessionCookieManager,
-                            allowGlobalCookieFallback = allowGlobalCookieFallback,
-                            onBytes = { delta -> reporter.add(delta) },
-                        )
-                        val count = doneCount.incrementAndGet()
-                        val bytes = doneBytes.addAndGet(file.length())
-                        reporter.totalBytes = estimateTotal(bytes, count, files.size)
-                            .coerceAtLeast(reporter.downloaded.get())
+            plan.urls.indices
+                .filterNot(::isDone)
+                .map { index ->
+                    async(Dispatchers.IO) {
+                        semaphore.withPermit {
+                            val range = ranges.getOrNull(index)
+                            val file = files[index]
+                            file.delete()
+                            fetchToFile(
+                                url = plan.urls[index],
+                                range = range?.let { ManifestSegmentPlanner.ByteRange(it.last - it.first + 1L, it.first) },
+                                target = file,
+                                referer = referer,
+                                userAgent = userAgent,
+                                sessionCookieManager = sessionCookieManager,
+                                allowGlobalCookieFallback = allowGlobalCookieFallback,
+                                onBytes = { delta -> reporter.add(delta) },
+                            )
+                            val count = doneCount.incrementAndGet()
+                            val bytes = doneBytes.addAndGet(file.length())
+                            reporter.totalBytes =
+                                estimateTotal(bytes, count, files.size)
+                                    .coerceAtLeast(reporter.downloaded.get())
+                        }
                     }
-                }
-            }.awaitAll()
+                }.awaitAll()
         }
         reporter.flush()
         if (files.any { !it.exists() || it.length() == 0L }) throw IOException("DASH representation is incomplete")
@@ -890,13 +1016,15 @@ class MediaDownloadManager(
     }
 
     private fun manifestFingerprint(value: String): String =
-        MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8))
-            .take(12).joinToString("") { byte ->
+        MessageDigest
+            .getInstance("SHA-256")
+            .digest(value.toByteArray(Charsets.UTF_8))
+            .take(12)
+            .joinToString("") { byte ->
                 (byte.toInt() and 0xff).toString(16).padStart(2, '0')
             }
 
-    private fun safeSegmentName(value: String): String =
-        value.replace(Regex("[^A-Za-z0-9_-]"), "_").take(48).ifBlank { "rep" }
+    private fun safeSegmentName(value: String): String = value.replace(Regex("[^A-Za-z0-9_-]"), "_").take(48).ifBlank { "rep" }
 
     private suspend fun downloadDashAndMux(
         downloadId: Long,
@@ -957,17 +1085,19 @@ class MediaDownloadManager(
     ): Long {
         val staging = chunkDir(downloadId).apply { if (!exists()) mkdirs() }
         var mediaUrl = playlistUrl
-        var text = withRetries {
-            fetchText(mediaUrl, referer, userAgent, sessionCookieManager, allowGlobalCookieFallback)
-                ?: throw IOException("Could not fetch HLS playlist")
-        }
+        var text =
+            withRetries {
+                fetchText(mediaUrl, referer, userAgent, sessionCookieManager, allowGlobalCookieFallback)
+                    ?: throw IOException("Could not fetch HLS playlist")
+            }
         if (text.contains("#EXT-X-STREAM-INF")) {
             mediaUrl = extractHighestVariantUrl(mediaUrl, text)
                 ?: throw IOException("Could not resolve HLS master playlist")
-            text = withRetries {
-                fetchText(mediaUrl, referer, userAgent, sessionCookieManager, allowGlobalCookieFallback)
-                    ?: throw IOException("Could not fetch selected HLS media playlist")
-            }
+            text =
+                withRetries {
+                    fetchText(mediaUrl, referer, userAgent, sessionCookieManager, allowGlobalCookieFallback)
+                        ?: throw IOException("Could not fetch selected HLS media playlist")
+                }
         }
         val plan = ManifestSegmentPlanner.parseHls(mediaUrl, text)
         val keyCache = ConcurrentHashMap<String, ByteArray>()
@@ -996,12 +1126,13 @@ class MediaDownloadManager(
         if (initUri != null && (!initFile.exists() || initFile.length() == 0L)) {
             // RFC 8216 §4.3.2.5: an encrypted EXT-X-MAP section must carry an explicit IV.
             val initKey = plan.initKey
-            val initDecryption = if (initKey != null) {
-                if (initKey.ivHex.isBlank()) throw NonRetryableDownloadException("Encrypted HLS init section without IV")
-                keyBytesFor(initKey) to hexToBytes(initKey.ivHex)
-            } else {
-                null
-            }
+            val initDecryption =
+                if (initKey != null) {
+                    if (initKey.ivHex.isBlank()) throw NonRetryableDownloadException("Encrypted HLS init section without IV")
+                    keyBytesFor(initKey) to hexToBytes(initKey.ivHex)
+                } else {
+                    null
+                }
             fetchToFile(
                 url = initUri,
                 range = plan.initRange,
@@ -1016,6 +1147,7 @@ class MediaDownloadManager(
         }
 
         val segmentFiles = plan.segments.map { File(staging, prefix + "_hls_seg_" + it.index + ".bin") }
+
         fun isSegmentDone(index: Int): Boolean {
             val segment = plan.segments[index]
             val out = segmentFiles[index]
@@ -1025,44 +1157,51 @@ class MediaDownloadManager(
         }
 
         val alreadyDone = plan.segments.indices.filter(::isSegmentDone)
-        val stagedBytes = (if (initFile.exists()) initFile.length() else 0L) +
-            alreadyDone.sumOf { segmentFiles[it].length() }
+        val stagedBytes =
+            (if (initFile.exists()) initFile.length() else 0L) +
+                alreadyDone.sumOf { segmentFiles[it].length() }
         ensureStorageFor(estimateTotal(stagedBytes, alreadyDone.size, plan.segments.size), stagedBytes)
 
         val reporter = ProgressReporter(downloadId, stagedBytes, -1L, supportsResume = true)
-        val completedSegments = java.util.concurrent.atomic.AtomicInteger(alreadyDone.size)
+        val completedSegments =
+            java.util.concurrent.atomic
+                .AtomicInteger(alreadyDone.size)
         val completedSegmentBytes = AtomicLong(alreadyDone.sumOf { segmentFiles[it].length() })
         val semaphore = Semaphore(DownloadFilePolicy.SEGMENT_CONCURRENCY)
 
         // Continuous worker pool: a slow segment no longer stalls a whole batch.
         coroutineScope {
-            plan.segments.indices.filterNot(::isSegmentDone).map { index ->
-                async(Dispatchers.IO) {
-                    semaphore.withPermit {
-                        val segment = plan.segments[index]
-                        val out = segmentFiles[index]
-                        out.delete()
-                        val decryption = keyFor(segment)
-                        val written = fetchToFile(
-                            url = segment.uri,
-                            range = segment.range,
-                            target = out,
-                            referer = referer,
-                            userAgent = userAgent,
-                            sessionCookieManager = sessionCookieManager,
-                            allowGlobalCookieFallback = allowGlobalCookieFallback,
-                            aesKey = decryption?.first,
-                            aesIv = decryption?.second,
-                            onBytes = { delta -> reporter.add(delta) },
-                        )
-                        if (written <= 0L) throw IOException("Empty HLS segment")
-                        val doneCount = completedSegments.incrementAndGet()
-                        val doneBytes = completedSegmentBytes.addAndGet(out.length())
-                        reporter.totalBytes = estimateTotal(doneBytes, doneCount, plan.segments.size)
-                            .coerceAtLeast(reporter.downloaded.get())
+            plan.segments.indices
+                .filterNot(::isSegmentDone)
+                .map { index ->
+                    async(Dispatchers.IO) {
+                        semaphore.withPermit {
+                            val segment = plan.segments[index]
+                            val out = segmentFiles[index]
+                            out.delete()
+                            val decryption = keyFor(segment)
+                            val written =
+                                fetchToFile(
+                                    url = segment.uri,
+                                    range = segment.range,
+                                    target = out,
+                                    referer = referer,
+                                    userAgent = userAgent,
+                                    sessionCookieManager = sessionCookieManager,
+                                    allowGlobalCookieFallback = allowGlobalCookieFallback,
+                                    aesKey = decryption?.first,
+                                    aesIv = decryption?.second,
+                                    onBytes = { delta -> reporter.add(delta) },
+                                )
+                            if (written <= 0L) throw IOException("Empty HLS segment")
+                            val doneCount = completedSegments.incrementAndGet()
+                            val doneBytes = completedSegmentBytes.addAndGet(out.length())
+                            reporter.totalBytes =
+                                estimateTotal(doneBytes, doneCount, plan.segments.size)
+                                    .coerceAtLeast(reporter.downloaded.get())
+                        }
                     }
-                }
-            }.awaitAll()
+                }.awaitAll()
         }
         reporter.flush()
 
@@ -1086,8 +1225,11 @@ class MediaDownloadManager(
     }
 
     /** Extrapolates a manifest's total size from the segments finished so far. */
-    private fun estimateTotal(doneBytes: Long, doneSegments: Int, totalSegments: Int): Long =
-        if (doneSegments < 2 || totalSegments <= 0) -1L else doneBytes / doneSegments * totalSegments
+    private fun estimateTotal(
+        doneBytes: Long,
+        doneSegments: Int,
+        totalSegments: Int,
+    ): Long = if (doneSegments < 2 || totalSegments <= 0) -1L else doneBytes / doneSegments * totalSegments
 
     /** Small manifest side resources only (sidx indexes); never used for media segments. */
     private fun fetchHlsBytes(
@@ -1110,7 +1252,10 @@ class MediaDownloadManager(
         }
     }
 
-    private fun validateSegmentResponse(response: okhttp3.Response, range: ManifestSegmentPlanner.ByteRange?) {
+    private fun validateSegmentResponse(
+        response: okhttp3.Response,
+        range: ManifestSegmentPlanner.ByteRange?,
+    ) {
         if (range == null) {
             if (response.code != 200) {
                 if (response.isSuccessful) {
@@ -1146,68 +1291,75 @@ class MediaDownloadManager(
         aesKey: ByteArray? = null,
         aesIv: ByteArray? = null,
         onBytes: suspend (Long) -> Unit = {},
-    ): Long = withRetries {
-        val tmp = File(target.parentFile, target.name + ".tmp")
-        tmp.delete()
-        val builder = Request.Builder().url(url).header("User-Agent", userAgent)
-        if (referer.isNotBlank()) builder.header("Referer", referer)
-        if (range != null) builder.header("Range", "bytes=" + range.offset + "-" + (range.offset + range.length - 1L))
-        var received = 0L
-        try {
-            executeWithProfileCookies(builder.build(), sessionCookieManager, allowGlobalCookieFallback).use { response ->
-                validateSegmentResponse(response, range)
-                val body = response.body ?: throw IOException("Empty segment response")
-                val cipher = if (aesKey != null && aesIv != null) {
-                    Cipher.getInstance("AES/CBC/PKCS5Padding").apply {
-                        init(Cipher.DECRYPT_MODE, SecretKeySpec(aesKey, "AES"), IvParameterSpec(aesIv))
-                    }
-                } else {
-                    null
-                }
-                FileOutputStream(tmp).use { output ->
-                    body.byteStream().use { input ->
-                        val buffer = ByteArray(64 * 1024)
-                        while (true) {
-                            val n = input.read(buffer)
-                            if (n < 0) break
-                            if (cipher != null) {
-                                cipher.update(buffer, 0, n)?.let { output.write(it) }
-                            } else {
-                                output.write(buffer, 0, n)
-                            }
-                            received += n
-                            onBytes(n.toLong())
-                            currentCoroutineContext().ensureActive()
-                        }
-                    }
-                    if (cipher != null) {
-                        val tail = try {
-                            cipher.doFinal()
-                        } catch (e: java.security.GeneralSecurityException) {
-                            throw IOException("HLS AES-128 decryption failed; refusing to save encrypted bytes", e)
-                        }
-                        output.write(tail)
-                    }
-                }
-            }
-            if (range != null && received != range.length) throw IOException("Truncated segment byte range")
-            if (!tmp.renameTo(target)) {
-                tmp.delete()
-                throw IOException("Could not atomically finalize segment")
-            }
-            received
-        } catch (e: Throwable) {
+    ): Long =
+        withRetries {
+            val tmp = File(target.parentFile, target.name + ".tmp")
             tmp.delete()
-            if (received > 0L) runCatching { onBytes(-received) }
-            throw e
+            val builder = Request.Builder().url(url).header("User-Agent", userAgent)
+            if (referer.isNotBlank()) builder.header("Referer", referer)
+            if (range != null) builder.header("Range", "bytes=" + range.offset + "-" + (range.offset + range.length - 1L))
+            var received = 0L
+            try {
+                executeWithProfileCookies(builder.build(), sessionCookieManager, allowGlobalCookieFallback).use { response ->
+                    validateSegmentResponse(response, range)
+                    val body = response.body ?: throw IOException("Empty segment response")
+                    val cipher =
+                        if (aesKey != null && aesIv != null) {
+                            Cipher.getInstance("AES/CBC/PKCS5Padding").apply {
+                                init(Cipher.DECRYPT_MODE, SecretKeySpec(aesKey, "AES"), IvParameterSpec(aesIv))
+                            }
+                        } else {
+                            null
+                        }
+                    FileOutputStream(tmp).use { output ->
+                        body.byteStream().use { input ->
+                            val buffer = ByteArray(64 * 1024)
+                            while (true) {
+                                val n = input.read(buffer)
+                                if (n < 0) break
+                                if (cipher != null) {
+                                    cipher.update(buffer, 0, n)?.let { output.write(it) }
+                                } else {
+                                    output.write(buffer, 0, n)
+                                }
+                                received += n
+                                onBytes(n.toLong())
+                                currentCoroutineContext().ensureActive()
+                            }
+                        }
+                        if (cipher != null) {
+                            val tail =
+                                try {
+                                    cipher.doFinal()
+                                } catch (e: java.security.GeneralSecurityException) {
+                                    throw IOException("HLS AES-128 decryption failed; refusing to save encrypted bytes", e)
+                                }
+                            output.write(tail)
+                        }
+                    }
+                }
+                if (range != null && received != range.length) throw IOException("Truncated segment byte range")
+                if (!tmp.renameTo(target)) {
+                    tmp.delete()
+                    throw IOException("Could not atomically finalize segment")
+                }
+                received
+            } catch (e: Throwable) {
+                tmp.delete()
+                if (received > 0L) runCatching { onBytes(-received) }
+                throw e
+            }
         }
-    }
 
     /**
      * Remuxes downloaded video (and optional separate audio) into a clean, universally playable MP4
      * using Android's native MediaExtractor + MediaMuxer without re-encoding.
      */
-    private fun remuxToMp4(videoInput: File, audioInput: File?, outputMp4: File): Boolean {
+    private fun remuxToMp4(
+        videoInput: File,
+        audioInput: File?,
+        outputMp4: File,
+    ): Boolean {
         var muxer: MediaMuxer? = null
         val videoExtractor = MediaExtractor()
         val audioExtractor = if (audioInput != null && audioInput.exists()) MediaExtractor() else null
@@ -1261,11 +1413,12 @@ class MediaDownloadManager(
                     val aTrack = audioExtractor.sampleTrackIndex
                     if (vTrack < 0 && aTrack < 0) break
 
-                    val useVideo = when {
-                        vTrack < 0 -> false
-                        aTrack < 0 -> true
-                        else -> videoExtractor.sampleTime <= audioExtractor.sampleTime
-                    }
+                    val useVideo =
+                        when {
+                            vTrack < 0 -> false
+                            aTrack < 0 -> true
+                            else -> videoExtractor.sampleTime <= audioExtractor.sampleTime
+                        }
                     val activeExtractor = if (useVideo) videoExtractor else audioExtractor
                     val activeTrack = if (useVideo) vTrack else aTrack
                     val dstTrack = if (useVideo) videoDstBySrc[activeTrack] else audioDstBySrc[activeTrack]
@@ -1339,17 +1492,20 @@ class MediaDownloadManager(
         allowGlobalCookieFallback: Boolean,
     ): Pair<Long, Boolean> {
         return runCatching {
-            val req = Request.Builder()
-                .url(url)
-                .get()
-                .header("User-Agent", userAgent)
-                .header("Range", "bytes=0-0")
-                .apply { if (referer.isNotBlank()) header("Referer", referer) }
-                .build()
+            val req =
+                Request
+                    .Builder()
+                    .url(url)
+                    .get()
+                    .header("User-Agent", userAgent)
+                    .header("Range", "bytes=0-0")
+                    .apply { if (referer.isNotBlank()) header("Referer", referer) }
+                    .build()
             executeWithProfileCookies(req, sessionCookieManager, allowGlobalCookieFallback).use { resp ->
                 if (resp.code != 206) return@use -1L to false
-                val match = Regex("^bytes\\s+0-0/(\\d+)$", RegexOption.IGNORE_CASE)
-                    .matchEntire(resp.header("Content-Range").orEmpty()) ?: return@use -1L to false
+                val match =
+                    Regex("^bytes\\s+0-0/(\\d+)$", RegexOption.IGNORE_CASE)
+                        .matchEntire(resp.header("Content-Range").orEmpty()) ?: return@use -1L to false
                 val total = match.groupValues[1].toLongOrNull() ?: return@use -1L to false
                 val bodySize = resp.body?.let { readCapped(it, 1024L).size } ?: return@use -1L to false
                 if (bodySize != 1) return@use -1L to false
@@ -1438,7 +1594,10 @@ class MediaDownloadManager(
     }
 
     /** Fails fast, before any transfer, when the device cannot hold the finished download. */
-    private fun ensureStorageFor(totalBytes: Long, alreadyStaged: Long) {
+    private fun ensureStorageFor(
+        totalBytes: Long,
+        alreadyStaged: Long,
+    ) {
         val available = runCatching { StatFs(context.filesDir.absolutePath).availableBytes }.getOrDefault(-1L)
         if (!DownloadFilePolicy.hasEnoughSpace(available, totalBytes, alreadyStaged)) {
             throw InsufficientStorageException(
@@ -1448,7 +1607,10 @@ class MediaDownloadManager(
         }
     }
 
-    private fun readCapped(body: okhttp3.ResponseBody, maxBytes: Long): ByteArray {
+    private fun readCapped(
+        body: okhttp3.ResponseBody,
+        maxBytes: Long,
+    ): ByteArray {
         val declared = body.contentLength()
         if (declared > maxBytes) throw NonRetryableDownloadException("Response exceeds $maxBytes bytes")
         body.byteStream().use { input ->
@@ -1466,7 +1628,10 @@ class MediaDownloadManager(
         }
     }
 
-    private data class PublishedFile(val uri: String, val displayName: String)
+    private data class PublishedFile(
+        val uri: String,
+        val displayName: String,
+    )
 
     /**
      * Publishes a finished file. On Android 10+ it is written to the shared Downloads
@@ -1474,29 +1639,36 @@ class MediaDownloadManager(
      * removes the pending row. Older versions write to app-specific storage with a unique
      * name and expose it through FileProvider (never a file:// URI).
      */
-    private fun publishFile(fileName: String, mimeType: String, writer: (OutputStream) -> Unit): PublishedFile {
-        val resolvedMime = DownloadFilePolicy.outputMimeType(mimeType, fileName).let {
-            if (it == "*/*") "application/octet-stream" else it
-        }
+    private fun publishFile(
+        fileName: String,
+        mimeType: String,
+        writer: (OutputStream) -> Unit,
+    ): PublishedFile {
+        val resolvedMime =
+            DownloadFilePolicy.outputMimeType(mimeType, fileName).let {
+                if (it == "*/*") "application/octet-stream" else it
+            }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val resolver = context.contentResolver
-            val values = ContentValues().apply {
-                put(MediaStore.Downloads.DISPLAY_NAME, fileName)
-                put(MediaStore.Downloads.MIME_TYPE, resolvedMime)
-                put(MediaStore.Downloads.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/$DOWNLOAD_FOLDER")
-                put(MediaStore.Downloads.IS_PENDING, 1)
-            }
+            val values =
+                ContentValues().apply {
+                    put(MediaStore.Downloads.DISPLAY_NAME, fileName)
+                    put(MediaStore.Downloads.MIME_TYPE, resolvedMime)
+                    put(MediaStore.Downloads.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/$DOWNLOAD_FOLDER")
+                    put(MediaStore.Downloads.IS_PENDING, 1)
+                }
             val uri = runCatching { resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) }.getOrNull()
             if (uri != null) {
                 try {
                     val stream = resolver.openOutputStream(uri) ?: throw IOException("Cannot open MediaStore output")
                     stream.use(writer)
                     resolver.update(uri, ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }, null, null)
-                    val finalName = runCatching {
-                        resolver.query(uri, arrayOf(MediaStore.Downloads.DISPLAY_NAME), null, null, null)?.use { cursor ->
-                            if (cursor.moveToFirst()) cursor.getString(0) else null
-                        }
-                    }.getOrNull() ?: fileName
+                    val finalName =
+                        runCatching {
+                            resolver.query(uri, arrayOf(MediaStore.Downloads.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                                if (cursor.moveToFirst()) cursor.getString(0) else null
+                            }
+                        }.getOrNull() ?: fileName
                     return PublishedFile(uri.toString(), finalName)
                 } catch (e: Exception) {
                     runCatching { resolver.delete(uri, null, null) }
@@ -1505,8 +1677,9 @@ class MediaDownloadManager(
                 }
             }
         }
-        val root = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
-            ?: File(context.filesDir, "downloads")
+        val root =
+            context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
+                ?: File(context.filesDir, "downloads")
         val dir = File(root, DOWNLOAD_FOLDER).apply { if (!exists()) mkdirs() }
         val finalName = DownloadFilePolicy.uniqueFileName(fileName) { File(dir, it).exists() }
         val file = File(dir, finalName)
@@ -1519,7 +1692,11 @@ class MediaDownloadManager(
         return PublishedFile(DownloadFileAccess.shareableUriForFile(context, file).toString(), finalName)
     }
 
-    private fun publishFromFile(source: File, fileName: String, mimeType: String): PublishedFile =
+    private fun publishFromFile(
+        source: File,
+        fileName: String,
+        mimeType: String,
+    ): PublishedFile =
         publishFile(fileName, mimeType) { output ->
             FileInputStream(source).use { input -> input.copyTo(output, 64 * 1024) }
         }
@@ -1556,24 +1733,31 @@ class MediaDownloadManager(
     ) {
         withRetries {
             val existing = if (file.exists()) file.length() else 0L
-            val req = Request.Builder()
-                .url(url)
-                .header("User-Agent", userAgent)
-                .apply {
-                    if (referer.isNotBlank()) header("Referer", referer)
-                    if (existing > 0L) header("Range", "bytes=$existing-")
-                }
-                .build()
+            val req =
+                Request
+                    .Builder()
+                    .url(url)
+                    .header("User-Agent", userAgent)
+                    .apply {
+                        if (referer.isNotBlank()) header("Referer", referer)
+                        if (existing > 0L) header("Range", "bytes=$existing-")
+                    }.build()
             executeWithProfileCookies(req, sessionCookieManager, allowGlobalCookieFallback).use { resp ->
                 if (existing > 0L && resp.code == 416) {
                     // Already complete when the server reports exactly the staged size.
-                    val total = resp.header("Content-Range").orEmpty().substringAfter('/', "").toLongOrNull()
+                    val total =
+                        resp
+                            .header("Content-Range")
+                            .orEmpty()
+                            .substringAfter('/', "")
+                            .toLongOrNull()
                     if (total != null && total == existing) return@withRetries
                     file.delete()
                     throw IOException("Stale partial file discarded")
                 }
-                val append = existing > 0L && resp.code == 206 &&
-                    resp.header("Content-Range").orEmpty().startsWith("bytes $existing-", ignoreCase = true)
+                val append =
+                    existing > 0L && resp.code == 206 &&
+                        resp.header("Content-Range").orEmpty().startsWith("bytes $existing-", ignoreCase = true)
                 if (!append && !resp.isSuccessful) throw HttpStatusException(resp.code)
                 if (!append && resp.code == 206) throw NonRetryableDownloadException("Unexpected partial response")
                 val body = resp.body ?: throw IOException("Empty response body")
@@ -1634,17 +1818,18 @@ class MediaDownloadManager(
         userAgent: String,
         sessionCookieManager: CookieManager?,
         allowGlobalCookieFallback: Boolean,
-    ): String? {
-        return runCatching {
+    ): String? =
+        runCatching {
             val cookie = resolveCookieHeader(url, sessionCookieManager, allowGlobalCookieFallback)
-            val req = Request.Builder()
-                .url(url)
-                .header("User-Agent", userAgent)
-                .apply {
-                    if (referer.isNotBlank()) header("Referer", referer)
-                    if (cookie.isNotBlank()) header("Cookie", cookie)
-                }
-                .build()
+            val req =
+                Request
+                    .Builder()
+                    .url(url)
+                    .header("User-Agent", userAgent)
+                    .apply {
+                        if (referer.isNotBlank()) header("Referer", referer)
+                        if (cookie.isNotBlank()) header("Cookie", cookie)
+                    }.build()
             executeWithProfileCookies(req, sessionCookieManager, allowGlobalCookieFallback).use { resp ->
                 if (resp.isSuccessful) {
                     resp.body?.let { body ->
@@ -1656,7 +1841,6 @@ class MediaDownloadManager(
                 }
             }
         }.getOrNull()
-    }
 
     private fun fetchBytes(
         url: String,
@@ -1664,28 +1848,31 @@ class MediaDownloadManager(
         userAgent: String,
         sessionCookieManager: CookieManager?,
         allowGlobalCookieFallback: Boolean,
-    ): ByteArray? {
-        return runCatching {
+    ): ByteArray? =
+        runCatching {
             val cookie = resolveCookieHeader(url, sessionCookieManager, allowGlobalCookieFallback)
-            val req = Request.Builder()
-                .url(url)
-                .header("User-Agent", userAgent)
-                .apply {
-                    if (referer.isNotBlank()) header("Referer", referer)
-                    if (cookie.isNotBlank()) header("Cookie", cookie)
-                }
-                .build()
+            val req =
+                Request
+                    .Builder()
+                    .url(url)
+                    .header("User-Agent", userAgent)
+                    .apply {
+                        if (referer.isNotBlank()) header("Referer", referer)
+                        if (cookie.isNotBlank()) header("Cookie", cookie)
+                    }.build()
             executeWithProfileCookies(req, sessionCookieManager, allowGlobalCookieFallback).use { resp ->
                 if (resp.isSuccessful) resp.body?.let { readCapped(it, MAX_KEY_BYTES) } else null
             }
         }.getOrNull()
-    }
 
     /**
      * Picks the best HLS variant: highest resolution first, then highest bandwidth, so a
      * high-bitrate low-resolution rendition never wins over real HD.
      */
-    private fun extractHighestVariantUrl(masterUrl: String, text: String): String? {
+    private fun extractHighestVariantUrl(
+        masterUrl: String,
+        text: String,
+    ): String? {
         val base = Uri.parse(masterUrl)
         val lines = text.lines().map { it.trim() }
         var bestHeight = -1
@@ -1695,8 +1882,18 @@ class MediaDownloadManager(
         while (i < lines.size) {
             if (lines[i].startsWith("#EXT-X-STREAM-INF:")) {
                 val attrs = lines[i]
-                val bw = Regex("(?<![A-Z-])BANDWIDTH=(\\d+)").find(attrs)?.groupValues?.getOrNull(1)?.toLongOrNull() ?: 0L
-                val height = Regex("RESOLUTION=\\d+x(\\d+)").find(attrs)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 0
+                val bw =
+                    Regex("(?<![A-Z-])BANDWIDTH=(\\d+)")
+                        .find(attrs)
+                        ?.groupValues
+                        ?.getOrNull(1)
+                        ?.toLongOrNull() ?: 0L
+                val height =
+                    Regex("RESOLUTION=\\d+x(\\d+)")
+                        .find(attrs)
+                        ?.groupValues
+                        ?.getOrNull(1)
+                        ?.toIntOrNull() ?: 0
                 var j = i + 1
                 while (j < lines.size && (lines[j].isBlank() || lines[j].startsWith("#"))) j++
                 if (j < lines.size && (height > bestHeight || (height == bestHeight && bw >= bestBw))) {
@@ -1712,9 +1909,17 @@ class MediaDownloadManager(
         return bestUrl
     }
 
-    private fun resolveUrl(base: Uri, relative: String): String {
+    private fun resolveUrl(
+        base: Uri,
+        relative: String,
+    ): String {
         if (relative.startsWith("http://") || relative.startsWith("https://")) return relative
-        return runCatching { java.net.URI(base.toString()).resolve(relative).toString() }.getOrDefault(relative)
+        return runCatching {
+            java.net
+                .URI(base.toString())
+                .resolve(relative)
+                .toString()
+        }.getOrDefault(relative)
     }
 
     /**
@@ -1732,21 +1937,25 @@ class MediaDownloadManager(
 
         var previouslyInjectedHeaderNames = emptySet<String>()
         repeat(10) { redirectCount ->
-            val cookie = resolveCookieHeader(
-                request.url.toString(),
-                sessionCookieManager,
-                allowGlobalCookieFallback,
-            )
-            val requestWithCookies = request.newBuilder()
-                .removeHeader("Cookie")
-                .apply { if (cookie.isNotBlank()) header("Cookie", cookie) }
-                .build()
-            val execution = MediaRequestHeaderExecution.execute(
-                client = client,
-                baseRequest = requestWithCookies,
-                contextsByOrigin = MediaRequestHeaderContextElement.currentContexts(),
-                previouslyInjectedHeaderNames = previouslyInjectedHeaderNames,
-            )
+            val cookie =
+                resolveCookieHeader(
+                    request.url.toString(),
+                    sessionCookieManager,
+                    allowGlobalCookieFallback,
+                )
+            val requestWithCookies =
+                request
+                    .newBuilder()
+                    .removeHeader("Cookie")
+                    .apply { if (cookie.isNotBlank()) header("Cookie", cookie) }
+                    .build()
+            val execution =
+                MediaRequestHeaderExecution.execute(
+                    client = client,
+                    baseRequest = requestWithCookies,
+                    contextsByOrigin = MediaRequestHeaderContextElement.currentContexts(),
+                    previouslyInjectedHeaderNames = previouslyInjectedHeaderNames,
+                )
             val response = execution.response
             val location = response.header("Location")
             if (response.code !in redirectCodes || location.isNullOrBlank()) return response
@@ -1762,14 +1971,16 @@ class MediaDownloadManager(
                 throw ProtocolException("Too many redirects")
             }
 
-            val next = MediaRequestRedirectPolicy.nextRequest(
-                response = response,
-                target = target,
-                resolveCookiePerHop = true,
-            ) ?: return response
+            val next =
+                MediaRequestRedirectPolicy.nextRequest(
+                    response = response,
+                    target = target,
+                    resolveCookiePerHop = true,
+                ) ?: return response
 
-            val sameOrigin = MediaRequestHeaderPolicy.originForUrl(response.request.url.toString()) ==
-                MediaRequestHeaderPolicy.originForUrl(target.toString())
+            val sameOrigin =
+                MediaRequestHeaderPolicy.originForUrl(response.request.url.toString()) ==
+                    MediaRequestHeaderPolicy.originForUrl(target.toString())
             previouslyInjectedHeaderNames = if (sameOrigin) execution.injectedHeaderNames else emptySet()
             response.close()
             request = next
@@ -1787,23 +1998,49 @@ class MediaDownloadManager(
         return runCatching { manager.getCookie(url).orEmpty() }.getOrDefault("")
     }
 
-    private fun chunkDir(downloadId: Long): File =
-        File(context.filesDir, "salvia_download_staging/$downloadId")
+    private fun chunkDir(downloadId: Long): File = File(context.filesDir, "salvia_download_staging/$downloadId")
 
-    private fun sanitizeFileName(rawName: String, quality: MediaQualityOption): String {
-        val ext = when {
-            quality.isHls || quality.isDash ->
-                if (quality.mimeType.startsWith("audio/") || quality.resolutionHeight == 0 &&
-                    quality.label.contains("audio", ignoreCase = true)
-                ) "m4a" else "mp4"
-            quality.format.equals("WEBM", true) -> "webm"
-            quality.format.equals("M4A", true) -> "m4a"
-            quality.format.equals("MP3", true) -> "mp3"
-            quality.format.equals("MP4", true) || quality.mimeType.startsWith("video/") -> "mp4"
-            quality.format.isNotBlank() && quality.format.length <= 5 &&
-                quality.format.all { it.isLetterOrDigit() } -> quality.format.lowercase()
-            else -> "mp4"
-        }
+    private fun sanitizeFileName(
+        rawName: String,
+        quality: MediaQualityOption,
+    ): String {
+        val ext =
+            when {
+                quality.isHls || quality.isDash -> {
+                    if (quality.mimeType.startsWith("audio/") || quality.resolutionHeight == 0 &&
+                        quality.label.contains("audio", ignoreCase = true)
+                    ) {
+                        "m4a"
+                    } else {
+                        "mp4"
+                    }
+                }
+
+                quality.format.equals("WEBM", true) -> {
+                    "webm"
+                }
+
+                quality.format.equals("M4A", true) -> {
+                    "m4a"
+                }
+
+                quality.format.equals("MP3", true) -> {
+                    "mp3"
+                }
+
+                quality.format.equals("MP4", true) || quality.mimeType.startsWith("video/") -> {
+                    "mp4"
+                }
+
+                quality.format.isNotBlank() && quality.format.length <= 5 &&
+                    quality.format.all { it.isLetterOrDigit() } -> {
+                    quality.format.lowercase()
+                }
+
+                else -> {
+                    "mp4"
+                }
+            }
         return DownloadFilePolicy.sanitizeFileName(
             rawName = rawName,
             defaultExtension = ext,

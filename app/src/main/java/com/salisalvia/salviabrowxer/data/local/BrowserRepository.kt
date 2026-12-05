@@ -3,12 +3,16 @@ package com.salisalvia.salviabrowxer.data.local
 import com.salisalvia.salviabrowxer.engine.ExtensionEngine
 import kotlinx.coroutines.flow.Flow
 
-class BrowserRepository(private val db: BrowserDatabase) {
+class BrowserRepository(
+    private val db: BrowserDatabase,
+) {
     private val bookmarkDao = db.bookmarkDao()
     private val historyDao = db.historyDao()
     private val extensionDao = db.extensionDao()
     private val downloadDao = db.downloadDao()
     private val adBlockRuleDao = db.adBlockRuleDao()
+    private val tabSessionDao = db.tabSessionDao()
+    private val recentlyClosedTabDao = db.recentlyClosedTabDao()
 
     val bookmarks: Flow<List<BookmarkEntity>> = bookmarkDao.getAllBookmarks()
     val history: Flow<List<HistoryEntity>> = historyDao.getRecentHistory()
@@ -37,7 +41,31 @@ class BrowserRepository(private val db: BrowserDatabase) {
 
     fun isBookmarked(url: String): Flow<Boolean> = bookmarkDao.isBookmarked(url)
 
-    suspend fun addBookmark(title: String, url: String, category: String = "Bookmarks", pinned: Boolean = false) {
+    fun getRootBookmarks(): Flow<List<BookmarkEntity>> = bookmarkDao.getRootBookmarks()
+
+    fun getBookmarksInFolder(parentId: Long): Flow<List<BookmarkEntity>> = bookmarkDao.getBookmarksInFolder(parentId)
+
+    suspend fun createBookmarkFolder(
+        name: String,
+        parentId: Long? = null,
+    ): Long {
+        val entity =
+            BookmarkEntity(
+                title = name,
+                url = "",
+                category = "Folder",
+                parentId = parentId,
+                isFolder = true,
+            )
+        return bookmarkDao.insert(entity)
+    }
+
+    suspend fun addBookmark(
+        title: String,
+        url: String,
+        category: String = "Bookmarks",
+        pinned: Boolean = false,
+    ) {
         // De-duplicate by URL: re-adding an existing bookmark updates it instead of cloning it.
         val existing = bookmarkDao.findByUrl(url)
         if (existing != null) {
@@ -64,7 +92,10 @@ class BrowserRepository(private val db: BrowserDatabase) {
 
     suspend fun removeBookmarkById(id: Long) = bookmarkDao.deleteById(id)
 
-    suspend fun recordHistory(title: String, url: String) {
+    suspend fun recordHistory(
+        title: String,
+        url: String,
+    ) {
         if (url.isBlank() || url.startsWith("about:") || url.startsWith("salvia://")) return
         if (url.startsWith("data:") || url.startsWith("javascript:")) return
         // A revisit moves the entry to the top instead of creating a duplicate row.
@@ -77,9 +108,15 @@ class BrowserRepository(private val db: BrowserDatabase) {
 
     suspend fun clearHistory() = historyDao.clearAll()
 
-    suspend fun setExtensionEnabled(id: String, enabled: Boolean) = extensionDao.setEnabled(id, enabled)
+    suspend fun setExtensionEnabled(
+        id: String,
+        enabled: Boolean,
+    ) = extensionDao.setEnabled(id, enabled)
 
-    suspend fun setExtensionInstalled(id: String, installed: Boolean) = extensionDao.setInstalled(id, installed)
+    suspend fun setExtensionInstalled(
+        id: String,
+        installed: Boolean,
+    ) = extensionDao.setInstalled(id, installed)
 
     suspend fun saveCustomExtension(extension: ExtensionEntity) = extensionDao.upsert(extension)
 
@@ -87,30 +124,27 @@ class BrowserRepository(private val db: BrowserDatabase) {
 
     suspend fun getDownloadById(id: Long): DownloadEntity? = downloadDao.getById(id)
 
-    suspend fun saveMediaRequestContext(context: MediaDownloadRequestContextEntity) =
-        downloadDao.upsertMediaRequestContext(context)
+    suspend fun saveMediaRequestContext(context: MediaDownloadRequestContextEntity) = downloadDao.upsertMediaRequestContext(context)
 
     suspend fun getMediaRequestContext(downloadId: Long): MediaDownloadRequestContextEntity? =
         downloadDao.getMediaRequestContext(downloadId, System.currentTimeMillis())
 
-    suspend fun deleteMediaRequestContext(downloadId: Long) =
-        downloadDao.deleteMediaRequestContext(downloadId)
+    suspend fun deleteMediaRequestContext(downloadId: Long) = downloadDao.deleteMediaRequestContext(downloadId)
 
-    suspend fun cleanupExpiredMediaRequestContexts() =
-        downloadDao.deleteExpiredMediaRequestContexts(System.currentTimeMillis())
+    suspend fun cleanupExpiredMediaRequestContexts() = downloadDao.deleteExpiredMediaRequestContexts(System.currentTimeMillis())
 
     suspend fun getIncognitoDownloads(): List<DownloadEntity> = downloadDao.getIncognitoDownloads()
 
     suspend fun deleteIncognitoDownloads() = downloadDao.deleteIncognitoDownloads()
 
-    suspend fun getPendingNormalDownloads(): List<DownloadEntity> =
-        downloadDao.getPendingNormalDownloads()
+    suspend fun getPendingNormalDownloads(): List<DownloadEntity> = downloadDao.getPendingNormalDownloads()
 
-    suspend fun markInterruptedDownloadQueued(id: Long): Int =
-        downloadDao.markInterruptedQueued(id)
+    suspend fun markInterruptedDownloadQueued(id: Long): Int = downloadDao.markInterruptedQueued(id)
 
-    suspend fun updateDownloadStatusIfNonTerminal(id: Long, status: String): Int =
-        downloadDao.updateNonTerminalStatus(id, status)
+    suspend fun updateDownloadStatusIfNonTerminal(
+        id: Long,
+        status: String,
+    ): Int = downloadDao.updateNonTerminalStatus(id, status)
 
     suspend fun insertDownload(download: DownloadEntity): Long = downloadDao.insert(download)
 
@@ -124,25 +158,65 @@ class BrowserRepository(private val db: BrowserDatabase) {
         supportsResume: Boolean = false,
     ) = downloadDao.updateProgress(id, downloaded, total, speedBytesPerSec, status, localUri, supportsResume)
 
-    suspend fun setSystemDownloadId(id: Long, sysId: Long) = downloadDao.setSystemDownloadId(id, sysId)
+    suspend fun setSystemDownloadId(
+        id: Long,
+        sysId: Long,
+    ) = downloadDao.setSystemDownloadId(id, sysId)
 
-    suspend fun updateDownloadStatus(id: Long, status: String) = downloadDao.updateStatus(id, status)
+    suspend fun updateDownloadStatus(
+        id: Long,
+        status: String,
+    ) = downloadDao.updateStatus(id, status)
 
     suspend fun deleteDownload(id: Long) = downloadDao.deleteById(id)
 
-    suspend fun updateDownloadFileName(id: Long, fileName: String) = downloadDao.updateFileName(id, fileName)
+    suspend fun updateDownloadFileName(
+        id: Long,
+        fileName: String,
+    ) = downloadDao.updateFileName(id, fileName)
 
     suspend fun clearFinishedDownloads() = downloadDao.clearFinished()
 
-    suspend fun addAdBlockRule(pattern: String, isWhitelist: Boolean) {
+    // --- Tab sessions (Wave 1) ---
+
+    suspend fun saveTabSessions(tabs: List<TabSessionEntity>) {
+        tabSessionDao.deleteAll()
+        tabSessionDao.upsertAll(tabs)
+    }
+
+    suspend fun loadTabSessions(): List<TabSessionEntity> = tabSessionDao.getAllTabs()
+
+    suspend fun clearTabSessions() = tabSessionDao.deleteAll()
+
+    suspend fun recordRecentlyClosed(tab: RecentlyClosedTabEntity) {
+        recentlyClosedTabDao.insert(tab)
+        recentlyClosedTabDao.deleteOlderThan(System.currentTimeMillis() - 7L * 24 * 60 * 60 * 1000)
+    }
+
+    suspend fun getRecentlyClosedTabs(): List<RecentlyClosedTabEntity> = recentlyClosedTabDao.getRecent()
+
+    suspend fun clearRecentlyClosedTabs() = recentlyClosedTabDao.clearAll()
+
+    suspend fun removeRecentlyClosedTab(id: Long) = recentlyClosedTabDao.deleteById(id)
+
+    suspend fun addAdBlockRule(
+        pattern: String,
+        isWhitelist: Boolean,
+    ) {
         adBlockRuleDao.insert(AdBlockRuleEntity(pattern = pattern.trim(), isWhitelist = isWhitelist))
     }
 
-    suspend fun removeAdBlockRuleByPattern(pattern: String, isWhitelist: Boolean) {
+    suspend fun removeAdBlockRuleByPattern(
+        pattern: String,
+        isWhitelist: Boolean,
+    ) {
         adBlockRuleDao.deleteByPattern(pattern.trim(), isWhitelist)
     }
 
-    suspend fun toggleAdBlockRule(id: Long, enabled: Boolean) = adBlockRuleDao.setEnabled(id, enabled)
+    suspend fun toggleAdBlockRule(
+        id: Long,
+        enabled: Boolean,
+    ) = adBlockRuleDao.setEnabled(id, enabled)
 
     suspend fun deleteAdBlockRule(id: Long) = adBlockRuleDao.deleteById(id)
 

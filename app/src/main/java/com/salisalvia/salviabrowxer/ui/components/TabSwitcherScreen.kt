@@ -48,27 +48,28 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.salisalvia.salviabrowxer.R
+import com.salisalvia.salviabrowxer.data.local.RecentlyClosedTabEntity
 import com.salisalvia.salviabrowxer.ui.BrowserTab
 import com.salisalvia.salviabrowxer.ui.i18n.LocalAppStrings
 import com.salisalvia.salviabrowxer.ui.theme.ChromeSilver
@@ -77,11 +78,11 @@ import com.salisalvia.salviabrowxer.ui.theme.EmeraldShield
 import com.salisalvia.salviabrowxer.ui.theme.JetBrainsMonoFontFamily
 import com.salisalvia.salviabrowxer.ui.theme.NebulaMagenta
 import com.salisalvia.salviabrowxer.ui.theme.ObsidianSurface
+import com.salisalvia.salviabrowxer.ui.theme.SalviaMotion
 import com.salisalvia.salviabrowxer.ui.theme.SapphireBlue
 import com.salisalvia.salviabrowxer.ui.theme.SapphireGlow
 import com.salisalvia.salviabrowxer.ui.theme.StarlightWhite
 import com.salisalvia.salviabrowxer.ui.theme.StealthViolet
-import com.salisalvia.salviabrowxer.ui.theme.SalviaMotion
 import com.salisalvia.salviabrowxer.ui.theme.rememberReduceMotion
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -96,6 +97,9 @@ fun TabSwitcherScreen(
     onNewTab: (isIncognito: Boolean) -> Unit,
     onCloseAllIncognito: () -> Unit,
     onDismiss: () -> Unit,
+    recentlyClosedTabs: List<com.salisalvia.salviabrowxer.data.local.RecentlyClosedTabEntity> = emptyList(),
+    onReopenRecentlyClosed: (com.salisalvia.salviabrowxer.data.local.RecentlyClosedTabEntity) -> Unit = {},
+    onTogglePinTab: (String) -> Unit = {},
 ) {
     BackHandler(onBack = onDismiss)
     val s = LocalAppStrings.current
@@ -111,16 +115,18 @@ fun TabSwitcherScreen(
 
     CosmicSpaceBackdrop(isIncognito = showIncognitoOnly) {
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .statusBarsPadding()
-                .navigationBarsPadding(),
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .navigationBarsPadding(),
         ) {
             // Top Header
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
@@ -139,15 +145,17 @@ fun TabSwitcherScreen(
 
             // Salvia segmented filter — local state and original test tags are preserved.
             SalviaSegmented(
-                labels = listOf(
-                    String.format(s.normalTabsSegmentFormat, normalTabs.size),
-                    String.format(s.incognitoTabsSegmentFormat, incognitoTabs.size),
-                ),
+                labels =
+                    listOf(
+                        String.format(s.normalTabsSegmentFormat, normalTabs.size),
+                        String.format(s.incognitoTabsSegmentFormat, incognitoTabs.size),
+                    ),
                 selectedIndex = if (showIncognitoOnly) 1 else 0,
                 onSelect = { showIncognitoOnly = it == 1 },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp),
                 icons = listOf(Icons.Default.Language, Icons.Default.VisibilityOff),
                 itemTestTags = listOf("segment_normal_tabs", "segment_incognito_tabs"),
             )
@@ -156,10 +164,11 @@ fun TabSwitcherScreen(
 
             if (displayedTabs.isEmpty()) {
                 Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .padding(24.dp),
+                    modifier =
+                        Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .padding(24.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Column(
@@ -171,9 +180,10 @@ fun TabSwitcherScreen(
                                 painter = painterResource(id = R.drawable.salvia_prism_rings_alpha),
                                 contentDescription = null,
                                 contentScale = ContentScale.Fit,
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .alpha(0.75f),
+                                modifier =
+                                    Modifier
+                                        .fillMaxSize()
+                                        .alpha(0.75f),
                             )
                             Icon(
                                 imageVector = if (showIncognitoOnly) Icons.Default.VisibilityOff else Icons.Default.Language,
@@ -188,10 +198,11 @@ fun TabSwitcherScreen(
                         )
                         Button(
                             onClick = { onNewTab(showIncognitoOnly) },
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = if (showIncognitoOnly) StealthViolet else SapphireBlue,
-                                contentColor = StarlightWhite,
-                            ),
+                            colors =
+                                ButtonDefaults.buttonColors(
+                                    containerColor = if (showIncognitoOnly) StealthViolet else SapphireBlue,
+                                    contentColor = StarlightWhite,
+                                ),
                         ) {
                             Icon(Icons.Default.Add, contentDescription = null)
                             Spacer(modifier = Modifier.width(6.dp))
@@ -218,6 +229,48 @@ fun TabSwitcherScreen(
                 }
             }
 
+            // Recently closed tabs
+            if (recentlyClosedTabs.isNotEmpty() && !showIncognitoOnly) {
+                Column(
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                ) {
+                    Text(
+                        text = "Recently closed",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    recentlyClosedTabs.take(5).forEach { closed ->
+                        Row(
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onReopenRecentlyClosed(closed) }
+                                    .padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Language,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = closed.title,
+                                style = MaterialTheme.typography.bodySmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
+                }
+            }
+
             // Bottom Frosted Glass Actions Dock
             Surface(
                 tonalElevation = 0.dp,
@@ -228,21 +281,24 @@ fun TabSwitcherScreen(
                 Column(modifier = Modifier.fillMaxWidth()) {
                     PrismHairline(isIncognito = showIncognitoOnly)
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         Button(
                             onClick = { onNewTab(false) },
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = ElectricCyan,
-                                contentColor = Color(0xFF031524),
-                            ),
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(48.dp)
-                                .testTag("new_normal_tab_button"),
+                            colors =
+                                ButtonDefaults.buttonColors(
+                                    containerColor = ElectricCyan,
+                                    contentColor = Color(0xFF031524),
+                                ),
+                            modifier =
+                                Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .testTag("new_normal_tab_button"),
                         ) {
                             Icon(Icons.Default.Add, contentDescription = null)
                             Spacer(modifier = Modifier.width(6.dp))
@@ -251,10 +307,11 @@ fun TabSwitcherScreen(
 
                         OutlinedButton(
                             onClick = { onNewTab(true) },
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(48.dp)
-                                .testTag("new_incognito_tab_button"),
+                            modifier =
+                                Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .testTag("new_incognito_tab_button"),
                         ) {
                             Icon(Icons.Default.VisibilityOff, contentDescription = null, tint = StealthViolet)
                             Spacer(modifier = Modifier.width(6.dp))
@@ -264,11 +321,12 @@ fun TabSwitcherScreen(
                         if (incognitoTabs.isNotEmpty()) {
                             IconButton(
                                 onClick = onCloseAllIncognito,
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(MaterialTheme.colorScheme.error.copy(alpha = 0.14f))
-                                    .testTag("burn_incognito_tabs_button"),
+                                modifier =
+                                    Modifier
+                                        .size(48.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(MaterialTheme.colorScheme.error.copy(alpha = 0.14f))
+                                        .testTag("burn_incognito_tabs_button"),
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.DeleteSweep,
@@ -298,60 +356,78 @@ private fun TabGridCard(
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
     val reduceMotion = rememberReduceMotion()
-    val targetBorder = when {
-        isActive && tab.isIncognito -> StealthViolet
-        isActive -> ElectricCyan
-        else -> SapphireGlow.copy(alpha = 0.35f)
-    }
+    val targetBorder =
+        when {
+            isActive && tab.isIncognito -> StealthViolet
+            isActive -> ElectricCyan
+            else -> SapphireGlow.copy(alpha = 0.35f)
+        }
     val borderColor by animateColorAsState(
         targetValue = targetBorder,
         animationSpec = if (reduceMotion) tween(SalviaMotion.Duration.Micro) else SalviaMotion.move(SalviaMotion.Duration.Short),
         label = "tab_border",
     )
-    val cardBrush = when {
-        !isDark && tab.isIncognito -> Brush.verticalGradient(listOf(Color(0xFFEDE9FE), Color(0xFFF5F3FF)))
-        !isDark -> Brush.verticalGradient(listOf(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.colorScheme.surface))
-        tab.isIncognito -> Brush.verticalGradient(listOf(Color(0xFF1A1038).copy(alpha = 0.85f), Color(0xFF0B061C).copy(alpha = 0.90f)))
-        else -> Brush.verticalGradient(listOf(Color(0xFF0A1436).copy(alpha = 0.84f), ObsidianSurface.copy(alpha = 0.88f)))
-    }
+    val cardBrush =
+        when {
+            !isDark && tab.isIncognito -> Brush.verticalGradient(listOf(Color(0xFFEDE9FE), Color(0xFFF5F3FF)))
+            !isDark -> Brush.verticalGradient(listOf(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.colorScheme.surface))
+            tab.isIncognito -> Brush.verticalGradient(listOf(Color(0xFF1A1038).copy(alpha = 0.85f), Color(0xFF0B061C).copy(alpha = 0.90f)))
+            else -> Brush.verticalGradient(listOf(Color(0xFF0A1436).copy(alpha = 0.84f), ObsidianSurface.copy(alpha = 0.88f)))
+        }
 
     Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(156.dp)
-            .onSizeChanged { cardWidthPx = it.width.toFloat() }
-            .graphicsLayer {
-                translationX = swipeOffset.value
-                alpha = if (cardWidthPx > 0f) {
-                    1f - (abs(swipeOffset.value) / cardWidthPx).coerceIn(0f, 1f) * 0.28f
-                } else 1f
-            }
-            .pointerInput(tab.id, cardWidthPx) {
-                detectHorizontalDragGestures(
-                    onHorizontalDrag = { change, dragAmount ->
-                        change.consume()
-                        scope.launch {
-                            swipeOffset.snapTo(
-                                (swipeOffset.value + dragAmount).coerceIn(-cardWidthPx, cardWidthPx),
-                            )
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .height(156.dp)
+                .onSizeChanged { cardWidthPx = it.width.toFloat() }
+                .graphicsLayer {
+                    translationX = swipeOffset.value
+                    alpha =
+                        if (cardWidthPx > 0f) {
+                            1f - (abs(swipeOffset.value) / cardWidthPx).coerceIn(0f, 1f) * 0.28f
+                        } else {
+                            1f
                         }
-                    },
-                    onDragEnd = {
-                        val distance = swipeOffset.value
-                        if (cardWidthPx > 0f && abs(distance) >= cardWidthPx * 0.35f) {
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                }.pointerInput(tab.id, cardWidthPx) {
+                    detectHorizontalDragGestures(
+                        onHorizontalDrag = { change, dragAmount ->
+                            change.consume()
                             scope.launch {
-                                if (reduceMotion) {
-                                    onClose()
-                                } else {
-                                    swipeOffset.animateTo(
-                                        targetValue = sign(distance) * cardWidthPx * 1.15f,
-                                        animationSpec = SalviaMotion.exit(150),
-                                    )
-                                    onClose()
+                                swipeOffset.snapTo(
+                                    (swipeOffset.value + dragAmount).coerceIn(-cardWidthPx, cardWidthPx),
+                                )
+                            }
+                        },
+                        onDragEnd = {
+                            val distance = swipeOffset.value
+                            if (cardWidthPx > 0f && abs(distance) >= cardWidthPx * 0.35f) {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                scope.launch {
+                                    if (reduceMotion) {
+                                        onClose()
+                                    } else {
+                                        swipeOffset.animateTo(
+                                            targetValue = sign(distance) * cardWidthPx * 1.15f,
+                                            animationSpec = SalviaMotion.exit(150),
+                                        )
+                                        onClose()
+                                    }
+                                }
+                            } else {
+                                scope.launch {
+                                    if (reduceMotion) {
+                                        swipeOffset.snapTo(0f)
+                                    } else {
+                                        swipeOffset.animateTo(
+                                            targetValue = 0f,
+                                            animationSpec = SalviaMotion.settle(),
+                                        )
+                                    }
                                 }
                             }
-                        } else {
+                        },
+                        onDragCancel = {
                             scope.launch {
                                 if (reduceMotion) {
                                     swipeOffset.snapTo(0f)
@@ -362,43 +438,33 @@ private fun TabGridCard(
                                     )
                                 }
                             }
-                        }
-                    },
-                    onDragCancel = {
-                        scope.launch {
-                            if (reduceMotion) {
-                                swipeOffset.snapTo(0f)
-                            } else {
-                                swipeOffset.animateTo(
-                                    targetValue = 0f,
-                                    animationSpec = SalviaMotion.settle(),
-                                )
-                            }
-                        }
-                    },
-                )
-            }
-            .clip(RoundedCornerShape(20.dp))
-            .background(cardBrush)
-            .border(
-                width = if (isActive) 1.8.dp else 1.dp,
-                brush = if (isActive) {
-                    Brush.linearGradient(
-                        if (tab.isIncognito) listOf(StealthViolet, NebulaMagenta, ChromeSilver)
-                        else listOf(ElectricCyan, SapphireGlow, NebulaMagenta),
+                        },
                     )
-                } else {
-                    Brush.linearGradient(listOf(borderColor, borderColor.copy(alpha = 0.5f)))
-                },
-                shape = RoundedCornerShape(20.dp),
-            )
-            .clickable(onClick = onSelect)
-            .testTag("tab_card_${tab.id}"),
+                }.clip(RoundedCornerShape(20.dp))
+                .background(cardBrush)
+                .border(
+                    width = if (isActive) 1.8.dp else 1.dp,
+                    brush =
+                        if (isActive) {
+                            Brush.linearGradient(
+                                if (tab.isIncognito) {
+                                    listOf(StealthViolet, NebulaMagenta, ChromeSilver)
+                                } else {
+                                    listOf(ElectricCyan, SapphireGlow, NebulaMagenta)
+                                },
+                            )
+                        } else {
+                            Brush.linearGradient(listOf(borderColor, borderColor.copy(alpha = 0.5f)))
+                        },
+                    shape = RoundedCornerShape(20.dp),
+                ).clickable(onClick = onSelect)
+                .testTag("tab_card_${tab.id}"),
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(12.dp),
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(12.dp),
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
             Row(
@@ -418,9 +484,12 @@ private fun TabGridCard(
                         modifier = Modifier.size(16.dp),
                     )
                     Text(
-                        text = if (tab.isStartPage) {
-                            if (tab.isIncognito) s.incognitoStartTitle else s.startPageTitle
-                        } else tab.title,
+                        text =
+                            if (tab.isStartPage) {
+                                if (tab.isIncognito) s.incognitoStartTitle else s.startPageTitle
+                            } else {
+                                tab.title
+                            },
                         style = MaterialTheme.typography.titleSmall,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,

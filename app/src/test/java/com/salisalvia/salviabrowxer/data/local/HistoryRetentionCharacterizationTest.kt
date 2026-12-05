@@ -23,48 +23,51 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class HistoryRetentionCharacterizationTest {
+    private lateinit var database: BrowserDatabase
+    private lateinit var historyDao: HistoryDao
 
-  private lateinit var database: BrowserDatabase
-  private lateinit var historyDao: HistoryDao
-
-  @Before
-  fun setUp() {
-    val context = ApplicationProvider.getApplicationContext<Context>()
-    database = Room.inMemoryDatabaseBuilder(context, BrowserDatabase::class.java)
-      .allowMainThreadQueries()
-      .build()
-    historyDao = database.historyDao()
-  }
-
-  @After
-  fun tearDown() {
-    database.close()
-  }
-
-  @Test
-  fun `trim keeps only the newest 300 entries`() = runTest {
-    repeat(305) { index ->
-      historyDao.insert(
-        HistoryEntity(title = "page-$index", url = "https://example.com/$index", visitedAt = index.toLong()),
-      )
+    @Before
+    fun setUp() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        database =
+            Room
+                .inMemoryDatabaseBuilder(context, BrowserDatabase::class.java)
+                .allowMainThreadQueries()
+                .build()
+        historyDao = database.historyDao()
     }
 
-    historyDao.trimTo(300)
-    val recent = historyDao.getRecentHistory().first()
+    @After
+    fun tearDown() {
+        database.close()
+    }
 
-    assertEquals(300, recent.size)
-    assertEquals("page-304", recent.first().title)
-    assertEquals("page-5", recent.last().title)
-  }
+    @Test
+    fun `trim keeps only the newest 300 entries`() =
+        runTest {
+            repeat(305) { index ->
+                historyDao.insert(
+                    HistoryEntity(title = "page-$index", url = "https://example.com/$index", visitedAt = index.toLong()),
+                )
+            }
 
-  @Test
-  fun `recent history is ordered newest first`() = runTest {
-    historyDao.insert(HistoryEntity(title = "old", url = "https://example.com/old", visitedAt = 1_000))
-    historyDao.insert(HistoryEntity(title = "new", url = "https://example.com/new", visitedAt = 9_000))
+            historyDao.trimTo(300)
+            val recent = historyDao.getRecentHistory().first()
 
-    val recent = historyDao.getRecentHistory().first()
+            assertEquals(300, recent.size)
+            assertEquals("page-304", recent.first().title)
+            assertEquals("page-5", recent.last().title)
+        }
 
-    assertEquals(listOf("new", "old"), recent.map { it.title })
-    assertTrue(recent.all { it.url.startsWith("https://example.com/") })
-  }
+    @Test
+    fun `recent history is ordered newest first`() =
+        runTest {
+            historyDao.insert(HistoryEntity(title = "old", url = "https://example.com/old", visitedAt = 1_000))
+            historyDao.insert(HistoryEntity(title = "new", url = "https://example.com/new", visitedAt = 9_000))
+
+            val recent = historyDao.getRecentHistory().first()
+
+            assertEquals(listOf("new", "old"), recent.map { it.title })
+            assertTrue(recent.all { it.url.startsWith("https://example.com/") })
+        }
 }

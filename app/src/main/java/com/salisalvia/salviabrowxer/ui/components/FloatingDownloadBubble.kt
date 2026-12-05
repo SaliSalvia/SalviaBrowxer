@@ -50,10 +50,10 @@ import com.salisalvia.salviabrowxer.ui.theme.JetBrainsMonoFontFamily
 import com.salisalvia.salviabrowxer.ui.theme.NebulaMagenta
 import com.salisalvia.salviabrowxer.ui.theme.ObsidianElevated
 import com.salisalvia.salviabrowxer.ui.theme.ObsidianSurface
+import com.salisalvia.salviabrowxer.ui.theme.SalviaMotion
 import com.salisalvia.salviabrowxer.ui.theme.SapphireBlue
 import com.salisalvia.salviabrowxer.ui.theme.SapphireGlow
 import com.salisalvia.salviabrowxer.ui.theme.StarlightWhite
-import com.salisalvia.salviabrowxer.ui.theme.SalviaMotion
 import com.salisalvia.salviabrowxer.ui.theme.rememberReduceMotion
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -112,11 +112,12 @@ fun FloatingDownloadBubble(
         }
 
         val presenceScale by animateFloatAsState(
-            targetValue = when {
-                isDragging && !reduceMotion -> 1.12f
-                hasMedia && !reduceMotion -> 1.04f
-                else -> 1f
-            },
+            targetValue =
+                when {
+                    isDragging && !reduceMotion -> 1.12f
+                    hasMedia && !reduceMotion -> 1.04f
+                    else -> 1f
+                },
             animationSpec = if (reduceMotion) tween(100) else SalviaMotion.enter(180),
             label = "bubble_presence_scale",
         )
@@ -126,83 +127,84 @@ fun FloatingDownloadBubble(
             label = "drag_scale",
         )
 
-        val borderBrush = if (hasMedia) {
-            Brush.sweepGradient(listOf(ElectricCyan, SapphireGlow, CosmicViolet, ChromeSilver, NebulaMagenta, ElectricCyan))
-        } else {
-            Brush.linearGradient(listOf(SapphireGlow.copy(alpha = 0.55f), ElectricCyan.copy(alpha = 0.45f)))
-        }
+        val borderBrush =
+            if (hasMedia) {
+                Brush.sweepGradient(listOf(ElectricCyan, SapphireGlow, CosmicViolet, ChromeSilver, NebulaMagenta, ElectricCyan))
+            } else {
+                Brush.linearGradient(listOf(SapphireGlow.copy(alpha = 0.55f), ElectricCyan.copy(alpha = 0.45f)))
+            }
 
-        val orbFill = if (hasMedia) {
-            Brush.linearGradient(listOf(Color(0xFF071338), SapphireBlue, Color(0xFF0A4170)))
-        } else {
-            Brush.linearGradient(listOf(ObsidianElevated.copy(alpha = 0.88f), ObsidianSurface.copy(alpha = 0.90f)))
-        }
+        val orbFill =
+            if (hasMedia) {
+                Brush.linearGradient(listOf(Color(0xFF071338), SapphireBlue, Color(0xFF0A4170)))
+            } else {
+                Brush.linearGradient(listOf(ObsidianElevated.copy(alpha = 0.88f), ObsidianSurface.copy(alpha = 0.90f)))
+            }
 
         Box(
-            modifier = Modifier
-                .offset { IntOffset(offsetX.value.roundToInt(), offsetY.value.roundToInt()) }
-                .size(bubbleSizeDp)
-                .scale(dragScale * presenceScale)
-                .alpha(if (hasMedia || isDragging) 1f else 0.78f)
-                .shadow(
-                    elevation = if (hasMedia || isDragging) 16.dp else 6.dp,
-                    shape = CircleShape,
-                    ambientColor = if (hasMedia) SapphireGlow else CosmicViolet,
-                    spotColor = if (hasMedia) ElectricCyan else SapphireBlue,
-                )
-                .clip(CircleShape)
-                .background(orbFill)
-                .border(width = if (hasMedia) 2.4.dp else 1.4.dp, brush = borderBrush, shape = CircleShape)
-                .pointerInput(maxX, maxY) {
-                    detectDragGesturesAfterLongPress(
-                        onDragStart = {
-                            isDragging = true
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        },
-                        onDrag = { change, dragAmount ->
-                            change.consume()
-                            scope.launch {
-                                val nextX = (offsetX.value + dragAmount.x).coerceIn(minX, maxX)
-                                val nextY = (offsetY.value + dragAmount.y).coerceIn(minY, maxY)
-                                offsetX.snapTo(nextX)
-                                offsetY.snapTo(nextY)
-                            }
-                        },
-                        onDragEnd = {
-                            isDragging = false
-                            val center = offsetX.value + bubbleSizePx / 2f
-                            val targetEdgeX = if (center < maxWidthPx / 2f) minX else maxX
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            scope.launch {
-                                if (reduceMotion) {
-                                    offsetX.snapTo(targetEdgeX)
-                                } else {
-                                    offsetX.animateTo(
-                                        targetValue = targetEdgeX,
-                                        animationSpec = SalviaMotion.settle(),
-                                    )
+            modifier =
+                Modifier
+                    .offset { IntOffset(offsetX.value.roundToInt(), offsetY.value.roundToInt()) }
+                    .size(bubbleSizeDp)
+                    .scale(dragScale * presenceScale)
+                    .alpha(if (hasMedia || isDragging) 1f else 0.78f)
+                    .shadow(
+                        elevation = if (hasMedia || isDragging) 16.dp else 6.dp,
+                        shape = CircleShape,
+                        ambientColor = if (hasMedia) SapphireGlow else CosmicViolet,
+                        spotColor = if (hasMedia) ElectricCyan else SapphireBlue,
+                    ).clip(CircleShape)
+                    .background(orbFill)
+                    .border(width = if (hasMedia) 2.4.dp else 1.4.dp, brush = borderBrush, shape = CircleShape)
+                    .pointerInput(maxX, maxY) {
+                        detectDragGesturesAfterLongPress(
+                            onDragStart = {
+                                isDragging = true
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            },
+                            onDrag = { change, dragAmount ->
+                                change.consume()
+                                scope.launch {
+                                    val nextX = (offsetX.value + dragAmount.x).coerceIn(minX, maxX)
+                                    val nextY = (offsetY.value + dragAmount.y).coerceIn(minY, maxY)
+                                    offsetX.snapTo(nextX)
+                                    offsetY.snapTo(nextY)
                                 }
-                            }
-                        },
-                        onDragCancel = {
-                            isDragging = false
-                            val center = offsetX.value + bubbleSizePx / 2f
-                            val targetEdgeX = if (center < maxWidthPx / 2f) minX else maxX
-                            scope.launch {
-                                if (reduceMotion) {
-                                    offsetX.snapTo(targetEdgeX)
-                                } else {
-                                    offsetX.animateTo(
-                                        targetValue = targetEdgeX,
-                                        animationSpec = SalviaMotion.settle(),
-                                    )
+                            },
+                            onDragEnd = {
+                                isDragging = false
+                                val center = offsetX.value + bubbleSizePx / 2f
+                                val targetEdgeX = if (center < maxWidthPx / 2f) minX else maxX
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                scope.launch {
+                                    if (reduceMotion) {
+                                        offsetX.snapTo(targetEdgeX)
+                                    } else {
+                                        offsetX.animateTo(
+                                            targetValue = targetEdgeX,
+                                            animationSpec = SalviaMotion.settle(),
+                                        )
+                                    }
                                 }
-                            }
-                        },
-                    )
-                }
-                .clickable(onClick = onClick)
-                .testTag("media_downloader_button"),
+                            },
+                            onDragCancel = {
+                                isDragging = false
+                                val center = offsetX.value + bubbleSizePx / 2f
+                                val targetEdgeX = if (center < maxWidthPx / 2f) minX else maxX
+                                scope.launch {
+                                    if (reduceMotion) {
+                                        offsetX.snapTo(targetEdgeX)
+                                    } else {
+                                        offsetX.animateTo(
+                                            targetValue = targetEdgeX,
+                                            animationSpec = SalviaMotion.settle(),
+                                        )
+                                    }
+                                }
+                            },
+                        )
+                    }.clickable(onClick = onClick)
+                    .testTag("media_downloader_button"),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
@@ -214,13 +216,14 @@ fun FloatingDownloadBubble(
 
             if (hasMedia && mediaCount > 0) {
                 Box(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(5.dp)
-                        .clip(CircleShape)
-                        .background(ElectricCyan)
-                        .border(0.8.dp, StarlightWhite.copy(alpha = 0.7f), CircleShape)
-                        .padding(horizontal = 5.dp, vertical = 1.dp),
+                    modifier =
+                        Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(5.dp)
+                            .clip(CircleShape)
+                            .background(ElectricCyan)
+                            .border(0.8.dp, StarlightWhite.copy(alpha = 0.7f), CircleShape)
+                            .padding(horizontal = 5.dp, vertical = 1.dp),
                 ) {
                     Text(
                         text = mediaCount.toString(),

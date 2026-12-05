@@ -5,7 +5,6 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class RangeResponseParserTest {
-
     @Test
     fun `parses the range probe response that gates the four part download path`() {
         val range = RangeResponseParser.parse("bytes 0-0/1536000")

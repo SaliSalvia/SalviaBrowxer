@@ -6,9 +6,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DirectDownloadRequestPolicyTest {
-
-    private fun isMedia(mimeType: String, url: String) =
-        DirectDownloadRequestPolicy.isMediaResponse(mimeType, url)
+    private fun isMedia(
+        mimeType: String,
+        url: String,
+    ) = DirectDownloadRequestPolicy.isMediaResponse(mimeType, url)
 
     @Test
     fun `media mime types win over the url shape`() {
@@ -51,12 +52,13 @@ class DirectDownloadRequestPolicyTest {
 
     @Test
     fun `quality option carries streaming flags and a printable format`() {
-        val hls = DirectDownloadRequestPolicy.qualityOption(
-            url = "https://cdn.example.com/master.m3u8",
-            fileName = "master.m3u8",
-            mimeType = "application/x-mpegurl",
-            label = "Direct Download",
-        )
+        val hls =
+            DirectDownloadRequestPolicy.qualityOption(
+                url = "https://cdn.example.com/master.m3u8",
+                fileName = "master.m3u8",
+                mimeType = "application/x-mpegurl",
+                label = "Direct Download",
+            )
         assertEquals("Direct Download", hls.label)
         assertEquals(0, hls.resolutionHeight)
         assertEquals("M3U8", hls.format)
@@ -64,23 +66,25 @@ class DirectDownloadRequestPolicyTest {
         assertTrue(hls.isHls)
         assertFalse(hls.isDash)
 
-        val dash = DirectDownloadRequestPolicy.qualityOption(
-            url = "https://cdn.example.com/manifest.MPD",
-            fileName = "no-extension",
-            mimeType = "",
-            label = "Direct Download",
-        )
+        val dash =
+            DirectDownloadRequestPolicy.qualityOption(
+                url = "https://cdn.example.com/manifest.MPD",
+                fileName = "no-extension",
+                mimeType = "",
+                label = "Direct Download",
+            )
         assertEquals("BIN", dash.format)
         assertEquals("application/octet-stream", dash.mimeType)
         assertTrue(dash.isDash)
         assertFalse(dash.isHls)
 
-        val plain = DirectDownloadRequestPolicy.qualityOption(
-            url = "https://example.com/report.pdf",
-            fileName = "report.pdf",
-            mimeType = "application/pdf",
-            label = "Direct Download",
-        )
+        val plain =
+            DirectDownloadRequestPolicy.qualityOption(
+                url = "https://example.com/report.pdf",
+                fileName = "report.pdf",
+                mimeType = "application/pdf",
+                label = "Direct Download",
+            )
         assertEquals("PDF", plain.format)
         assertFalse(plain.isHls)
         assertFalse(plain.isDash)

@@ -88,10 +88,10 @@ import com.salisalvia.salviabrowxer.ui.theme.SalviaMotion
 import com.salisalvia.salviabrowxer.ui.theme.SalviaTokens
 import com.salisalvia.salviabrowxer.ui.theme.pressScale
 import com.salisalvia.salviabrowxer.ui.theme.rememberReduceMotion
+import kotlinx.coroutines.delay
 import java.text.NumberFormat
 import java.util.Locale
 import kotlin.math.roundToLong
-import kotlinx.coroutines.delay
 
 @Composable
 fun StartPageScreen(
@@ -116,20 +116,23 @@ fun StartPageScreen(
     var searchText by rememberSaveable { mutableStateOf("") }
     var entrancePlayed by rememberSaveable { mutableStateOf(false) }
     var entranceStage by rememberSaveable { mutableIntStateOf(if (reduceMotion) 9 else 0) }
-    val speedDialItems = remember(bookmarks) {
-        val pinned = bookmarks.filter { it.isPinnedSpeedDial }
-        (if (pinned.isNotEmpty()) pinned else bookmarks).take(8)
-    }
-    val protectionState = when {
-        settings.adBlockEnabled && settings.trackerBlockEnabled -> s.startProtectionActive
-        settings.adBlockEnabled || settings.trackerBlockEnabled -> s.statusPaused
-        else -> s.statusOff
-    }
-    val protectionColor = when {
-        settings.adBlockEnabled && settings.trackerBlockEnabled -> SalviaTokens.Colors.Green
-        settings.adBlockEnabled || settings.trackerBlockEnabled -> SalviaTokens.Colors.Amber
-        else -> SalviaTokens.Colors.Rose
-    }
+    val speedDialItems =
+        remember(bookmarks) {
+            val pinned = bookmarks.filter { it.isPinnedSpeedDial }
+            (if (pinned.isNotEmpty()) pinned else bookmarks).take(8)
+        }
+    val protectionState =
+        when {
+            settings.adBlockEnabled && settings.trackerBlockEnabled -> s.startProtectionActive
+            settings.adBlockEnabled || settings.trackerBlockEnabled -> s.statusPaused
+            else -> s.statusOff
+        }
+    val protectionColor =
+        when {
+            settings.adBlockEnabled && settings.trackerBlockEnabled -> SalviaTokens.Colors.Green
+            settings.adBlockEnabled || settings.trackerBlockEnabled -> SalviaTokens.Colors.Amber
+            else -> SalviaTokens.Colors.Rose
+        }
 
     LaunchedEffect(reduceMotion) {
         if (reduceMotion) {
@@ -168,21 +171,20 @@ fun StartPageScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     Box(
-                        modifier = Modifier
-                            .size(48.dp)
-                            .graphicsLayer {
-                                scaleX = logoScale.value
-                                scaleY = logoScale.value
-                            }
-                            .shadow(
-                                elevation = 12.dp,
-                                shape = SalviaTokens.Shapes.Chip,
-                                ambientColor = SalviaTokens.Colors.Violet.copy(alpha = 0.30f),
-                                spotColor = SalviaTokens.Colors.Blue.copy(alpha = 0.22f),
-                            )
-                            .clip(SalviaTokens.Shapes.Chip)
-                            .background(SalviaTokens.BrandGradient)
-                            .padding(7.dp),
+                        modifier =
+                            Modifier
+                                .size(48.dp)
+                                .graphicsLayer {
+                                    scaleX = logoScale.value
+                                    scaleY = logoScale.value
+                                }.shadow(
+                                    elevation = 12.dp,
+                                    shape = SalviaTokens.Shapes.Chip,
+                                    ambientColor = SalviaTokens.Colors.Violet.copy(alpha = 0.30f),
+                                    spotColor = SalviaTokens.Colors.Blue.copy(alpha = 0.22f),
+                                ).clip(SalviaTokens.Shapes.Chip)
+                                .background(SalviaTokens.BrandGradient)
+                                .padding(7.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         Image(
@@ -350,10 +352,11 @@ fun StartPageScreen(
                                     text = protectionState,
                                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                                     color = protectionColor,
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(protectionColor.copy(alpha = 0.12f))
-                                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                                    modifier =
+                                        Modifier
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(protectionColor.copy(alpha = 0.12f))
+                                            .padding(horizontal = 10.dp, vertical = 5.dp),
                                 )
                             }
                             Row(
@@ -406,11 +409,16 @@ private fun StartEntrance(
     AnimatedVisibility(
         visible = visible,
         modifier = modifier,
-        enter = if (reduceMotion) fadeIn(tween(100))
-        else fadeIn(SalviaMotion.enter()) + slideInVertically(
-            animationSpec = SalviaMotion.enter(),
-            initialOffsetY = { it / 10 },
-        ),
+        enter =
+            if (reduceMotion) {
+                fadeIn(tween(100))
+            } else {
+                fadeIn(SalviaMotion.enter()) +
+                    slideInVertically(
+                        animationSpec = SalviaMotion.enter(),
+                        initialOffsetY = { it / 10 },
+                    )
+            },
     ) {
         content()
     }
@@ -425,14 +433,15 @@ private fun StartHeaderAction(
 ) {
     val source = remember { MutableInteractionSource() }
     Box(
-        modifier = Modifier
-            .size(48.dp)
-            .clip(CircleShape)
-            .background(SalviaTokens.Colors.Surface2)
-            .border(1.dp, SalviaTokens.Colors.Hairline, CircleShape)
-            .pressScale(source, 0.93f)
-            .androidxClickable(source, onClick)
-            .testTag(testTag),
+        modifier =
+            Modifier
+                .size(48.dp)
+                .clip(CircleShape)
+                .background(SalviaTokens.Colors.Surface2)
+                .border(1.dp, SalviaTokens.Colors.Hairline, CircleShape)
+                .pressScale(source, 0.93f)
+                .androidxClickable(source, onClick)
+                .testTag(testTag),
         contentAlignment = Alignment.Center,
     ) {
         Icon(icon, contentDescription = contentDescription, tint = SalviaTokens.Colors.TextSecondary)
@@ -462,16 +471,17 @@ private fun StartSearchField(
         cursorBrush = SolidColor(SalviaTokens.Colors.Cyan),
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         keyboardActions = KeyboardActions(onSearch = { onSubmit() }),
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 56.dp)
-            .clip(SalviaTokens.Shapes.Search)
-            .background(surface)
-            .border(1.dp, borderColor, SalviaTokens.Shapes.Search)
-            .pressScale(source, 0.985f)
-            .padding(start = 16.dp, end = 7.dp)
-            .onFocusChanged { focused = it.isFocused }
-            .testTag("start_page_search_input"),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 56.dp)
+                .clip(SalviaTokens.Shapes.Search)
+                .background(surface)
+                .border(1.dp, borderColor, SalviaTokens.Shapes.Search)
+                .pressScale(source, 0.985f)
+                .padding(start = 16.dp, end = 7.dp)
+                .onFocusChanged { focused = it.isFocused }
+                .testTag("start_page_search_input"),
         decorationBox = { inner ->
             Row(
                 modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
@@ -498,10 +508,11 @@ private fun StartSearchField(
                 }
                 IconButton(onClick = onSubmit, modifier = Modifier.size(48.dp)) {
                     Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(CircleShape)
-                            .background(SalviaTokens.BrandGradient),
+                        modifier =
+                            Modifier
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .background(SalviaTokens.BrandGradient),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
@@ -528,24 +539,26 @@ private fun StartQuickTool(
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 92.dp)
-            .clip(SalviaTokens.Shapes.Tile)
-            .background(SalviaTokens.Colors.Surface1)
-            .border(1.dp, SalviaTokens.Colors.HairlineSoft, SalviaTokens.Shapes.Tile)
-            .pressScale(source, 0.96f)
-            .androidxClickable(source, onClick)
-            .padding(horizontal = 3.dp, vertical = 10.dp)
-            .testTag(testTag),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 92.dp)
+                .clip(SalviaTokens.Shapes.Tile)
+                .background(SalviaTokens.Colors.Surface1)
+                .border(1.dp, SalviaTokens.Colors.HairlineSoft, SalviaTokens.Shapes.Tile)
+                .pressScale(source, 0.96f)
+                .androidxClickable(source, onClick)
+                .padding(horizontal = 3.dp, vertical = 10.dp)
+                .testTag(testTag),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Box(
-            modifier = Modifier
-                .size(42.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .background(accent.copy(alpha = 0.14f)),
+            modifier =
+                Modifier
+                    .size(42.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(accent.copy(alpha = 0.14f)),
             contentAlignment = Alignment.Center,
         ) {
             Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(21.dp))
@@ -569,35 +582,44 @@ private fun StartSpeedDialTile(
     onClick: () -> Unit,
 ) {
     val source = remember(bookmark.id) { MutableInteractionSource() }
-    val accent = when {
-        bookmark.url.contains("youtube", ignoreCase = true) -> SalviaTokens.Colors.Rose
-        bookmark.url.contains("mail.google", ignoreCase = true) -> SalviaTokens.Colors.Amber
-        bookmark.url.contains("github", ignoreCase = true) -> SalviaTokens.Colors.TextPrimary
-        bookmark.url.contains("telegram", ignoreCase = true) -> SalviaTokens.Colors.Cyan
-        else -> SalviaTokens.Colors.Blue
-    }
-    val icon = when {
-        bookmark.url.contains("mail.google", ignoreCase = true) -> Icons.Default.Mail
-        bookmark.url.contains("youtube", ignoreCase = true) || bookmark.url.contains("aparat", ignoreCase = true) -> Icons.Default.PlayCircle
-        else -> Icons.Default.Language
-    }
+    val accent =
+        when {
+            bookmark.url.contains("youtube", ignoreCase = true) -> SalviaTokens.Colors.Rose
+            bookmark.url.contains("mail.google", ignoreCase = true) -> SalviaTokens.Colors.Amber
+            bookmark.url.contains("github", ignoreCase = true) -> SalviaTokens.Colors.TextPrimary
+            bookmark.url.contains("telegram", ignoreCase = true) -> SalviaTokens.Colors.Cyan
+            else -> SalviaTokens.Colors.Blue
+        }
+    val icon =
+        when {
+            bookmark.url.contains("mail.google", ignoreCase = true) -> Icons.Default.Mail
+
+            bookmark.url.contains(
+                "youtube",
+                ignoreCase = true,
+            ) || bookmark.url.contains("aparat", ignoreCase = true) -> Icons.Default.PlayCircle
+
+            else -> Icons.Default.Language
+        }
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .pressScale(source, 0.96f)
-            .androidxClickable(source, onClick)
-            .padding(vertical = 4.dp, horizontal = 2.dp)
-            .testTag("speed_dial_${bookmark.id}"),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .pressScale(source, 0.96f)
+                .androidxClickable(source, onClick)
+                .padding(vertical = 4.dp, horizontal = 2.dp)
+                .testTag("speed_dial_${bookmark.id}"),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(7.dp),
     ) {
         Box(
-            modifier = Modifier
-                .size(56.dp)
-                .clip(SalviaTokens.Shapes.Tile)
-                .background(accent.copy(alpha = 0.14f))
-                .border(1.dp, SalviaTokens.Colors.Hairline, SalviaTokens.Shapes.Tile),
+            modifier =
+                Modifier
+                    .size(56.dp)
+                    .clip(SalviaTokens.Shapes.Tile)
+                    .background(accent.copy(alpha = 0.14f))
+                    .border(1.dp, SalviaTokens.Colors.Hairline, SalviaTokens.Shapes.Tile),
             contentAlignment = Alignment.Center,
         ) {
             Icon(icon, contentDescription = bookmark.title, tint = accent, modifier = Modifier.size(22.dp))
@@ -626,13 +648,17 @@ private fun StartProtectionMetric(
     val counter = remember { Animatable(0f) }
     LaunchedEffect(visible, value, reduceMotion) {
         if (visible) {
-            if (reduceMotion) counter.snapTo(value.toFloat())
-            else counter.animateTo(value.toFloat(), animationSpec = tween(400, easing = FastOutSlowInEasing))
+            if (reduceMotion) {
+                counter.snapTo(value.toFloat())
+            } else {
+                counter.animateTo(value.toFloat(), animationSpec = tween(400, easing = FastOutSlowInEasing))
+            }
         }
     }
-    val numberFormat = remember(persian) {
-        NumberFormat.getIntegerInstance(if (persian) Locale("fa", "IR") else Locale.US)
-    }
+    val numberFormat =
+        remember(persian) {
+            NumberFormat.getIntegerInstance(if (persian) Locale("fa", "IR") else Locale.US)
+        }
     Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
             text = numberFormat.format(counter.value.roundToLong()),

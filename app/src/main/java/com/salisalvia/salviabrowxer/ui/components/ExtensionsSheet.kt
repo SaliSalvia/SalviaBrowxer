@@ -86,15 +86,17 @@ fun ExtensionsSheet(
 
     CosmicSpaceBackdrop {
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .statusBarsPadding()
-                .navigationBarsPadding(),
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .navigationBarsPadding(),
         ) {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
@@ -173,9 +175,10 @@ fun ExtensionsSheet(
                     OutlinedButton(
                         onClick = { showCreateDialog = true },
                         shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .height(48.dp),
                     ) {
                         Icon(Icons.Default.Add, contentDescription = null)
                         Spacer(modifier = Modifier.width(8.dp))
@@ -207,8 +210,14 @@ fun ExtensionsSheet(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Text(String.format(s.versionLabelFormat, ext.version, ext.author), style = MaterialTheme.typography.labelMedium)
-                    Text(String.format(s.matchPatternLabelFormat, ext.matchPattern), style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily))
-                    Text(String.format(s.runAtLabelFormat, ext.runAt), style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily))
+                    Text(
+                        String.format(s.matchPatternLabelFormat, ext.matchPattern),
+                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily),
+                    )
+                    Text(
+                        String.format(s.runAtLabelFormat, ext.runAt),
+                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily),
+                    )
                     Text(String.format(s.permissionsLabelFormat, ext.permissions), style = MaterialTheme.typography.labelSmall)
                     if (ext.cssCode.isNotBlank()) {
                         Text("CSS:", style = MaterialTheme.typography.labelMedium)
@@ -240,30 +249,33 @@ private fun ExtensionCard(
     val s = LocalAppStrings.current
     val resolvedName = s.extensionName(extension)
     val resolvedDesc = s.extensionDescription(extension)
-    val icon: ImageVector = when (extension.iconKey) {
-        "dark_mode" -> Icons.Default.DarkMode
-        "shield" -> Icons.Default.Shield
-        "fast_forward" -> Icons.Default.FastForward
-        "content_copy" -> Icons.Default.ContentCopy
-        "speed" -> Icons.Default.Speed
-        "code" -> Icons.Default.Code
-        else -> Icons.Default.Extension
-    }
+    val icon: ImageVector =
+        when (extension.iconKey) {
+            "dark_mode" -> Icons.Default.DarkMode
+            "shield" -> Icons.Default.Shield
+            "fast_forward" -> Icons.Default.FastForward
+            "content_copy" -> Icons.Default.ContentCopy
+            "speed" -> Icons.Default.Speed
+            "code" -> Icons.Default.Code
+            else -> Icons.Default.Extension
+        }
 
     Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .then(
-                glassCardModifier(
-                    cornerRadius = 18.dp,
-                    isActive = extension.isEnabled && extension.isInstalled,
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .then(
+                    glassCardModifier(
+                        cornerRadius = 18.dp,
+                        isActive = extension.isEnabled && extension.isInstalled,
+                    ),
                 ),
-            ),
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(14.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Row(
@@ -271,10 +283,11 @@ private fun ExtensionCard(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(MaterialTheme.colorScheme.primaryContainer),
+                    modifier =
+                        Modifier
+                            .size(44.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(MaterialTheme.colorScheme.primaryContainer),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
@@ -393,10 +406,14 @@ private fun CreateExtensionDialog(
                     onValueChange = { matchPattern = it },
                     label = { Text(s.extMatchLabel) },
                     singleLine = true,
-                    isError = !com.salisalvia.salviabrowxer.engine.ExtensionEngine.isValidMatchPattern(matchPattern.ifBlank { "*://*/*" }),
+                    isError =
+                        !com.salisalvia.salviabrowxer.engine.ExtensionEngine
+                            .isValidMatchPattern(matchPattern.ifBlank { "*://*/*" }),
                     modifier = Modifier.fillMaxWidth(),
                 )
-                if (com.salisalvia.salviabrowxer.engine.ExtensionEngine.isAllSitesPattern(matchPattern)) {
+                if (com.salisalvia.salviabrowxer.engine.ExtensionEngine
+                        .isAllSitesPattern(matchPattern)
+                ) {
                     Text(
                         text = s.extAllSitesWarning,
                         style = MaterialTheme.typography.bodySmall,

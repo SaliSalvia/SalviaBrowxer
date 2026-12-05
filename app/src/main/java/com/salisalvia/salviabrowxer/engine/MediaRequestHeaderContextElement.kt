@@ -11,14 +11,12 @@ import kotlin.coroutines.CoroutineContext
  */
 internal class MediaRequestHeaderContextElement(
     private val contextsByOrigin: Map<String, Map<String, String>>,
-) : ThreadContextElement<Map<String, Map<String, String>>?>,
-    AbstractCoroutineContextElement(Key) {
-
+) : AbstractCoroutineContextElement(Key),
+    ThreadContextElement<Map<String, Map<String, String>>?> {
     companion object Key : CoroutineContext.Key<MediaRequestHeaderContextElement> {
         private val local = ThreadLocal<Map<String, Map<String, String>>>()
 
-        fun headersForUrl(url: String): Map<String, String> =
-            MediaRequestHeaderPolicy.headersForUrl(url, local.get().orEmpty())
+        fun headersForUrl(url: String): Map<String, String> = MediaRequestHeaderPolicy.headersForUrl(url, local.get().orEmpty())
 
         fun applyTo(request: Request): AppliedMediaRequestContext =
             MediaRequestHeaderPolicy.applyContextHeaders(request, local.get().orEmpty())

@@ -11,6 +11,8 @@ data class BookmarkEntity(
     val title: String,
     val url: String,
     val category: String = "General",
+    val parentId: Long? = null,
+    val isFolder: Boolean = false,
     val isPinnedSpeedDial: Boolean = false,
     val createdAt: Long = System.currentTimeMillis(),
 )
@@ -67,7 +69,6 @@ data class DownloadEntity(
     val createdAt: Long = System.currentTimeMillis(),
 )
 
-
 @Entity(
     tableName = "media_download_request_contexts",
     foreignKeys = [
@@ -85,6 +86,29 @@ data class MediaDownloadRequestContextEntity(
     val contextData: String,
     val expiresAt: Long,
     val createdAt: Long = System.currentTimeMillis(),
+)
+
+@Entity(tableName = "tab_sessions")
+data class TabSessionEntity(
+    @PrimaryKey val id: String,
+    val title: String,
+    val url: String,
+    val isStartPage: Boolean = true,
+    val isDesktopMode: Boolean = false,
+    val isPinned: Boolean = false,
+    val tabGroupId: String? = null,
+    val orderIndex: Int = 0,
+    val lastActiveAt: Long = System.currentTimeMillis(),
+    val createdAt: Long = System.currentTimeMillis(),
+)
+
+@Entity(tableName = "recently_closed_tabs")
+data class RecentlyClosedTabEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val title: String,
+    val url: String,
+    val isDesktopMode: Boolean = false,
+    val closedAt: Long = System.currentTimeMillis(),
 )
 
 @Entity(tableName = "adblock_rules")

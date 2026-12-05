@@ -22,7 +22,6 @@ import java.net.URI
  *   remains the sole source of truth.
  */
 object PlatformMediaExtractors {
-
     data class PlatformExtraction(
         val title: String,
         val primaryUrl: String,
@@ -40,6 +39,7 @@ object PlatformMediaExtractors {
     )
 
     private const val MAX_PROCESSED_HTML_CHARS = 3_000_000
+
     /** Caps generic fallback output so a page full of unrelated media links cannot explode the quality list. */
     private const val MAX_GENERIC_QUALITIES = 24
     private const val X_SYNDICATION_PREFIX = "https://cdn.syndication.twimg.com/tweet-result?id="
@@ -58,6 +58,7 @@ object PlatformMediaExtractors {
     private val heightLabelRegex = Regex("(\\d{3,4})\\s*[pP]")
 
     private val instagramPostRegex = Regex("^/(?:p|reel|reels|tv)/[A-Za-z0-9_-]+/?$")
+
     // Matches both /<user>/status/<id> and the /i/web/status/<id> permalink form.
     private val xStatusRegex = Regex("^/(?:i/web/)?(?:[^/?]+/)?status/(\\d+)/?$")
 
@@ -85,14 +86,25 @@ object PlatformMediaExtractors {
         val host = uri.host?.lowercase() ?: return null
         val path = uri.rawPath.orEmpty()
         return when {
-            host == "dai.ly" || host == "www.dai.ly" ->
+            host == "dai.ly" || host == "www.dai.ly" -> {
                 path.trim('/').takeIf { dailymotionIdRegex.matches(it) }
-            host == "geo.dailymotion.com" ->
+            }
+
+            host == "geo.dailymotion.com" -> {
                 queryParam(uri, "video")?.takeIf { dailymotionIdRegex.matches(it) }
-            host == "dailymotion.com" || host.endsWith(".dailymotion.com") ->
-                dailymotionPathRegex.matchEntire(path)?.groupValues?.getOrNull(1)
+            }
+
+            host == "dailymotion.com" || host.endsWith(".dailymotion.com") -> {
+                dailymotionPathRegex
+                    .matchEntire(path)
+                    ?.groupValues
+                    ?.getOrNull(1)
                     ?.takeIf { dailymotionIdRegex.matches(it) }
-            else -> null
+            }
+
+            else -> {
+                null
+            }
         }
     }
 
@@ -165,11 +177,12 @@ object PlatformMediaExtractors {
         val html = fetchText(pageUrl)?.capped() ?: return null
         val qualities = LinkedHashMap<String, MediaQualityOption>()
 
-        val ogVideo = sanitizeMediaUrl(
-            metaContent(html, "og:video:secure_url")
-                ?: metaContent(html, "og:video:url")
-                ?: metaContent(html, "og:video"),
-        )
+        val ogVideo =
+            sanitizeMediaUrl(
+                metaContent(html, "og:video:secure_url")
+                    ?: metaContent(html, "og:video:url")
+                    ?: metaContent(html, "og:video"),
+            )
         ogVideo?.let {
             qualities.putIfAbsent(it, videoQuality("Original (MP4)", height = 0, url = it))
         }
@@ -179,20 +192,34 @@ object PlatformMediaExtractors {
             for (i in 0 until versions.length()) {
                 val version = versions.optJSONObject(i) ?: continue
                 val url = sanitizeMediaUrl(version.optString("url")) ?: continue
-                val type = version.optString("type").substringBefore(';').trim().lowercase()
+                val type =
+                    version
+                        .optString("type")
+                        .substringBefore(';')
+                        .trim()
+                        .lowercase()
                 val height = version.optInt("height", 0)
-                val option = when {
-                    type.contains("mpegurl") -> MediaQualityOption(
-                        label = "Auto Quality (HLS -> MP4)",
-                        resolutionHeight = height,
-                        url = url,
-                        format = "HLS",
-                        mimeType = "application/vnd.apple.mpegurl",
-                        isHls = true,
-                    )
-                    type.isNotEmpty() && !type.startsWith("video/") -> continue
-                    else -> videoQuality(labelForHeight(height), height, url)
-                }
+                val option =
+                    when {
+                        type.contains("mpegurl") -> {
+                            MediaQualityOption(
+                                label = "Auto Quality (HLS -> MP4)",
+                                resolutionHeight = height,
+                                url = url,
+                                format = "HLS",
+                                mimeType = "application/vnd.apple.mpegurl",
+                                isHls = true,
+                            )
+                        }
+
+                        type.isNotEmpty() && !type.startsWith("video/") -> {
+                            continue
+                        }
+
+                        else -> {
+                            videoQuality(labelForHeight(height), height, url)
+                        }
+                    }
                 qualities.putIfAbsent(url, option)
             }
         }
@@ -227,11 +254,12 @@ object PlatformMediaExtractors {
             ?.let { item -> parseTikTokItem(item)?.let { return it } }
 
         // Fallback: OpenGraph metadata.
-        val ogVideo = sanitizeMediaUrl(
-            metaContent(html, "og:video:secure_url")
-                ?: metaContent(html, "og:video:url")
-                ?: metaContent(html, "og:video"),
-        ) ?: return null
+        val ogVideo =
+            sanitizeMediaUrl(
+                metaContent(html, "og:video:secure_url")
+                    ?: metaContent(html, "og:video:url")
+                    ?: metaContent(html, "og:video"),
+            ) ?: return null
         return PlatformExtraction(
             title = metaContent(html, "og:title").orEmpty().ifBlank { "TikTok Video" },
             primaryUrl = ogVideo,
@@ -310,11 +338,12 @@ object PlatformMediaExtractors {
 
         // Fallback: server-rendered OpenGraph metadata on the post page.
         val html = fetchText(pageUrl)?.capped() ?: return null
-        val ogVideo = sanitizeMediaUrl(
-            metaContent(html, "og:video:secure_url")
-                ?: metaContent(html, "twitter:player:stream")
-                ?: metaContent(html, "og:video"),
-        ) ?: return null
+        val ogVideo =
+            sanitizeMediaUrl(
+                metaContent(html, "og:video:secure_url")
+                    ?: metaContent(html, "twitter:player:stream")
+                    ?: metaContent(html, "og:video"),
+            ) ?: return null
         return PlatformExtraction(
             title = metaContent(html, "og:title").orEmpty().ifBlank { "X Video" },
             primaryUrl = ogVideo,
@@ -340,10 +369,11 @@ object PlatformMediaExtractors {
             val videoInfo = media.optJSONObject("video_info") ?: continue
             // The syndication payload normally nests duration_millis inside video_info, but some
             // responses expose it on the media object itself; accept either location.
-            val durationMillis = videoInfo.optLong(
-                "duration_millis",
-                media.optLong("duration_millis", 0L),
-            )
+            val durationMillis =
+                videoInfo.optLong(
+                    "duration_millis",
+                    media.optLong("duration_millis", 0L),
+                )
             durationSeconds = maxOf(durationSeconds, durationMillis / 1000.0)
             val variants = videoInfo.optJSONArray("variants") ?: continue
             hasVideo = true
@@ -351,22 +381,36 @@ object PlatformMediaExtractors {
             for (j in 0 until variants.length()) {
                 val variant = variants.optJSONObject(j) ?: continue
                 val url = sanitizeMediaUrl(variant.optString("url")) ?: continue
-                val contentType = variant.optString("content_type").substringBefore(';').trim().lowercase()
+                val contentType =
+                    variant
+                        .optString("content_type")
+                        .substringBefore(';')
+                        .trim()
+                        .lowercase()
                 val bitrate = variant.optLong("bitrate", 0L)
-                val option = when (contentType) {
-                    "application/x-mpegurl" -> MediaQualityOption(
-                        label = "Auto Quality (HLS -> MP4)",
-                        resolutionHeight = 0,
-                        url = url,
-                        format = "HLS",
-                        mimeType = "application/vnd.apple.mpegurl",
-                        bandwidthBps = bitrate,
-                        isHls = true,
-                    )
-                    "video/mp4" -> videoQuality(labelForBitrate(bitrate), height = 0, url = url)
-                        .copy(bandwidthBps = bitrate)
-                    else -> continue
-                }
+                val option =
+                    when (contentType) {
+                        "application/x-mpegurl" -> {
+                            MediaQualityOption(
+                                label = "Auto Quality (HLS -> MP4)",
+                                resolutionHeight = 0,
+                                url = url,
+                                format = "HLS",
+                                mimeType = "application/vnd.apple.mpegurl",
+                                bandwidthBps = bitrate,
+                                isHls = true,
+                            )
+                        }
+
+                        "video/mp4" -> {
+                            videoQuality(labelForBitrate(bitrate), height = 0, url = url)
+                                .copy(bandwidthBps = bitrate)
+                        }
+
+                        else -> {
+                            continue
+                        }
+                    }
                 qualities.putIfAbsent(url, option)
             }
         }
@@ -377,19 +421,25 @@ object PlatformMediaExtractors {
         val videoOnly = qualities.values.filter { !it.isHls }
         val best = videoOnly.maxByOrNull { it.bandwidthBps } ?: qualities.values.first()
         return PlatformExtraction(
-            title = tweet.optString("text").trim().lineSequence().firstOrNull().orEmpty()
-                .ifBlank { "X Video" },
+            title =
+                tweet
+                    .optString("text")
+                    .trim()
+                    .lineSequence()
+                    .firstOrNull()
+                    .orEmpty()
+                    .ifBlank { "X Video" },
             primaryUrl = best.url,
             thumbnailUrl = thumbnailUrl,
             durationSeconds = durationSeconds,
             confidenceScore = 85,
-            qualities = qualities.values.sortedWith(
-                compareByDescending<MediaQualityOption> { it.isHls.not() }
-                    .thenByDescending { it.bandwidthBps },
-            ),
+            qualities =
+                qualities.values.sortedWith(
+                    compareByDescending<MediaQualityOption> { it.isHls.not() }
+                        .thenByDescending { it.bandwidthBps },
+                ),
         )
     }
-
 
     // --- Aparat ---
 
@@ -405,9 +455,13 @@ object PlatformMediaExtractors {
         return parseAparatPage(embedHtml, titleFallbackHtml = pageHtml)
     }
 
-    internal fun parseAparatPage(html: String, titleFallbackHtml: String? = null): PlatformExtraction? {
-        val options = extractJsObjectAfter(html, Regex("options\\s*=\\s*(?=\\{)"))
-            ?.let { runCatching { JSONObject(it) }.getOrNull() }
+    internal fun parseAparatPage(
+        html: String,
+        titleFallbackHtml: String? = null,
+    ): PlatformExtraction? {
+        val options =
+            extractJsObjectAfter(html, Regex("options\\s*=\\s*(?=\\{)"))
+                ?.let { runCatching { JSONObject(it) }.getOrNull() }
         val qualities = LinkedHashMap<String, MediaQualityOption>()
         var hlsUrl = ""
 
@@ -423,7 +477,12 @@ object PlatformMediaExtractors {
                         if (hlsUrl.isBlank()) hlsUrl = url
                         qualities.putIfAbsent(url, hlsQuality(url, height = 0))
                     } else {
-                        val height = heightLabelRegex.find(label)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 0
+                        val height =
+                            heightLabelRegex
+                                .find(label)
+                                ?.groupValues
+                                ?.getOrNull(1)
+                                ?.toIntOrNull() ?: 0
                         qualities.putIfAbsent(url, videoQuality(labelForHeight(height), height, url))
                     }
                 }
@@ -432,11 +491,12 @@ object PlatformMediaExtractors {
 
         // Fallbacks used by some page variants: JSON-LD contentUrl and OpenGraph video.
         if (qualities.isEmpty()) {
-            val candidates = listOfNotNull(
-                jsonLdString(html, "contentUrl"),
-                metaContent(html, "og:video:secure_url"),
-                metaContent(html, "og:video"),
-            )
+            val candidates =
+                listOfNotNull(
+                    jsonLdString(html, "contentUrl"),
+                    metaContent(html, "og:video:secure_url"),
+                    metaContent(html, "og:video"),
+                )
             candidates.mapNotNull(::sanitizeMediaUrl).forEach { url ->
                 if (url.contains(".m3u8")) {
                     if (hlsUrl.isBlank()) hlsUrl = url
@@ -450,21 +510,25 @@ object PlatformMediaExtractors {
 
         val progressive = qualities.values.filter { !it.isHls }
         val best = progressive.maxByOrNull { it.resolutionHeight } ?: qualities.values.first()
-        val title = jsonLdString(html, "name")
-            ?: metaContent(html, "og:title")
-            ?: titleFallbackHtml?.let { metaContent(it, "og:title") ?: jsonLdString(it, "name") }
-            ?: htmlTitle(html)
+        val title =
+            jsonLdString(html, "name")
+                ?: metaContent(html, "og:title")
+                ?: titleFallbackHtml?.let { metaContent(it, "og:title") ?: jsonLdString(it, "name") }
+                ?: htmlTitle(html)
         return PlatformExtraction(
             title = title.orEmpty().ifBlank { "Aparat Video" },
             primaryUrl = best.url,
-            thumbnailUrl = sanitizeMediaUrl(options?.optString("poster")).orEmpty()
-                .ifBlank { metaContent(html, "og:image").orEmpty() },
+            thumbnailUrl =
+                sanitizeMediaUrl(options?.optString("poster"))
+                    .orEmpty()
+                    .ifBlank { metaContent(html, "og:image").orEmpty() },
             durationSeconds = options?.optDouble("duration", 0.0)?.takeIf { !it.isNaN() } ?: 0.0,
             height = best.resolutionHeight,
             confidenceScore = if (options != null) 87 else 75,
-            qualities = qualities.values.sortedWith(
-                compareByDescending<MediaQualityOption> { !it.isHls }.thenByDescending { it.resolutionHeight },
-            ),
+            qualities =
+                qualities.values.sortedWith(
+                    compareByDescending<MediaQualityOption> { !it.isHls }.thenByDescending { it.resolutionHeight },
+                ),
             hlsManifestUrl = hlsUrl,
         )
     }
@@ -537,9 +601,10 @@ object PlatformMediaExtractors {
             width = best.resolutionWidth,
             height = best.resolutionHeight,
             confidenceScore = 88,
-            qualities = qualities.values.sortedWith(
-                compareByDescending<MediaQualityOption> { !it.isHls }.thenByDescending { it.resolutionHeight },
-            ),
+            qualities =
+                qualities.values.sortedWith(
+                    compareByDescending<MediaQualityOption> { !it.isHls }.thenByDescending { it.resolutionHeight },
+                ),
             hlsManifestUrl = hlsUrl,
         )
     }
@@ -566,18 +631,24 @@ object PlatformMediaExtractors {
 
     internal fun parseRedditPost(json: String): PlatformExtraction? {
         val root = runCatching { JSONArray(json) }.getOrNull() ?: return null
-        val post = root.optJSONObject(0)?.optJSONObject("data")?.optJSONArray("children")
-            ?.optJSONObject(0)?.optJSONObject("data") ?: return null
+        val post =
+            root
+                .optJSONObject(0)
+                ?.optJSONObject("data")
+                ?.optJSONArray("children")
+                ?.optJSONObject(0)
+                ?.optJSONObject("data") ?: return null
 
         val candidates = mutableListOf(post)
         post.optJSONArray("crosspost_parent_list")?.let { list ->
             for (i in 0 until list.length()) list.optJSONObject(i)?.let(candidates::add)
         }
-        val video: JSONObject = candidates.firstNotNullOfOrNull { candidate ->
-            candidate.optJSONObject("secure_media")?.optJSONObject("reddit_video")
-                ?: candidate.optJSONObject("media")?.optJSONObject("reddit_video")
-                ?: candidate.optJSONObject("preview")?.optJSONObject("reddit_video_preview")
-        } ?: return null
+        val video: JSONObject =
+            candidates.firstNotNullOfOrNull { candidate ->
+                candidate.optJSONObject("secure_media")?.optJSONObject("reddit_video")
+                    ?: candidate.optJSONObject("media")?.optJSONObject("reddit_video")
+                    ?: candidate.optJSONObject("preview")?.optJSONObject("reddit_video_preview")
+            } ?: return null
 
         val height = video.optInt("height", 0)
         val width = video.optInt("width", 0)
@@ -600,12 +671,18 @@ object PlatformMediaExtractors {
         }
         if (qualities.isEmpty()) return null
 
-        val thumbnail = sanitizeMediaUrl(
-            decodeHtmlEntities(
-                post.optJSONObject("preview")?.optJSONArray("images")?.optJSONObject(0)
-                    ?.optJSONObject("source")?.optString("url").orEmpty(),
-            ),
-        ) ?: sanitizeMediaUrl(post.optString("thumbnail")).orEmpty()
+        val thumbnail =
+            sanitizeMediaUrl(
+                decodeHtmlEntities(
+                    post
+                        .optJSONObject("preview")
+                        ?.optJSONArray("images")
+                        ?.optJSONObject(0)
+                        ?.optJSONObject("source")
+                        ?.optString("url")
+                        .orEmpty(),
+                ),
+            ) ?: sanitizeMediaUrl(post.optString("thumbnail")).orEmpty()
         return PlatformExtraction(
             title = decodeHtmlEntities(post.optString("title")).trim().ifBlank { "Reddit Video" },
             primaryUrl = qualities.first().url,
@@ -622,34 +699,54 @@ object PlatformMediaExtractors {
 
     // --- Shared helpers ---
 
-    private fun hlsQuality(url: String, height: Int): MediaQualityOption = MediaQualityOption(
-        label = if (height > 0) "${height}p (HLS -> MP4)" else "Auto Quality (HLS -> MP4)",
-        resolutionHeight = height,
-        url = url,
-        format = "HLS",
-        mimeType = "application/vnd.apple.mpegurl",
-        isHls = true,
-    )
+    private fun hlsQuality(
+        url: String,
+        height: Int,
+    ): MediaQualityOption =
+        MediaQualityOption(
+            label = if (height > 0) "${height}p (HLS -> MP4)" else "Auto Quality (HLS -> MP4)",
+            resolutionHeight = height,
+            url = url,
+            format = "HLS",
+            mimeType = "application/vnd.apple.mpegurl",
+            isHls = true,
+        )
 
-    private fun queryParam(uri: URI, name: String): String? =
-        uri.rawQuery?.split('&')?.firstOrNull { it.substringBefore('=') == name }
-            ?.substringAfter('=', "")?.takeIf { it.isNotBlank() }
+    private fun queryParam(
+        uri: URI,
+        name: String,
+    ): String? =
+        uri.rawQuery
+            ?.split('&')
+            ?.firstOrNull { it.substringBefore('=') == name }
+            ?.substringAfter('=', "")
+            ?.takeIf { it.isNotBlank() }
 
     private fun htmlTitle(html: String): String? =
         Regex("<title[^>]*>(.*?)</title>", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
-            .find(html)?.groupValues?.getOrNull(1)?.let(::decodeHtmlEntities)?.trim()?.takeIf { it.isNotBlank() }
+            .find(html)
+            ?.groupValues
+            ?.getOrNull(1)
+            ?.let(::decodeHtmlEntities)
+            ?.trim()
+            ?.takeIf { it.isNotBlank() }
 
     /** Reads a top-level string field from the first JSON-LD block that has it. */
-    private fun jsonLdString(html: String, key: String): String? {
-        val blocks = Regex(
-            "<script[^>]+type=\"application/ld\\+json\"[^>]*>(.*?)</script>",
-            setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL),
-        ).findAll(html)
+    private fun jsonLdString(
+        html: String,
+        key: String,
+    ): String? {
+        val blocks =
+            Regex(
+                "<script[^>]+type=\"application/ld\\+json\"[^>]*>(.*?)</script>",
+                setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL),
+            ).findAll(html)
         for (block in blocks) {
             val text = block.groupValues[1].trim()
-            val obj = runCatching { JSONObject(text) }.getOrNull()
-                ?: runCatching { JSONArray(text).optJSONObject(0) }.getOrNull()
-                ?: continue
+            val obj =
+                runCatching { JSONObject(text) }.getOrNull()
+                    ?: runCatching { JSONArray(text).optJSONObject(0) }.getOrNull()
+                    ?: continue
             val value = obj.optString(key).trim()
             if (value.isNotBlank()) return decodeHtmlEntities(value)
         }
@@ -660,7 +757,10 @@ object PlatformMediaExtractors {
      * Extracts the balanced JavaScript object literal that starts right after [anchor], with
      * string-aware brace counting. Returns null when no complete object is found.
      */
-    internal fun extractJsObjectAfter(html: String, anchor: Regex): String? {
+    internal fun extractJsObjectAfter(
+        html: String,
+        anchor: Regex,
+    ): String? {
         val match = anchor.find(html) ?: return null
         val open = html.indexOf('{', match.range.last + 1).takeIf { it >= 0 } ?: return null
         var depth = 0
@@ -680,8 +780,14 @@ object PlatformMediaExtractors {
                 continue
             }
             when (c) {
-                '"', '\'' -> quote = c
-                '{' -> depth++
+                '"', '\'' -> {
+                    quote = c
+                }
+
+                '{' -> {
+                    depth++
+                }
+
                 '}' -> {
                     depth--
                     if (depth == 0) return html.substring(open, i + 1)
@@ -691,7 +797,11 @@ object PlatformMediaExtractors {
         return null
     }
 
-    private fun videoQuality(label: String, height: Int, url: String): MediaQualityOption =
+    private fun videoQuality(
+        label: String,
+        height: Int,
+        url: String,
+    ): MediaQualityOption =
         MediaQualityOption(
             label = label,
             resolutionHeight = height,
@@ -700,18 +810,18 @@ object PlatformMediaExtractors {
             mimeType = "video/mp4",
         )
 
-    private fun labelForHeight(height: Int): String = when {
-        height >= 2160 -> "2160p 4K (MP4)"
-        height >= 1440 -> "1440p 2K (MP4)"
-        height >= 1080 -> "1080p Full HD (MP4)"
-        height >= 720 -> "720p HD (MP4)"
-        height >= 480 -> "480p SD (MP4)"
-        height > 0 -> "${height}p (MP4)"
-        else -> "Original (MP4)"
-    }
+    private fun labelForHeight(height: Int): String =
+        when {
+            height >= 2160 -> "2160p 4K (MP4)"
+            height >= 1440 -> "1440p 2K (MP4)"
+            height >= 1080 -> "1080p Full HD (MP4)"
+            height >= 720 -> "720p HD (MP4)"
+            height >= 480 -> "480p SD (MP4)"
+            height > 0 -> "${height}p (MP4)"
+            else -> "Original (MP4)"
+        }
 
-    private fun labelForBitrate(bitrate: Long): String =
-        if (bitrate > 0) "${bitrate / 1000} kbps (MP4)" else "Original (MP4)"
+    private fun labelForBitrate(bitrate: Long): String = if (bitrate > 0) "${bitrate / 1000} kbps (MP4)" else "Original (MP4)"
 
     /**
      * Accepts only plain http(s) URLs without embedded credentials. Opaque browser references
@@ -732,48 +842,69 @@ object PlatformMediaExtractors {
     }
 
     /** Exact host or a subdomain of [domain]; "box.com" must never match "x.com". */
-    private fun hostMatches(host: String, domain: String): Boolean =
-        host == domain || host.endsWith(".$domain")
+    private fun hostMatches(
+        host: String,
+        domain: String,
+    ): Boolean = host == domain || host.endsWith(".$domain")
 
     private fun safeUri(url: String): URI? = runCatching { URI(url.trim()) }.getOrNull()
 
     private fun String.capped(): String = if (length > MAX_PROCESSED_HTML_CHARS) substring(0, MAX_PROCESSED_HTML_CHARS) else this
 
     /** Reads the content attribute of an OpenGraph/meta tag in either attribute order. */
-    internal fun metaContent(html: String, key: String): String? {
+    internal fun metaContent(
+        html: String,
+        key: String,
+    ): String? {
         val escapedKey = Regex.escape(key)
-        val propertyFirst = Regex(
-            "<meta[^>]+(?:property|name)=\"$escapedKey\"[^>]*?content=\"([^\"]*)\"",
-            RegexOption.IGNORE_CASE,
-        )
-        val contentFirst = Regex(
-            "<meta[^>]+content=\"([^\"]*)\"[^>]*?(?:property|name)=\"$escapedKey\"",
-            RegexOption.IGNORE_CASE,
-        )
-        val raw = propertyFirst.find(html)?.groupValues?.getOrNull(1)
-            ?: contentFirst.find(html)?.groupValues?.getOrNull(1)
-            ?: return null
+        val propertyFirst =
+            Regex(
+                "<meta[^>]+(?:property|name)=\"$escapedKey\"[^>]*?content=\"([^\"]*)\"",
+                RegexOption.IGNORE_CASE,
+            )
+        val contentFirst =
+            Regex(
+                "<meta[^>]+content=\"([^\"]*)\"[^>]*?(?:property|name)=\"$escapedKey\"",
+                RegexOption.IGNORE_CASE,
+            )
+        val raw =
+            propertyFirst.find(html)?.groupValues?.getOrNull(1)
+                ?: contentFirst.find(html)?.groupValues?.getOrNull(1)
+                ?: return null
         return decodeHtmlEntities(raw).trim().takeIf { it.isNotBlank() }
     }
 
-    private fun decodeHtmlEntities(value: String): String = value
-        .replace("&quot;", "\"")
-        .replace("&#39;", "'")
-        .replace("&#x27;", "'")
-        .replace("&lt;", "<")
-        .replace("&gt;", ">")
-        .replace("&amp;", "&")
+    private fun decodeHtmlEntities(value: String): String =
+        value
+            .replace("&quot;", "\"")
+            .replace("&#39;", "'")
+            .replace("&#x27;", "'")
+            .replace("&lt;", "<")
+            .replace("&gt;", ">")
+            .replace("&amp;", "&")
 
-    internal fun scriptJson(html: String, scriptId: String): String? {
-        val regex = Regex(
-            "<script[^>]+id=\"$scriptId\"[^>]*>(.*?)</script>",
-            RegexOption.DOT_MATCHES_ALL,
-        )
-        return regex.find(html)?.groupValues?.getOrNull(1)?.trim()?.takeIf { it.isNotBlank() }
+    internal fun scriptJson(
+        html: String,
+        scriptId: String,
+    ): String? {
+        val regex =
+            Regex(
+                "<script[^>]+id=\"$scriptId\"[^>]*>(.*?)</script>",
+                RegexOption.DOT_MATCHES_ALL,
+            )
+        return regex
+            .find(html)
+            ?.groupValues
+            ?.getOrNull(1)
+            ?.trim()
+            ?.takeIf { it.isNotBlank() }
     }
 
     /** Extracts the first top-level JSON array bound to [key] using bracket-depth scanning. */
-    internal fun extractJsonArray(html: String, key: String): JSONArray? {
+    internal fun extractJsonArray(
+        html: String,
+        key: String,
+    ): JSONArray? {
         val keyIndex = html.indexOf("\"$key\"")
         if (keyIndex < 0) return null
         val open = html.indexOf('[', keyIndex)
@@ -789,9 +920,18 @@ object PlatformMediaExtractors {
                 continue
             }
             when {
-                inString && c == '\\' -> escaped = true
-                c == '"' -> inString = !inString
-                !inString && c == '[' -> depth++
+                inString && c == '\\' -> {
+                    escaped = true
+                }
+
+                c == '"' -> {
+                    inString = !inString
+                }
+
+                !inString && c == '[' -> {
+                    depth++
+                }
+
                 !inString && c == ']' -> {
                     depth--
                     if (depth == 0) {
@@ -819,7 +959,11 @@ object PlatformMediaExtractors {
 
     internal fun matchVimeo(url: String): String? = matchVimeoVideo(url)
 
-    private suspend fun extractVimeo(pageUrl: String, videoId: String, fetchText: suspend (String) -> String?): PlatformExtraction? {
+    private suspend fun extractVimeo(
+        pageUrl: String,
+        videoId: String,
+        fetchText: suspend (String) -> String?,
+    ): PlatformExtraction? {
         // The player config endpoint is the documented public source of progressive files.
         val configUrl = "https://player.vimeo.com/video/$videoId/config"
         val json = fetchText(configUrl)?.capped() ?: fetchText(pageUrl)?.capped()
@@ -827,7 +971,10 @@ object PlatformMediaExtractors {
         return parseVimeoConfig(json, videoId)
     }
 
-    internal fun parseVimeoConfig(json: String, videoId: String = ""): PlatformExtraction? {
+    internal fun parseVimeoConfig(
+        json: String,
+        videoId: String = "",
+    ): PlatformExtraction? {
         val root = runCatching { JSONObject(json) }.getOrNull() ?: return null
         val video = root.optJSONObject("video") ?: root.optJSONObject("request")?.optJSONObject("files") ?: root
         val requestFiles = root.optJSONObject("request")?.optJSONObject("files")
@@ -835,8 +982,9 @@ object PlatformMediaExtractors {
         var hlsUrl = ""
 
         // Progressive (direct) files.
-        val progressive = requestFiles?.optJSONArray("progressive")
-            ?: video.optJSONArray("progressive")
+        val progressive =
+            requestFiles?.optJSONArray("progressive")
+                ?: video.optJSONArray("progressive")
         if (progressive != null) {
             for (i in 0 until progressive.length()) {
                 val entry = progressive.optJSONObject(i) ?: continue
@@ -848,8 +996,9 @@ object PlatformMediaExtractors {
         }
 
         // HLS master.
-        val hls = requestFiles?.optJSONObject("hls")
-            ?: root.optJSONObject("request")?.optJSONObject("files")?.optJSONObject("hls")
+        val hls =
+            requestFiles?.optJSONObject("hls")
+                ?: root.optJSONObject("request")?.optJSONObject("files")?.optJSONObject("hls")
         val hlsCdns = hls?.optJSONObject("cdns")
         if (hlsCdns != null) {
             val keys = hlsCdns.keys()
@@ -873,14 +1022,17 @@ object PlatformMediaExtractors {
         }
 
         if (qualities.isEmpty()) return null
-        val title = root.optJSONObject("video")?.optString("title")
-            ?: video.optString("title").ifBlank { "Vimeo Video" }
-        val thumb = sanitizeMediaUrl(
-            root.optJSONObject("video")?.optString("thumbnail")
-                ?: root.optString("thumbnail_url"),
-        ).orEmpty()
-        val duration = root.optJSONObject("video")?.optDouble("duration", 0.0)
-            ?: root.optDouble("duration", 0.0)
+        val title =
+            root.optJSONObject("video")?.optString("title")
+                ?: video.optString("title").ifBlank { "Vimeo Video" }
+        val thumb =
+            sanitizeMediaUrl(
+                root.optJSONObject("video")?.optString("thumbnail")
+                    ?: root.optString("thumbnail_url"),
+            ).orEmpty()
+        val duration =
+            root.optJSONObject("video")?.optDouble("duration", 0.0)
+                ?: root.optDouble("duration", 0.0)
         val height = qualities.values.maxByOrNull { it.resolutionHeight }?.resolutionHeight ?: 0
 
         return PlatformExtraction(
@@ -890,7 +1042,10 @@ object PlatformMediaExtractors {
             durationSeconds = if (duration.isNaN()) 0.0 else duration,
             height = height,
             confidenceScore = 86,
-            qualities = qualities.values.sortedWith(compareByDescending<MediaQualityOption> { !it.isHls }.thenByDescending { it.resolutionHeight }),
+            qualities =
+                qualities.values.sortedWith(
+                    compareByDescending<MediaQualityOption> { !it.isHls }.thenByDescending { it.resolutionHeight },
+                ),
             hlsManifestUrl = hlsUrl,
         )
     }
@@ -912,12 +1067,18 @@ object PlatformMediaExtractors {
 
     internal fun matchFacebook(url: String): String? = matchFacebookVideo(url)
 
-    private suspend fun extractFacebook(pageUrl: String, fetchText: suspend (String) -> String?): PlatformExtraction? {
+    private suspend fun extractFacebook(
+        pageUrl: String,
+        fetchText: suspend (String) -> String?,
+    ): PlatformExtraction? {
         val html = fetchText(pageUrl)?.capped() ?: return null
         return parseFacebookPage(html, pageUrl)
     }
 
-    internal fun parseFacebookPage(html: String, pageUrl: String = ""): PlatformExtraction? {
+    internal fun parseFacebookPage(
+        html: String,
+        pageUrl: String = "",
+    ): PlatformExtraction? {
         val qualities = LinkedHashMap<String, MediaQualityOption>()
         // Common embedded JSON fields.
         val hd = Regex("\"hd_src\"\\s*:\\s*\"([^\"]+)\"").find(html)?.groupValues?.getOrNull(1)
@@ -925,15 +1086,24 @@ object PlatformMediaExtractors {
         sanitizeMediaUrl(hd?.replace("\\/", "/"))?.let { qualities.putIfAbsent(it, videoQuality("HD (MP4)", 0, it)) }
         sanitizeMediaUrl(sd?.replace("\\/", "/"))?.let { qualities.putIfAbsent(it, videoQuality("SD (MP4)", 0, it)) }
         // Generic fallbacks.
-        val ogVideo = sanitizeMediaUrl(metaContent(html, "og:video:secure_url") ?: metaContent(html, "og:video:url") ?: metaContent(html, "og:video"))
+        val ogVideo =
+            sanitizeMediaUrl(metaContent(html, "og:video:secure_url") ?: metaContent(html, "og:video:url") ?: metaContent(html, "og:video"))
         ogVideo?.let { qualities.putIfAbsent(it, videoQuality("Original (MP4)", 0, it)) }
         val ogImage = metaContent(html, "og:image")
 
         // Inline HLS/DASH.
         val hlsUrl = Regex("https?://[^\"'<>\\s]+\\.m3u8[^\"'<>\\s]*").find(html)?.value
         val dashUrl = Regex("https?://[^\"'<>\\s]+\\.mpd[^\"'<>\\s]*").find(html)?.value
-        sanitizeMediaUrl(hlsUrl)?.let { url -> if (url.contains(".m3u8")) { qualities.putIfAbsent(url, hlsQuality(url, 0)); } }
-        sanitizeMediaUrl(dashUrl)?.let { url -> if (url.contains(".mpd")) { qualities.putIfAbsent(url, videoQuality("DASH", 0, url)) } }
+        sanitizeMediaUrl(hlsUrl)?.let { url ->
+            if (url.contains(".m3u8")) {
+                qualities.putIfAbsent(url, hlsQuality(url, 0))
+            }
+        }
+        sanitizeMediaUrl(dashUrl)?.let { url ->
+            if (url.contains(".mpd")) {
+                qualities.putIfAbsent(url, videoQuality("DASH", 0, url))
+            }
+        }
 
         if (qualities.isEmpty()) return null
         val primary = qualities.values.filter { !it.isHls }.maxByOrNull { it.resolutionHeight } ?: qualities.values.first()
@@ -955,7 +1125,12 @@ object PlatformMediaExtractors {
         val uri = safeUri(url) ?: return null
         val host = uri.host?.lowercase() ?: return null
         if (!hostMatches(host, "soundcloud.com")) return null
-        val segments = uri.rawPath.orEmpty().trim('/').split('/').filter { it.isNotBlank() }
+        val segments =
+            uri.rawPath
+                .orEmpty()
+                .trim('/')
+                .split('/')
+                .filter { it.isNotBlank() }
         if (segments.size < 2) return null
         if (segments[0].equals("sets", ignoreCase = true) || segments[0].equals("you", ignoreCase = true)) return null
         return segments.take(2).joinToString("/")
@@ -963,7 +1138,10 @@ object PlatformMediaExtractors {
 
     internal fun matchSoundCloud(url: String): String? = matchSoundCloudTrack(url)
 
-    private suspend fun extractSoundCloud(pageUrl: String, fetchText: suspend (String) -> String?): PlatformExtraction? {
+    private suspend fun extractSoundCloud(
+        pageUrl: String,
+        fetchText: suspend (String) -> String?,
+    ): PlatformExtraction? {
         val html = fetchText(pageUrl)?.capped() ?: return null
         return parseSoundCloudPage(html)
     }
@@ -977,7 +1155,12 @@ object PlatformMediaExtractors {
         }
         // OpenGraph audio.
         val ogAudio = sanitizeMediaUrl(metaContent(html, "og:audio") ?: metaContent(html, "og:audio:secure_url"))
-        ogAudio?.let { qualities.putIfAbsent(it, MediaQualityOption(label = "Audio (M4A)", resolutionHeight = 0, url = it, format = "M4A", mimeType = "audio/mp4")) }
+        ogAudio?.let {
+            qualities.putIfAbsent(
+                it,
+                MediaQualityOption(label = "Audio (M4A)", resolutionHeight = 0, url = it, format = "M4A", mimeType = "audio/mp4"),
+            )
+        }
         val ogImage = metaContent(html, "og:image")
         if (qualities.isEmpty()) return null
         return PlatformExtraction(
@@ -992,12 +1175,18 @@ object PlatformMediaExtractors {
 
     // --- Generic fallback for any page ---
 
-    private suspend fun extractGeneric(pageUrl: String, fetchText: suspend (String) -> String?): PlatformExtraction? {
+    private suspend fun extractGeneric(
+        pageUrl: String,
+        fetchText: suspend (String) -> String?,
+    ): PlatformExtraction? {
         val html = fetchText(pageUrl)?.capped() ?: return null
         return parseGenericPage(html, pageUrl)
     }
 
-    internal fun parseGenericPage(html: String, pageUrl: String = ""): PlatformExtraction? {
+    internal fun parseGenericPage(
+        html: String,
+        pageUrl: String = "",
+    ): PlatformExtraction? {
         val qualities = LinkedHashMap<String, MediaQualityOption>()
         // JSON-LD VideoObject.
         val contentUrl = jsonLdString(html, "contentUrl")
@@ -1005,21 +1194,31 @@ object PlatformMediaExtractors {
             if (qualities.size >= MAX_GENERIC_QUALITIES) return@let
             val isStream = url.contains(".m3u8") || url.contains(".mpd")
             if (!isStream && !MediaSnifferEngine().isCandidateMediaUrl(url)) return@let
-            if (url.contains(".m3u8")) qualities.putIfAbsent(url, hlsQuality(url, 0))
-            else if (url.contains(".mpd")) qualities.putIfAbsent(url, videoQuality("DASH", 0, url))
-            else qualities.putIfAbsent(url, videoQuality("Original (MP4)", 0, url))
+            if (url.contains(".m3u8")) {
+                qualities.putIfAbsent(url, hlsQuality(url, 0))
+            } else if (url.contains(".mpd")) {
+                qualities.putIfAbsent(url, videoQuality("DASH", 0, url))
+            } else {
+                qualities.putIfAbsent(url, videoQuality("Original (MP4)", 0, url))
+            }
         }
         // OpenGraph / Twitter.
-        val ogVideo = sanitizeMediaUrl(
-            metaContent(html, "og:video:secure_url") ?: metaContent(html, "og:video:url") ?: metaContent(html, "og:video") ?: metaContent(html, "twitter:player:stream"),
-        )
+        val ogVideo =
+            sanitizeMediaUrl(
+                metaContent(html, "og:video:secure_url") ?: metaContent(html, "og:video:url") ?: metaContent(html, "og:video")
+                    ?: metaContent(html, "twitter:player:stream"),
+            )
         ogVideo?.let { url ->
             if (qualities.size >= MAX_GENERIC_QUALITIES) return@let
             val isStream = url.contains(".m3u8") || url.contains(".mpd")
             if (!isStream && !MediaSnifferEngine().isCandidateMediaUrl(url)) return@let
-            if (url.contains(".m3u8")) qualities.putIfAbsent(url, hlsQuality(url, 0))
-            else if (url.contains(".mpd")) qualities.putIfAbsent(url, videoQuality("DASH", 0, url))
-            else qualities.putIfAbsent(url, videoQuality("Original (MP4)", 0, url))
+            if (url.contains(".m3u8")) {
+                qualities.putIfAbsent(url, hlsQuality(url, 0))
+            } else if (url.contains(".mpd")) {
+                qualities.putIfAbsent(url, videoQuality("DASH", 0, url))
+            } else {
+                qualities.putIfAbsent(url, videoQuality("Original (MP4)", 0, url))
+            }
         }
         // Inline <video>/<source> src via regex (server-rendered only).
         Regex("<(?:video|source)[^>]+src\\s*=\\s*\"([^\"]+)\"").findAll(html).forEach { m ->
@@ -1028,9 +1227,13 @@ object PlatformMediaExtractors {
             if (url != null && qualities.size < MAX_GENERIC_QUALITIES) {
                 val isStream = url.contains(".m3u8") || url.contains(".mpd")
                 if (isStream || MediaSnifferEngine().isCandidateMediaUrl(url)) {
-                    if (url.contains(".m3u8")) qualities.putIfAbsent(url, hlsQuality(url, 0))
-                    else if (url.contains(".mpd")) qualities.putIfAbsent(url, videoQuality("DASH", 0, url))
-                    else qualities.putIfAbsent(url, videoQuality("Original (MP4)", 0, url))
+                    if (url.contains(".m3u8")) {
+                        qualities.putIfAbsent(url, hlsQuality(url, 0))
+                    } else if (url.contains(".mpd")) {
+                        qualities.putIfAbsent(url, videoQuality("DASH", 0, url))
+                    } else {
+                        qualities.putIfAbsent(url, videoQuality("Original (MP4)", 0, url))
+                    }
                 }
             }
         }
@@ -1064,6 +1267,4 @@ object PlatformMediaExtractors {
             dashManifestUrl = dashUrl,
         )
     }
-
-
 }

@@ -1,12 +1,12 @@
 package com.salisalvia.salviabrowxer.ui.components
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -62,21 +62,23 @@ fun BrowserBottomBar(
     val reduceMotion = rememberReduceMotion()
     val canGoBack = !tab.isStartPage || tab.canGoBack
     Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp)
-            .padding(bottom = 14.dp)
-            .navigationBarsPadding()
-            .height(64.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 14.dp)
+                .navigationBarsPadding()
+                .height(64.dp),
         color = SalviaTokens.Colors.Surface2.copy(alpha = 0.96f),
         shape = SalviaTokens.Shapes.Pill,
         tonalElevation = 0.dp,
         shadowElevation = 8.dp,
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 5.dp, vertical = 6.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 5.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceEvenly,
         ) {
@@ -88,7 +90,14 @@ fun BrowserBottomBar(
                 Icon(
                     Icons.AutoMirrored.Filled.ArrowBack,
                     contentDescription = s.navBackDesc,
-                    tint = if (canGoBack) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
+                    tint =
+                        if (canGoBack) {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant.copy(
+                                alpha = 0.4f,
+                            )
+                        },
                 )
             }
             IconButton(
@@ -99,7 +108,15 @@ fun BrowserBottomBar(
                 Icon(
                     Icons.AutoMirrored.Filled.ArrowForward,
                     contentDescription = s.navForwardDesc,
-                    tint = if (tab.canGoForward) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
+                    tint =
+                        if (tab.canGoForward) {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                                .copy(
+                                    alpha = 0.4f,
+                                )
+                        },
                 )
             }
             IconButton(
@@ -107,10 +124,11 @@ fun BrowserBottomBar(
                 modifier = Modifier.weight(1f).size(48.dp).testTag("nav_home_button"),
             ) {
                 Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(CircleShape)
-                        .background(if (tab.isStartPage) SalviaTokens.tint18(SalviaTokens.Colors.Blue) else Color.Transparent),
+                    modifier =
+                        Modifier
+                            .size(44.dp)
+                            .clip(CircleShape)
+                            .background(if (tab.isStartPage) SalviaTokens.tint18(SalviaTokens.Colors.Blue) else Color.Transparent),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
@@ -121,18 +139,20 @@ fun BrowserBottomBar(
                 }
             }
             Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .minimumInteractiveComponentSize()
-                    .clip(RoundedCornerShape(10.dp))
-                    .clickable(onClick = onOpenTabSwitcher)
-                    .testTag("tab_switcher_button"),
+                modifier =
+                    Modifier
+                        .weight(1f)
+                        .minimumInteractiveComponentSize()
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable(onClick = onOpenTabSwitcher)
+                        .testTag("tab_switcher_button"),
                 contentAlignment = Alignment.Center,
             ) {
                 Box(
-                    modifier = Modifier
-                        .size(26.dp)
-                        .border(2.dp, MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f), RoundedCornerShape(8.dp)),
+                    modifier =
+                        Modifier
+                            .size(26.dp)
+                            .border(2.dp, MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f), RoundedCornerShape(8.dp)),
                     contentAlignment = Alignment.Center,
                 ) {
                     AnimatedContent(
@@ -141,8 +161,14 @@ fun BrowserBottomBar(
                             if (reduceMotion) {
                                 fadeIn(tween(SalviaMotion.Duration.Micro)) togetherWith fadeOut(tween(SalviaMotion.Duration.Micro))
                             } else {
-                                (slideInVertically(tween(SalviaMotion.Duration.Counter)) { height -> height / 2 } + fadeIn(tween(SalviaMotion.Duration.Counter))) togetherWith
-                                    (slideOutVertically(tween(SalviaMotion.Duration.CounterExit)) { height -> -height / 2 } + fadeOut(tween(SalviaMotion.Duration.CounterExit)))
+                                (
+                                    slideInVertically(tween(SalviaMotion.Duration.Counter)) { height -> height / 2 } +
+                                        fadeIn(tween(SalviaMotion.Duration.Counter))
+                                ) togetherWith
+                                    (
+                                        slideOutVertically(tween(SalviaMotion.Duration.CounterExit)) { height -> -height / 2 } +
+                                            fadeOut(tween(SalviaMotion.Duration.CounterExit))
+                                    )
                             }
                         },
                         label = "bottom_bar_tab_count",
@@ -150,10 +176,11 @@ fun BrowserBottomBar(
                         Text(
                             count.toString(),
                             color = MaterialTheme.colorScheme.onSurface,
-                            style = MaterialTheme.typography.labelMedium.copy(
-                                fontFamily = JetBrainsMonoFontFamily,
-                                fontWeight = FontWeight.Bold,
-                            ),
+                            style =
+                                MaterialTheme.typography.labelMedium.copy(
+                                    fontFamily = JetBrainsMonoFontFamily,
+                                    fontWeight = FontWeight.Bold,
+                                ),
                         )
                     }
                 }

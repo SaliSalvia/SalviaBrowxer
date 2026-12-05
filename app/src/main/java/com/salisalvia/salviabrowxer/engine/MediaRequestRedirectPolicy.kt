@@ -22,9 +22,10 @@ object MediaRequestRedirectPolicy {
         if (target.scheme != "http" && target.scheme != "https") return null
         if (current.isHttps && !target.isHttps) return null
 
-        val crossOrigin = current.scheme != target.scheme ||
-            current.host != target.host ||
-            current.port != target.port
+        val crossOrigin =
+            current.scheme != target.scheme ||
+                current.host != target.host ||
+                current.port != target.port
         val next = response.request.newBuilder().url(target)
         if (crossOrigin || resolveCookiePerHop) next.removeHeader("Cookie")
 
@@ -33,11 +34,13 @@ object MediaRequestRedirectPolicy {
             next.removeHeader("Proxy-Authorization")
             MediaRequestHeaderPolicy.replayableHeaderNames.forEach(next::removeHeader)
             if (resetRefererOnCrossOrigin) {
-                val safeReferer = current.newBuilder()
-                    .encodedPath("/")
-                    .query(null)
-                    .fragment(null)
-                    .build()
+                val safeReferer =
+                    current
+                        .newBuilder()
+                        .encodedPath("/")
+                        .query(null)
+                        .fragment(null)
+                        .build()
                 next.header("Referer", safeReferer.toString())
             }
         }

@@ -1,17 +1,19 @@
 package com.salisalvia.salviabrowxer.engine
 
+import android.app.NotificationManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.app.NotificationManager
 
 /**
  * Notification actions are processed outside the UI lifecycle so they still
  * work when BrowserActivity is not visible.
  */
 class DownloadActionReceiver : BroadcastReceiver() {
-
-    override fun onReceive(context: Context, intent: Intent?) {
+    override fun onReceive(
+        context: Context,
+        intent: Intent?,
+    ) {
         val action = intent?.action ?: return
         val downloadId = intent.getLongExtra(EXTRA_DOWNLOAD_ID, -1L)
         if (downloadId <= 0L || action !in setOf(ACTION_PAUSE, ACTION_CANCEL)) return

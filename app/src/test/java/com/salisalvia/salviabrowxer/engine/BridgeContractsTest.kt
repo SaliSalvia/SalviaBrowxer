@@ -1,11 +1,11 @@
 package com.salisalvia.salviabrowxer.engine
 
-import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 /**
  * Guards the dual-name JavaScript bridge shim from ADR 0002.
@@ -15,7 +15,6 @@ import org.junit.Test
  * the migration described in the ADR fails here.
  */
 class BridgeContractsTest {
-
     @Test
     fun `media bridge is registered under the new and the legacy name`() {
         assertEquals(

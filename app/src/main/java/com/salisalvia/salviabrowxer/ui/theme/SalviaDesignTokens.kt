@@ -29,13 +29,15 @@ object SalviaTokens {
     }
 
     fun tint14(color: Color) = color.copy(alpha = 0.14f)
+
     fun tint18(color: Color) = color.copy(alpha = 0.18f)
 
-    val BrandGradient: Brush = Brush.linearGradient(
-        colors = listOf(Colors.Blue, Colors.Violet),
-        start = Offset.Zero,
-        end = Offset.Infinite,
-    )
+    val BrandGradient: Brush =
+        Brush.linearGradient(
+            colors = listOf(Colors.Blue, Colors.Violet),
+            start = Offset.Zero,
+            end = Offset.Infinite,
+        )
     val ProgressGradient: Brush = Brush.horizontalGradient(listOf(Colors.Cyan, Colors.Blue))
 
     object Radius {

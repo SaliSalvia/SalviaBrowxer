@@ -9,7 +9,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class WebPermissionPolicyTest {
-
     @Test
     fun `camera and microphone map only to their Android runtime permissions`() {
         assertEquals(

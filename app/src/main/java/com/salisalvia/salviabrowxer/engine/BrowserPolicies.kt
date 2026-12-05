@@ -13,12 +13,18 @@ class BridgeGuard(
     private val windowMs: Long = 1_000L,
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
-    private class Window(var startedAt: Long, var count: Int)
+    private class Window(
+        var startedAt: Long,
+        var count: Int,
+    )
 
     private val windows = ConcurrentHashMap<String, Window>()
 
     /** Returns true when the call is within budget. */
-    fun allow(tabId: String, channel: String): Boolean {
+    fun allow(
+        tabId: String,
+        channel: String,
+    ): Boolean {
         val key = "$tabId|$channel"
         val now = clock()
         val window = windows.getOrPut(key) { Window(now, 0) }
@@ -42,7 +48,10 @@ class BridgeGuard(
         const val MAX_JSON_CHARS = 512 * 1024
         const val MAX_LOG_CHARS = 4_096
 
-        fun clip(value: String?, max: Int): String {
+        fun clip(
+            value: String?,
+            max: Int,
+        ): String {
             val v = value.orEmpty()
             return if (v.length > max) v.substring(0, max) else v
         }
@@ -59,13 +68,17 @@ class BridgeGuard(
  * just omnibox input. A host that fails over HTTPS (or redirects back to HTTP) is remembered
  * for the session and loaded over HTTP, exactly like Chrome's HTTPS-First mode fallback.
  */
-class HttpsUpgradePolicy(private val clock: () -> Long = System::currentTimeMillis) {
-
+class HttpsUpgradePolicy(
+    private val clock: () -> Long = System::currentTimeMillis,
+) {
     private val httpOnlyHosts = ConcurrentHashMap.newKeySet<String>()
     private val recentUpgrades = ConcurrentHashMap<String, Pair<String, Long>>()
 
     /** Returns the https:// URL to load instead of [url], or null to keep it unchanged. */
-    fun upgradeFor(tabId: String, url: String): String? {
+    fun upgradeFor(
+        tabId: String,
+        url: String,
+    ): String? {
         if (!url.startsWith("http://", ignoreCase = true)) return null
         val host = hostOf(url) ?: return null
         if (!isUpgradeableHost(host) || host in httpOnlyHosts) return null
@@ -86,7 +99,10 @@ class HttpsUpgradePolicy(private val clock: () -> Long = System::currentTimeMill
      * Called when a main-frame HTTPS load fails. Returns the original http:// URL to fall back
      * to when that load was an automatic upgrade, otherwise null.
      */
-    fun fallbackFor(tabId: String, failedUrl: String): String? {
+    fun fallbackFor(
+        tabId: String,
+        failedUrl: String,
+    ): String? {
         val upgrade = recentUpgrades[tabId] ?: return null
         val expected = "https://" + upgrade.first.substring("http://".length)
         if (!sameHost(expected, failedUrl)) return null
@@ -96,7 +112,10 @@ class HttpsUpgradePolicy(private val clock: () -> Long = System::currentTimeMill
     }
 
     /** True when the HTTPS load of [url] in [tabId] was produced by an automatic upgrade. */
-    fun isAutoUpgraded(tabId: String, url: String): Boolean {
+    fun isAutoUpgraded(
+        tabId: String,
+        url: String,
+    ): Boolean {
         val upgrade = recentUpgrades[tabId] ?: return false
         return sameHost("https://" + upgrade.first.substring("http://".length), url)
     }
@@ -106,7 +125,10 @@ class HttpsUpgradePolicy(private val clock: () -> Long = System::currentTimeMill
         recentUpgrades.clear()
     }
 
-    private fun sameHost(a: String, b: String): Boolean {
+    private fun sameHost(
+        a: String,
+        b: String,
+    ): Boolean {
         val ha = hostOf(a) ?: return false
         return ha == hostOf(b)
     }
@@ -115,7 +137,12 @@ class HttpsUpgradePolicy(private val clock: () -> Long = System::currentTimeMill
         private const val LOOP_WINDOW_MS = 10_000L
 
         fun hostOf(url: String): String? =
-            runCatching { java.net.URI(url.trim()).host?.lowercase() }.getOrNull()?.takeIf { it.isNotBlank() }
+            runCatching {
+                java.net
+                    .URI(url.trim())
+                    .host
+                    ?.lowercase()
+            }.getOrNull()?.takeIf { it.isNotBlank() }
 
         /** Never upgrade IP literals, localhost, or LAN-only names (routers, NAS, dev servers). */
         fun isUpgradeableHost(host: String): Boolean {
@@ -135,12 +162,12 @@ class HttpsUpgradePolicy(private val clock: () -> Long = System::currentTimeMill
 
 /** Small page scripts used by browser features (privacy signals, reader mode). */
 object BrowserScripts {
-
     /**
      * Exposes the user's privacy preference to page scripts: navigator.globalPrivacyControl
      * (GPC, legally binding in several jurisdictions) and navigator.doNotTrack.
      */
-    fun privacySignalsScript(): String = """
+    fun privacySignalsScript(): String =
+        """
         (function() {
             try {
                 if (window.__salviaPrivacySignals) return;
@@ -149,11 +176,10 @@ object BrowserScripts {
                 Object.defineProperty(Navigator.prototype, 'doNotTrack', { get: function() { return '1'; }, configurable: true });
             } catch (e) {}
         })();
-    """.trimIndent()
+        """.trimIndent()
 
     /** HTTP request headers that accompany browser-initiated navigations when enabled. */
-    fun privacyHeaders(enabled: Boolean): Map<String, String> =
-        if (enabled) mapOf("DNT" to "1", "Sec-GPC" to "1") else emptyMap()
+    fun privacyHeaders(enabled: Boolean): Map<String, String> = if (enabled) mapOf("DNT" to "1", "Sec-GPC" to "1") else emptyMap()
 
     /**
      * Reader mode: scores block elements by paragraph text density (a compact Readability-style
@@ -165,49 +191,49 @@ object BrowserScripts {
         val fg = if (dark) "#E5E7EB" else "#1F2937"
         val accent = if (dark) "#67E8F9" else "#0E7490"
         return """
-        (function() {
-            try {
-                if (window.__salviaReaderOriginal) {
-                    document.documentElement.innerHTML = window.__salviaReaderOriginal;
-                    window.__salviaReaderOriginal = null;
-                    return 'restored';
-                }
-                var candidates = document.querySelectorAll('article, main, [role=main], section, div');
-                var best = null, bestScore = 0;
-                for (var i = 0; i < candidates.length && i < 4000; i++) {
-                    var el = candidates[i];
-                    var ps = el.querySelectorAll(':scope > p, :scope > div > p');
-                    if (ps.length < 2) continue;
-                    var text = 0;
-                    for (var j = 0; j < ps.length; j++) text += (ps[j].innerText || '').trim().length;
-                    var cls = ((el.className || '') + ' ' + (el.id || '')).toString().toLowerCase();
-                    if (/comment|footer|sidebar|nav|menu|promo|related|share|ad-|advert/.test(cls)) text *= 0.3;
-                    if (el.tagName === 'ARTICLE') text *= 1.4;
-                    if (text > bestScore) { bestScore = text; best = el; }
-                }
-                if (!best || bestScore < 400) return 'unavailable';
-                var title = (document.querySelector('h1') || {}).innerText || document.title || '';
-                var clone = best.cloneNode(true);
-                clone.querySelectorAll('script, style, iframe, form, nav, aside, button, input, noscript, svg, [aria-hidden=true]').forEach(function(n) { n.remove(); });
-                clone.querySelectorAll('*').forEach(function(n) {
-                    n.removeAttribute('style');
-                    n.removeAttribute('class');
-                    Array.prototype.slice.call(n.attributes).forEach(function(a) { if (/^on/i.test(a.name)) n.removeAttribute(a.name); });
-                });
-                var dir = /[\u0590-\u08FF]/.test(title + (clone.innerText || '').slice(0, 400)) ? 'rtl' : 'ltr';
-                window.__salviaReaderOriginal = document.documentElement.innerHTML;
-                var safeTitle = title.replace(/[&<>]/g, function(c) { return {'&':'&amp;','<':'&lt;','>':'&gt;'}[c]; });
-                document.documentElement.innerHTML =
-                    '<head><meta name="viewport" content="width=device-width, initial-scale=1"><title>' + safeTitle + '</title>' +
-                    '<style>body{margin:0;background:$bg;color:$fg;font:19px/1.7 Georgia,"Noto Naskh Arabic",serif;}' +
-                    'main{max-width:720px;margin:0 auto;padding:28px 20px 80px;}h1{font:700 28px/1.3 system-ui,sans-serif;margin:0 0 20px;}' +
-                    'img,video,figure{max-width:100%;height:auto;border-radius:10px;}a{color:$accent;}' +
-                    'pre,code{white-space:pre-wrap;font-size:15px;}blockquote{border-inline-start:3px solid $accent;margin:0;padding-inline-start:14px;opacity:.9;}</style></head>' +
-                    '<body dir="' + dir + '"><main><h1>' + safeTitle + '</h1>' + clone.innerHTML + '</main></body>';
-                window.scrollTo(0, 0);
-                return 'reader';
-            } catch (e) { return 'unavailable'; }
-        })();
-        """.trimIndent()
+            (function() {
+                try {
+                    if (window.__salviaReaderOriginal) {
+                        document.documentElement.innerHTML = window.__salviaReaderOriginal;
+                        window.__salviaReaderOriginal = null;
+                        return 'restored';
+                    }
+                    var candidates = document.querySelectorAll('article, main, [role=main], section, div');
+                    var best = null, bestScore = 0;
+                    for (var i = 0; i < candidates.length && i < 4000; i++) {
+                        var el = candidates[i];
+                        var ps = el.querySelectorAll(':scope > p, :scope > div > p');
+                        if (ps.length < 2) continue;
+                        var text = 0;
+                        for (var j = 0; j < ps.length; j++) text += (ps[j].innerText || '').trim().length;
+                        var cls = ((el.className || '') + ' ' + (el.id || '')).toString().toLowerCase();
+                        if (/comment|footer|sidebar|nav|menu|promo|related|share|ad-|advert/.test(cls)) text *= 0.3;
+                        if (el.tagName === 'ARTICLE') text *= 1.4;
+                        if (text > bestScore) { bestScore = text; best = el; }
+                    }
+                    if (!best || bestScore < 400) return 'unavailable';
+                    var title = (document.querySelector('h1') || {}).innerText || document.title || '';
+                    var clone = best.cloneNode(true);
+                    clone.querySelectorAll('script, style, iframe, form, nav, aside, button, input, noscript, svg, [aria-hidden=true]').forEach(function(n) { n.remove(); });
+                    clone.querySelectorAll('*').forEach(function(n) {
+                        n.removeAttribute('style');
+                        n.removeAttribute('class');
+                        Array.prototype.slice.call(n.attributes).forEach(function(a) { if (/^on/i.test(a.name)) n.removeAttribute(a.name); });
+                    });
+                    var dir = /[\u0590-\u08FF]/.test(title + (clone.innerText || '').slice(0, 400)) ? 'rtl' : 'ltr';
+                    window.__salviaReaderOriginal = document.documentElement.innerHTML;
+                    var safeTitle = title.replace(/[&<>]/g, function(c) { return {'&':'&amp;','<':'&lt;','>':'&gt;'}[c]; });
+                    document.documentElement.innerHTML =
+                        '<head><meta name="viewport" content="width=device-width, initial-scale=1"><title>' + safeTitle + '</title>' +
+                        '<style>body{margin:0;background:$bg;color:$fg;font:19px/1.7 Georgia,"Noto Naskh Arabic",serif;}' +
+                        'main{max-width:720px;margin:0 auto;padding:28px 20px 80px;}h1{font:700 28px/1.3 system-ui,sans-serif;margin:0 0 20px;}' +
+                        'img,video,figure{max-width:100%;height:auto;border-radius:10px;}a{color:$accent;}' +
+                        'pre,code{white-space:pre-wrap;font-size:15px;}blockquote{border-inline-start:3px solid $accent;margin:0;padding-inline-start:14px;opacity:.9;}</style></head>' +
+                        '<body dir="' + dir + '"><main><h1>' + safeTitle + '</h1>' + clone.innerHTML + '</main></body>';
+                    window.scrollTo(0, 0);
+                    return 'reader';
+                } catch (e) { return 'unavailable'; }
+            })();
+            """.trimIndent()
     }
 }

@@ -1,15 +1,14 @@
 package com.salisalvia.salviabrowxer.engine
 
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
-import org.junit.Test
 
 class BlockedStatsAccumulatorTest {
-
     @Test
     fun `counts are separated by kind`() {
         val accumulator = BlockedStatsAccumulator()

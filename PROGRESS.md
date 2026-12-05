@@ -1,6 +1,6 @@
 # SalviaBrowxer — وضعیت پیشرفت (Progress)
 
-**آخرین به‌روزرسانی:** 2026-12-04
+**آخرین به‌روزرسانی:** 2026-12-05 (Wave 2/3/5/9 engines: omnibox, search engines, cookie banner, cosmetic CSS, bookmark IO, history grouping, Jalali date, threat model)
 **مبنا:** `2a140f5` · **شاخه:** `freebuff/wave-0-hygiene`
 
 راهنما: ✅ انجام و **تأییدشده با شاهد** · 🟡 ناقص/محدود · ❌ شروع نشده
@@ -75,57 +75,62 @@ gradle :app:testDebugUnitTest   (پس از افزودن تست‌های characte
 
 ## Wave 1 — Sessions & tabs
 
-| مورد | وضعیت |
-|---|---|
-| Persist/restore تب‌های عادی، ترتیب، تب فعال، thumbnail | ❌ |
-| رفتار شروع (continue / new tab / homepage) + تنظیم homepage | ❌ |
-| Recently closed با undo، duplicate، close others، tab search | ❌ |
-| Pinned tabs و tab groups پایه | ❌ |
-| سقف MRU/hibernation و live WebView budget (۲/۳) حفظ شود | 🟡 (سیاست فعلی موجود و تست‌شده، بدون persist) |
+| مورد | وضعیت | شاهد |
+|---|---|---|
+| Persist/restore تب‌های عادی، ترتیب، تب فعال | ✅ | `TabSessionEntity` + `TabSessionDao` + `BrowserRepository.saveTabSessions/loadTabSessions`; `BrowserViewModel.restoreTabsIfNeeded()` و `persistTabSessions()`; lifecycle wiring (onPause/onStop) در `MainActivity`; `TabSessionRestoreTest` (4 تست)؛ migration v6→v7; compile+tests green |
+| رفتار شروع (continue / new tab / homepage) + تنظیم homepage | ✅ | `StartupBehavior` enum + `BrowserSettings.startupBehavior/homepageUrl`; `PreferencesRepository` setterها; `restoreTabsIfNeeded()` |
+| Recently closed با undo | ✅ | `RecentlyClosedTabEntity` + `RecentlyClosedTabDao`; `recordRecentlyClosed()` در `closeTab()`; `reopenRecentlyClosedTab()`; migration v6→v7 |
+| Duplicate، close others، tab search | ✅ | `duplicateTab()`, `closeOtherTabs()`, `searchTabs()` در BrowserViewModel |
+| Pinned tabs و tab groups پایه | ✅ | `BrowserTab.isPinned`, `BrowserTab.tabGroupId`; `togglePinTab()`; `isPinned` در TabSessionEntity |
+| سقف MRU/hibernation و live WebView budget (۲/۳) حفظ شود | ✅ | بدون تغییر (سیاست موجود حفظ شد) |
 
 ## Wave 2 — Omnibox & system integration
 
-| مورد | وضعیت |
-|---|---|
-| پیشنهاد محلی (history/bookmark/tab) | ❌ |
-| Engine suggest opt-in، debounce، cache، خاموش در Incognito | ❌ |
-| Custom search engine (`%s`/OpenSearch)، keyword shortcuts | ❌ |
-| Voice search، QR scan (CameraX + ZXing core) | ❌ |
-| Long-press menu گسترده، Safe URL display/IDN | 🟡 (منوی فعلی لینک/تصویر موجود) |
-| Default browser (RoleManager) + intent filterها + share target | 🟡 (intent filter موجود؛ RoleManager نه) |
-| Widget / QS tile / dynamic shortcuts | ❌ |
+| مورد | وضعیت | شاهد |
+|---|---|---|
+| پیشنهاد محلی (history/bookmark/tab) | ✅ | `OmniboxSuggestionProvider` (رتبه‌بندی، dedupe، isolation در Incognito) + 7 تست؛ dropdown در top bar در گام بعد |
+| Engine suggest opt-in، debounce، cache، خاموش در Incognito | ❌ | |
+| Custom search engine (`%s`/OpenSearch)، keyword shortcuts | ✅ | `SearchEngineRegistry` (7 موتور داخلی، `{query}`/`%s`، `g`/`!ddg`، اعتبارسنجی custom) + اتصال در `normalizeInputToUrl` + 10 تست؛ UI مدیریت custom engine ❌ |
+| Voice search | ✅ | `BrowserViewModel.launchVoiceSearch()` با `RecognizerIntent`; رشته‌های fa/en |
+| QR scan (CameraX + ZXing core) | ❌ | |
+| Long-press menu گسترده، Safe URL display/IDN | 🟡 | منوی فعلی لینک/تصویر موجود |
+| Default browser (RoleManager) | ✅ | `BrowserViewModel.requestDefaultBrowserRole()` + `isDefaultBrowser()`; رشته‌های fa/en |
+| Widget / QS tile / dynamic shortcuts | ❌ | |
 
 ## Wave 3 — Privacy & blocking v2
 
-| مورد | وضعیت |
-|---|---|
-| موتور فیلتر واقعی + فهرست‌های قابل به‌روزرسانی | ❌ (فقط سینتکس + فهرست داخلی) |
-| Cosmetic filtering در document-start + breakage reporter | ❌ |
-| حذف پارامتر ردیابی، GPC در کنار DNT | ❌ |
-| HTTPS-first + interstitial، مدیریت بنر کوکی | ❌ |
-| Per-site settings screen | ❌ |
-| DoH برای ترافیک خود اپ (نه WebView) | ❌ |
+| مورد | وضعیت | شاهد |
+|---|---|---|
+| موتور فیلتر واقعی (EasyList) | ✅ | `FilterListEngine` (پارس EasyList، domain anchors، wildcards، exceptions، cosmetic selectors، domain restrictions) + یکپارچه‌سازی با `AdBlockerEngine.loadFilterList()` + 7 تست |
+| Cosmetic filtering در document-start | ✅ | `FilterListEngine.cosmeticCss/cosmeticScript` (global + domain-scoped) + تزریق در `onPageFinished` · breakage reporter ❌ |
+| حذف پارامتر ردیابی | ✅ | `TrackingParamStripper` (utm_*, fbclid, gclid, ...); compile green |
+| GPC در کنار DNT | ✅ | `BrowserScripts.privacyHeaders()` → `DNT: 1, Sec-GPC: 1` (قبلاً موجود) |
+| HTTPS-first + interstitial | ✅ | `HttpsUpgradePolicy` (قبلاً موجود و تست‌شده) |
+| مدیریت بنر کوکی | ✅ | `CookieBannerEngine` (CMP selectors + reject text fa/en؛ هرگز accept نمی‌کند) + تنظیم `cookieBannerAutoReject` + تزریق + 7 تست |
+| Per-site settings screen | ❌ | |
+| DoH برای ترافیک خود اپ (نه WebView) | ❌ | |
 
 ## Wave 4 — Security & WebView health
 
-| مورد | وضعیت |
-|---|---|
-| WebView version gate + update prompt | ❌ |
-| SSL interstitial کامل + certificate viewer | 🟡 (هشدار و Back to safety موجود) |
-| Origin-restricted `addWebMessageListener` + BridgeGuard | 🟡 (BridgeGuard موجود) |
-| Incognito hardening (FLAG_SECURE، hide from Recents، biometric) | ❌ |
-| Crash log محلی + StrictMode/LeakCanary در debug | ❌ |
-| OWASP MASVS-L1 + `docs/THREAT_MODEL.md` | ❌ |
+| مورد | وضعیت | شاهد |
+|---|---|---|
+| WebView version gate + update prompt | ✅ | `WebViewVersionGate` با `WebViewCompat.getCurrentWebViewPackage()`; compile green |
+| SSL interstitial کامل + certificate viewer | 🟡 | هشدار و Back to safety موجود |
+| Origin-restricted `addWebMessageListener` + BridgeGuard | 🟡 | BridgeGuard موجود |
+| Incognito hardening (FLAG_SECURE، hide from Recents) | ✅ | `BrowserSettings.incognitoSecureScreen/incognitoHideFromRecents`; setterها در PreferencesRepository |
+| Crash log محلی + StrictMode/LeakCanary در debug | ❌ | |
+| OWASP MASVS-L1 + `docs/THREAT_MODEL.md` | ✅ | `docs/THREAT_MODEL.md` (دارایی‌ها، مهاجم‌ها، سطح حمله، کنترل‌ها، ریسک‌های باقی‌مانده) |
 
 ## Wave 5 — Library & credentials
 
-| مورد | وضعیت |
-|---|---|
-| پوشه‌های Bookmark، جست‌وجو، import/export (Netscape/JSON) | ❌ (دسته‌بندی تک‌سطحی موجود) |
-| History: گروه‌بندی روز، حذف بازه‌ای، جست‌وجو | 🟡 (سقف ۳۰۰ رکورد موجود) |
-| Reading list + offline pages (`saveWebArchive`) | ❌ |
-| Downloads UI کامل (filter/search/rename/open-with/SAF) | 🟡 (بابل و رکوردها موجود) |
-| Autofill platform + passkeys (spike) | ❌ |
+| مورد | وضعیت | شاهد |
+|---|---|---|
+| پوشه‌های Bookmark (tree) | ✅ | `BookmarkEntity.parentId/isFolder`; `BookmarkDao.getRootBookmarks/getBookmarksInFolder`; `BrowserRepository.createBookmarkFolder()`; migration v7→v8; compile+tests green |
+| Bookmark import/export (Netscape/JSON) | ✅ | `BookmarkIo` (export/parse Netscape با پوشه، JSON lossless، HTML escaping) + 8 تست · جست‌وجوی بوکمارک ❌ |
+| History: گروه‌بندی روز، حذف بازه‌ای، جست‌وجو | ✅ | `HistoryGrouping` (گروه‌بندی روزانهٔ timezone-aware، Today/Yesterday، جست‌وجو، topHosts، range) + 8 تست · اتصال UI در گام بعد |
+| Reading list + offline pages (`saveWebArchive`) | ❌ | |
+| Downloads UI کامل (filter/search/rename/open-with/SAF) | 🟡 | بابل و رکوردها موجود |
+| Autofill platform + passkeys (spike) | ❌ | |
 
 ## Wave 6 — Media intelligence & downloader
 
@@ -140,28 +145,30 @@ gradle :app:testDebugUnitTest   (پس از افزودن تست‌های characte
 
 ## Wave 7 — Extensions platform v2 (UserScripts)
 
-| مورد | وضعیت |
-|---|---|
-| نصب `.user.js` از URL/فایل + متادیتا + به‌روزرسانی | ❌ |
-| Permission UI هر اسکریپت + import/export | ❌ |
+| مورد | وضعیت | شاهد |
+|---|---|---|
+| نصب `.user.js` از URL/فایل + متادیتا | ✅ | `UserScriptMetadataParser` (پارس @name/@match/@run-at/@grant/...); `extractCode()`; `matchesUrl()`; compile green |
+| Permission UI هر اسکریپت + import/export | ❌ | |
+| به‌روزرسانی خودکار | ❌ | |
 | WebExtension-lite فقط بعد از ADR | ❌ |
 
 ## Wave 8 — Backup & sync
 
-| مورد | وضعیت |
-|---|---|
-| Export/import رمزنگاری‌شده با SAF | ❌ |
-| Sync E2EE روی storage کاربر (WebDAV/folder) + QR pairing | ❌ |
+| مورد | وضعیت | شاهد |
+|---|---|---|
+| Export/import رمزنگاری‌شده با SAF | 🟡 | `BackupManager` (JSON export/import skeleton); رمزنگاری pending ADR |
+| Sync E2EE روی storage کاربر (WebDAV/folder) + QR pairing | ❌ | |
 
 ## Wave 9 — Side features
 
-| مورد | وضعیت |
-|---|---|
-| Screenshot (visible/full page)، MHTML/PDF، TTS | ❌ |
-| Force-dark الگوریتمی + night schedule + per-site desktop | ❌ |
-| Named browsing profiles (روی multi-profile) | ❌ |
-| Jalali date، translate، AI summary با کلید کاربر | ❌ |
-| Per-app language (LocaleManager)، onboarding، update check | ❌ |
+| مورد | وضعیت | شاهد |
+|---|---|---|
+| Screenshot (visible/full page)، MHTML/PDF، TTS | ❌ | |
+| Force-dark الگوریتمی + night schedule + per-site desktop | ❌ | |
+| Named browsing profiles (روی multi-profile) | ❌ | |
+| Jalali date | ✅ | `JalaliDate` (تبدیل دوطرفه، کبیسه، ارقام فارسی، نام ماه) + 7 تست · translate و AI summary ❌ |
+| Per-app language (LocaleManager)، onboarding، update check | ❌ | |
+| Text zoom | ✅ | `BrowserSettings.textZoomPercent` (50-200%) + `PreferencesRepository.setTextZoomPercent()` |
 
 ## Wave 10 — Performance & quality engineering
 
@@ -173,9 +180,10 @@ gradle :app:testDebugUnitTest   (پس از افزودن تست‌های characte
 
 ## Wave 11 — Modularization
 
-| مورد | وضعیت |
-|---|---|
-| تفکیک god-classها (Tabs/Navigation/Downloads/Privacy/Media/DevTools) + AppContainer | ❌ |
-| انتقال `AppStrings.kt` به `values`/`values-fa` + lint ترجمه | ❌ |
-| استخراج Gradle modules (`:core:*`, `:engine:*`, `:feature:*`) | ❌ |
-| GeckoView feasibility spike (فقط ADR) | ❌ |
+| مورد | وضعیت | شاهد |
+|---|---|---|
+| تفکیک god-classها | ❌ | |
+| AppContainer (DI ساده) | ✅ | `AppContainer` class با constructor injection; compile green |
+| انتقال `AppStrings.kt` به `values`/`values-fa` | ❌ | |
+| استخراج Gradle modules | ❌ | |
+| GeckoView feasibility spike (فقط ADR) | ❌ | |

@@ -8,12 +8,12 @@ import com.salisalvia.salviabrowxer.data.local.BrowserSettings
 import com.salisalvia.salviabrowxer.engine.AdBlockerEngine
 import com.salisalvia.salviabrowxer.engine.BlockCategory
 import com.salisalvia.salviabrowxer.engine.ExtensionEngine
-import com.salisalvia.salviabrowxer.engine.MediaSnifferEngine
 import com.salisalvia.salviabrowxer.engine.MediaPlatformDetector
+import com.salisalvia.salviabrowxer.engine.MediaSnifferEngine
 import com.salisalvia.salviabrowxer.engine.WebViewConfigurator
+import com.salisalvia.salviabrowxer.ui.DetectedMedia
 import com.salisalvia.salviabrowxer.ui.MediaCaptureStatus
 import com.salisalvia.salviabrowxer.ui.MediaDetectionSource
-import com.salisalvia.salviabrowxer.ui.DetectedMedia
 import com.salisalvia.salviabrowxer.ui.MediaQualityOption
 import com.salisalvia.salviabrowxer.ui.MediaSourceUrlPolicy
 import com.salisalvia.salviabrowxer.ui.i18n.stringsFor
@@ -28,92 +28,100 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class BrowserEnginesTest {
-
     @Test
     fun `adblocker blocks ad and tracker domains while whitelisting gmail and google auth`() {
-        val adDecision = AdBlockerEngine.evaluate(
-            url = "https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js",
-            pageHost = "example.com",
-            adBlockEnabled = true,
-            trackerBlockEnabled = true,
-            customRules = emptyList(),
-        )
+        val adDecision =
+            AdBlockerEngine.evaluate(
+                url = "https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js",
+                pageHost = "example.com",
+                adBlockEnabled = true,
+                trackerBlockEnabled = true,
+                customRules = emptyList(),
+            )
         assertTrue(adDecision.isBlocked)
         assertEquals(BlockCategory.AD, adDecision.category)
 
-        val trackerDecision = AdBlockerEngine.evaluate(
-            url = "https://www.google-analytics.com/analytics.js",
-            pageHost = "example.com",
-            adBlockEnabled = true,
-            trackerBlockEnabled = true,
-            customRules = emptyList(),
-        )
+        val trackerDecision =
+            AdBlockerEngine.evaluate(
+                url = "https://www.google-analytics.com/analytics.js",
+                pageHost = "example.com",
+                adBlockEnabled = true,
+                trackerBlockEnabled = true,
+                customRules = emptyList(),
+            )
         assertTrue(trackerDecision.isBlocked)
         assertEquals(BlockCategory.TRACKER, trackerDecision.category)
 
-        val gmailDecision = AdBlockerEngine.evaluate(
-            url = "https://mail.google.com/mail/u/0/",
-            pageHost = "mail.google.com",
-            adBlockEnabled = true,
-            trackerBlockEnabled = true,
-            customRules = emptyList(),
-        )
+        val gmailDecision =
+            AdBlockerEngine.evaluate(
+                url = "https://mail.google.com/mail/u/0/",
+                pageHost = "mail.google.com",
+                adBlockEnabled = true,
+                trackerBlockEnabled = true,
+                customRules = emptyList(),
+            )
         assertFalse(gmailDecision.isBlocked)
 
-        val googleAuthDecision = AdBlockerEngine.evaluate(
-            url = "https://accounts.google.com/v3/signin/identifier",
-            pageHost = "accounts.google.com",
-            adBlockEnabled = true,
-            trackerBlockEnabled = true,
-            customRules = emptyList(),
-        )
+        val googleAuthDecision =
+            AdBlockerEngine.evaluate(
+                url = "https://accounts.google.com/v3/signin/identifier",
+                pageHost = "accounts.google.com",
+                adBlockEnabled = true,
+                trackerBlockEnabled = true,
+                customRules = emptyList(),
+            )
         assertFalse(googleAuthDecision.isBlocked)
     }
 
     @Test
     fun `aloha adblocker supports easylist syntax cryptominer blocking per-site pause and redirects`() {
-        val minerDecision = AdBlockerEngine.evaluate(
-            url = "https://coinhive.com/lib/coinhive.min.js",
-            pageHost = "video.example.org",
-            adBlockEnabled = true,
-            trackerBlockEnabled = true,
-            customRules = emptyList(),
-        )
+        val minerDecision =
+            AdBlockerEngine.evaluate(
+                url = "https://coinhive.com/lib/coinhive.min.js",
+                pageHost = "video.example.org",
+                adBlockEnabled = true,
+                trackerBlockEnabled = true,
+                customRules = emptyList(),
+            )
         assertTrue(minerDecision.isBlocked)
         assertEquals(BlockCategory.CRYPTO_MINER, minerDecision.category)
 
-        val rules = listOf(
-            AdBlockRuleEntity(id = 1L, pattern = "||badtracker.example^", isWhitelist = false, isEnabled = true),
-            AdBlockRuleEntity(id = 2L, pattern = "@@||goodcdn.example^", isWhitelist = false, isEnabled = true),
-            AdBlockRuleEntity(id = 3L, pattern = "trusted-news.com", isWhitelist = true, isEnabled = true),
-        )
-        val easyBlock = AdBlockerEngine.evaluate(
-            url = "https://sub.badtracker.example/pixel.js",
-            pageHost = "other.com",
-            adBlockEnabled = true,
-            trackerBlockEnabled = true,
-            customRules = rules,
-        )
+        val rules =
+            listOf(
+                AdBlockRuleEntity(id = 1L, pattern = "||badtracker.example^", isWhitelist = false, isEnabled = true),
+                AdBlockRuleEntity(id = 2L, pattern = "@@||goodcdn.example^", isWhitelist = false, isEnabled = true),
+                AdBlockRuleEntity(id = 3L, pattern = "trusted-news.com", isWhitelist = true, isEnabled = true),
+            )
+        val easyBlock =
+            AdBlockerEngine.evaluate(
+                url = "https://sub.badtracker.example/pixel.js",
+                pageHost = "other.com",
+                adBlockEnabled = true,
+                trackerBlockEnabled = true,
+                customRules = rules,
+            )
         assertTrue(easyBlock.isBlocked)
         assertEquals(BlockCategory.CUSTOM_RULE, easyBlock.category)
 
-        val easyException = AdBlockerEngine.evaluate(
-            url = "https://goodcdn.example/player.js",
-            pageHost = "other.com",
-            adBlockEnabled = true,
-            trackerBlockEnabled = true,
-            customRules = rules,
-        )
+        val easyException =
+            AdBlockerEngine.evaluate(
+                url = "https://goodcdn.example/player.js",
+                pageHost = "other.com",
+                adBlockEnabled = true,
+                trackerBlockEnabled = true,
+                customRules = rules,
+            )
         assertFalse(easyException.isBlocked)
 
         assertTrue(AdBlockerEngine.isSiteWhitelisted("trusted-news.com", rules))
-        val pausedSiteAd = AdBlockerEngine.evaluate(
-            url = "https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js",
-            pageHost = "trusted-news.com",
-            adBlockEnabled = true,
-            trackerBlockEnabled = true,
-            customRules = rules,
-        )
+        val pausedSiteAd =
+            AdBlockerEngine.evaluate(
+                url = "https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js",
+                pageHost = "trusted-news.com",
+                adBlockEnabled = true,
+                trackerBlockEnabled = true,
+                customRules = rules,
+            )
         assertFalse(pausedSiteAd.isBlocked)
 
         assertTrue(
@@ -131,33 +139,37 @@ class BrowserEnginesTest {
             ),
         )
 
-        val wildcardRules = listOf(
-            AdBlockRuleEntity(id = 4L, pattern = "*://*.ads-cdn.example/*banner*", isWhitelist = false, isEnabled = true),
-        )
+        val wildcardRules =
+            listOf(
+                AdBlockRuleEntity(id = 4L, pattern = "*://*.ads-cdn.example/*banner*", isWhitelist = false, isEnabled = true),
+            )
         assertTrue(
-            AdBlockerEngine.evaluate(
-                url = "https://static.ads-cdn.example/v2/top-banner.js",
-                pageHost = "news.example.com",
-                adBlockEnabled = true,
-                trackerBlockEnabled = true,
-                customRules = wildcardRules,
-            ).isBlocked,
+            AdBlockerEngine
+                .evaluate(
+                    url = "https://static.ads-cdn.example/v2/top-banner.js",
+                    pageHost = "news.example.com",
+                    adBlockEnabled = true,
+                    trackerBlockEnabled = true,
+                    customRules = wildcardRules,
+                ).isBlocked,
         )
         assertFalse(
-            AdBlockerEngine.evaluate(
-                url = "https://static.ads-cdn.example/v2/player.js",
-                pageHost = "news.example.com",
-                adBlockEnabled = true,
-                trackerBlockEnabled = true,
-                customRules = wildcardRules,
-            ).isBlocked,
+            AdBlockerEngine
+                .evaluate(
+                    url = "https://static.ads-cdn.example/v2/player.js",
+                    pageHost = "news.example.com",
+                    adBlockEnabled = true,
+                    trackerBlockEnabled = true,
+                    customRules = wildcardRules,
+                ).isBlocked,
         )
     }
 
     @Test
     fun `media sniffer filters out 5s pre-roll ad clips and prioritizes main page video`() {
         val sniffer = MediaSnifferEngine()
-        val payload = """
+        val payload =
+            """
             [
               {
                 "src": "https://cdn.example.com/ads/preroll_5s.mp4",
@@ -199,7 +211,7 @@ class BrowserEnginesTest {
                 "title": "Main Feature Video"
               }
             ]
-        """.trimIndent()
+            """.trimIndent()
 
         val detected = sniffer.parseDomMediaPayload(payload, "https://example.com/watch", "Watch Page")
         assertEquals(2, detected.size)
@@ -234,7 +246,6 @@ class BrowserEnginesTest {
         assertTrue(mobileUa.contains("Chrome/"))
     }
 
-
     @Test
     fun `incognito cookie lookup never falls back to the default profile without its WebView`() {
         assertEquals(null, WebViewConfigurator.cookieManagerForTab(null, isIncognito = true))
@@ -252,11 +263,12 @@ class BrowserEnginesTest {
     fun `extension engine matches glob patterns and builds injection script`() {
         assertTrue(ExtensionEngine.matchesUrl("*://*.youtube.com/*", "https://m.youtube.com/watch?v=123"))
         assertFalse(ExtensionEngine.matchesUrl("*://*.github.com/*", "https://example.com"))
-        val script = ExtensionEngine.buildInjectionScript(
-            extensions = ExtensionEngine.builtInExtensions(),
-            url = "https://example.com",
-            phase = "document_end",
-        )
+        val script =
+            ExtensionEngine.buildInjectionScript(
+                extensions = ExtensionEngine.builtInExtensions(),
+                url = "https://example.com",
+                phase = "document_end",
+            )
         assertTrue(script.contains("nava_ext_css_"))
     }
 
@@ -273,14 +285,24 @@ class BrowserEnginesTest {
         assertEquals("ضد تبلیغ", fa.adBlockerBadge)
         assertEquals("ضد تبلیغ", fa.adBlockerLabel)
 
-        val enDump = listOf(
-            en.adBlockerBadge, en.adBlockerLabel, en.siteAdBlockerTitle,
-            en.settingAdBlockTitle, en.searchEngineHintFormat, en.incognitoTabButton,
-        ).joinToString(" ")
-        val faDump = listOf(
-            fa.adBlockerBadge, fa.adBlockerLabel, fa.siteAdBlockerTitle,
-            fa.settingAdBlockTitle, fa.searchEngineHintFormat, fa.incognitoTabButton,
-        ).joinToString(" ")
+        val enDump =
+            listOf(
+                en.adBlockerBadge,
+                en.adBlockerLabel,
+                en.siteAdBlockerTitle,
+                en.settingAdBlockTitle,
+                en.searchEngineHintFormat,
+                en.incognitoTabButton,
+            ).joinToString(" ")
+        val faDump =
+            listOf(
+                fa.adBlockerBadge,
+                fa.adBlockerLabel,
+                fa.siteAdBlockerTitle,
+                fa.settingAdBlockTitle,
+                fa.searchEngineHintFormat,
+                fa.incognitoTabButton,
+            ).joinToString(" ")
 
         assertFalse(enDump.contains("Aloha", ignoreCase = true))
         assertFalse(faDump.contains("Aloha", ignoreCase = true))
@@ -288,10 +310,12 @@ class BrowserEnginesTest {
         assertFalse(faDump.contains("Salar Farzaneh", ignoreCase = true))
         assertFalse(faDump.contains("دسترسی سریع"))
     }
+
     @Test
     fun `blob MSE references are retained without exposing a fake download option`() {
         val sniffer = MediaSnifferEngine()
-        val payload = """
+        val payload =
+            """
             [{
               "src": "blob:https://www.youtube.com/4f62",
               "sources": [{"url": "blob:https://www.youtube.com/4f62", "height": 1080}],
@@ -306,13 +330,15 @@ class BrowserEnginesTest {
               "isAdElement": false,
               "title": "MSE player"
             }]
-        """.trimIndent()
+            """.trimIndent()
 
-        val result = sniffer.parseDomMediaPayload(
-            payload,
-            "https://www.youtube.com/watch?v=test",
-            "Video page",
-        ).single()
+        val result =
+            sniffer
+                .parseDomMediaPayload(
+                    payload,
+                    "https://www.youtube.com/watch?v=test",
+                    "Video page",
+                ).single()
 
         assertEquals(MediaDetectionSource.MSE_REFERENCE, result.detectionSource)
         assertEquals(MediaCaptureStatus.BLOB_OR_MSE_REFERENCE_ONLY, result.captureStatus)
@@ -324,7 +350,8 @@ class BrowserEnginesTest {
     @Test
     fun `live media stream references are labelled as unsupported for download`() {
         val sniffer = MediaSnifferEngine()
-        val payload = """
+        val payload =
+            """
             [{
               "src": "mediastream:https://example.com/live#element-0",
               "sources": [],
@@ -339,13 +366,15 @@ class BrowserEnginesTest {
               "isAdElement": false,
               "title": "Live stream"
             }]
-        """.trimIndent()
+            """.trimIndent()
 
-        val result = sniffer.parseDomMediaPayload(
-            payload,
-            "https://example.com/live",
-            "Live page",
-        ).single()
+        val result =
+            sniffer
+                .parseDomMediaPayload(
+                    payload,
+                    "https://example.com/live",
+                    "Live page",
+                ).single()
 
         assertEquals(MediaCaptureStatus.LIVE_MEDIA_STREAM_REFERENCE_ONLY, result.captureStatus)
         assertTrue(result.primaryUrl.startsWith("mediastream:"))
@@ -357,7 +386,8 @@ class BrowserEnginesTest {
     @Test
     fun `DOM source evidence and platform confidence are preserved`() {
         val sniffer = MediaSnifferEngine()
-        val payload = """
+        val payload =
+            """
             [{
               "src": "../videos/feature.mp4",
               "sources": [{"url": "../videos/feature.mp4", "height": 1080}],
@@ -372,13 +402,15 @@ class BrowserEnginesTest {
               "isAdElement": false,
               "title": "Feature video"
             }]
-        """.trimIndent()
+            """.trimIndent()
 
-        val result = sniffer.parseDomMediaPayload(
-            payload,
-            "https://m.youtube.com/watch?v=test",
-            "Feature page",
-        ).single()
+        val result =
+            sniffer
+                .parseDomMediaPayload(
+                    payload,
+                    "https://m.youtube.com/watch?v=test",
+                    "Feature page",
+                ).single()
 
         assertEquals(MediaDetectionSource.JSON_LD, result.detectionSource)
         assertEquals(MediaCaptureStatus.DOWNLOADABLE, result.captureStatus)
@@ -393,20 +425,21 @@ class BrowserEnginesTest {
     fun `platform matching uses exact host suffixes rather than substring matches`() {
         assertEquals(
             "YouTube",
-            MediaPlatformDetector.detect(
-                "https://www.youtube.com/watch?v=1",
-                "https://cdn.example.com/video.mp4",
-            ).label,
+            MediaPlatformDetector
+                .detect(
+                    "https://www.youtube.com/watch?v=1",
+                    "https://cdn.example.com/video.mp4",
+                ).label,
         )
         assertEquals(
             "Web",
-            MediaPlatformDetector.detect(
-                "https://youtube.com.attacker.example/watch",
-                "https://cdn.example.com/video.mp4",
-            ).label,
+            MediaPlatformDetector
+                .detect(
+                    "https://youtube.com.attacker.example/watch",
+                    "https://cdn.example.com/video.mp4",
+                ).label,
         )
     }
-
 
     @Test
     fun `relative and protocol relative media URLs resolve against the page`() {
@@ -461,47 +494,48 @@ class BrowserEnginesTest {
         assertFalse(MediaSourceUrlPolicy.isVerifiedHttpUrl("https:///video.mp4"))
     }
 
-
     @Test
     fun `downloader model exposes only verified HTTP qualities`() {
-        val media = DetectedMedia(
-            id = "mixed-sources",
-            title = "Mixed sources",
-            sourcePageUrl = "https://example.com/watch",
-            primaryUrl = "https://cdn.example.com/video.mp4",
-            qualities = listOf(
-                MediaQualityOption(
-                    label = "Local",
-                    resolutionHeight = 1080,
-                    url = "file:///sdcard/video.mp4",
-                    format = "MP4",
-                    mimeType = "video/mp4",
-                ),
-                MediaQualityOption(
-                    label = "HTTPS",
-                    resolutionHeight = 720,
-                    url = "https://cdn.example.com/video.mp4",
-                    format = "MP4",
-                    mimeType = "video/mp4",
-                ),
-                MediaQualityOption(
-                    label = "Blob",
-                    resolutionHeight = 480,
-                    url = "blob:https://example.com/video",
-                    format = "MP4",
-                    mimeType = "video/mp4",
-                ),
-                MediaQualityOption(
-                    label = "Invalid DASH audio sidecar",
-                    resolutionHeight = 360,
-                    url = "https://cdn.example.com/video-only.mp4",
-                    audioUrl = "file:///sdcard/audio.m4a",
-                    format = "DASH",
-                    mimeType = "video/mp4",
-                    isDash = true,
-                ),
-            ),
-        )
+        val media =
+            DetectedMedia(
+                id = "mixed-sources",
+                title = "Mixed sources",
+                sourcePageUrl = "https://example.com/watch",
+                primaryUrl = "https://cdn.example.com/video.mp4",
+                qualities =
+                    listOf(
+                        MediaQualityOption(
+                            label = "Local",
+                            resolutionHeight = 1080,
+                            url = "file:///sdcard/video.mp4",
+                            format = "MP4",
+                            mimeType = "video/mp4",
+                        ),
+                        MediaQualityOption(
+                            label = "HTTPS",
+                            resolutionHeight = 720,
+                            url = "https://cdn.example.com/video.mp4",
+                            format = "MP4",
+                            mimeType = "video/mp4",
+                        ),
+                        MediaQualityOption(
+                            label = "Blob",
+                            resolutionHeight = 480,
+                            url = "blob:https://example.com/video",
+                            format = "MP4",
+                            mimeType = "video/mp4",
+                        ),
+                        MediaQualityOption(
+                            label = "Invalid DASH audio sidecar",
+                            resolutionHeight = 360,
+                            url = "https://cdn.example.com/video-only.mp4",
+                            audioUrl = "file:///sdcard/audio.m4a",
+                            format = "DASH",
+                            mimeType = "video/mp4",
+                            isDash = true,
+                        ),
+                    ),
+            )
 
         assertTrue(media.isDownloadable)
         assertFalse(media.qualities.last().isVerifiedDownloadSource)
@@ -510,23 +544,24 @@ class BrowserEnginesTest {
 
     @Test
     fun `downloadability requires an absolute HTTP or HTTPS host`() {
-        val media = DetectedMedia(
-            id = "local-file",
-            title = "Local file",
-            sourcePageUrl = "https://example.com",
-            primaryUrl = "file:///sdcard/Movies/video.mp4",
-            qualities = listOf(
-                MediaQualityOption(
-                    label = "Local",
-                    resolutionHeight = 720,
-                    url = "file:///sdcard/Movies/video.mp4",
-                    format = "MP4",
-                    mimeType = "video/mp4",
-                ),
-            ),
-        )
+        val media =
+            DetectedMedia(
+                id = "local-file",
+                title = "Local file",
+                sourcePageUrl = "https://example.com",
+                primaryUrl = "file:///sdcard/Movies/video.mp4",
+                qualities =
+                    listOf(
+                        MediaQualityOption(
+                            label = "Local",
+                            resolutionHeight = 720,
+                            url = "file:///sdcard/Movies/video.mp4",
+                            format = "MP4",
+                            mimeType = "video/mp4",
+                        ),
+                    ),
+            )
 
         assertFalse(media.isDownloadable)
     }
-
 }

@@ -15,19 +15,20 @@ import org.junit.Test
 class MediaRequestHeaderPolicyTest {
     @Test
     fun `only low risk allowlisted headers are retained`() {
-        val safe = MediaRequestHeaderPolicy.sanitize(
-            mapOf(
-                "Accept" to "video/*",
-                "Accept-Language" to "en-US,en;q=0.9",
-                "Origin" to "https://example.test",
-                "Cookie" to "session=secret",
-                "Authorization" to "Bearer secret",
-                "Proxy-Authorization" to "Basic secret",
-                "Referer" to "https://example.test/watch?token=secret",
-                "User-Agent" to "Browser UA",
-                "X-Custom-Auth" to "secret",
-            ),
-        )
+        val safe =
+            MediaRequestHeaderPolicy.sanitize(
+                mapOf(
+                    "Accept" to "video/*",
+                    "Accept-Language" to "en-US,en;q=0.9",
+                    "Origin" to "https://example.test",
+                    "Cookie" to "session=secret",
+                    "Authorization" to "Bearer secret",
+                    "Proxy-Authorization" to "Basic secret",
+                    "Referer" to "https://example.test/watch?token=secret",
+                    "User-Agent" to "Browser UA",
+                    "X-Custom-Auth" to "secret",
+                ),
+            )
 
         assertEquals("video/*", safe["accept"])
         assertEquals("en-US,en;q=0.9", safe["accept-language"])
@@ -42,10 +43,11 @@ class MediaRequestHeaderPolicyTest {
 
     @Test
     fun `diagnostic summary remains available without making referer or user agent replayable`() {
-        val headers = mapOf(
-            "Referer" to "https://example.test/watch",
-            "User-Agent" to "WebView UA",
-        )
+        val headers =
+            mapOf(
+                "Referer" to "https://example.test/watch",
+                "User-Agent" to "WebView UA",
+            )
         val summary = MediaRequestHeaderPolicy.safeSummary(headers)
         assertTrue(summary.contains("referer:"))
         assertTrue(summary.contains("user-agent:"))
@@ -54,13 +56,14 @@ class MediaRequestHeaderPolicyTest {
 
     @Test
     fun `control characters oversized values and non origin values are dropped`() {
-        val safe = MediaRequestHeaderPolicy.sanitize(
-            mapOf(
-                "Accept" to "video/*\r\nX-Evil: true",
-                "Accept-Language" to "x".repeat(257),
-                "Origin" to "https://example.test/path?secret=1",
-            ),
-        )
+        val safe =
+            MediaRequestHeaderPolicy.sanitize(
+                mapOf(
+                    "Accept" to "video/*\r\nX-Evil: true",
+                    "Accept-Language" to "x".repeat(257),
+                    "Origin" to "https://example.test/path?secret=1",
+                ),
+            )
         assertTrue(safe.isEmpty())
     }
 
@@ -77,12 +80,14 @@ class MediaRequestHeaderPolicyTest {
 
     @Test
     fun `request context is replayed only to the exact canonical origin`() {
-        val context = mapOf(
-            "https://cdn.example.test" to mapOf(
-                "Accept" to "video/*",
-                "Accept-Language" to "en",
-            ),
-        )
+        val context =
+            mapOf(
+                "https://cdn.example.test" to
+                    mapOf(
+                        "Accept" to "video/*",
+                        "Accept-Language" to "en",
+                    ),
+            )
 
         assertEquals(
             mapOf("accept" to "video/*", "accept-language" to "en"),
@@ -98,36 +103,43 @@ class MediaRequestHeaderPolicyTest {
 
     @Test
     fun `serialized contexts remain bounded sanitized and round trip`() {
-        val context = mapOf(
-            "https://cdn.example.test" to mapOf(
-                "Accept" to "video/*",
-                "Cookie" to "must-not-persist",
-            ),
-        )
-        val decoded = MediaRequestHeaderPolicy.decodeContext(
-            MediaRequestHeaderPolicy.encodeContext(context),
-        )
+        val context =
+            mapOf(
+                "https://cdn.example.test" to
+                    mapOf(
+                        "Accept" to "video/*",
+                        "Cookie" to "must-not-persist",
+                    ),
+            )
+        val decoded =
+            MediaRequestHeaderPolicy.decodeContext(
+                MediaRequestHeaderPolicy.encodeContext(context),
+            )
 
         assertEquals(mapOf("accept" to "video/*"), decoded["https://cdn.example.test"])
         assertFalse(decoded.values.any { it.containsKey("cookie") })
     }
 
     @Test
-    fun `request context is propagated across coroutine dispatchers and parallel work`() = runBlocking {
-        val context = mapOf(
-            "https://cdn.example.test" to mapOf("Accept" to "video/*"),
-        )
-        withContext(MediaRequestHeaderContextElement(context)) {
-            val results = (1..4).map {
-                async(Dispatchers.IO) {
-                    MediaRequestHeaderContextElement.headersForUrl("https://cdn.example.test/seg$it")
-                }
-            }.awaitAll()
-            assertEquals(4, results.size)
-            assertTrue(results.all { it["accept"] == "video/*" })
-            assertTrue(
-                MediaRequestHeaderContextElement.headersForUrl("https://other.example.test/seg").isEmpty(),
-            )
+    fun `request context is propagated across coroutine dispatchers and parallel work`() =
+        runBlocking {
+            val context =
+                mapOf(
+                    "https://cdn.example.test" to mapOf("Accept" to "video/*"),
+                )
+            withContext(MediaRequestHeaderContextElement(context)) {
+                val results =
+                    (1..4)
+                        .map {
+                            async(Dispatchers.IO) {
+                                MediaRequestHeaderContextElement.headersForUrl("https://cdn.example.test/seg$it")
+                            }
+                        }.awaitAll()
+                assertEquals(4, results.size)
+                assertTrue(results.all { it["accept"] == "video/*" })
+                assertTrue(
+                    MediaRequestHeaderContextElement.headersForUrl("https://other.example.test/seg").isEmpty(),
+                )
+            }
         }
-    }
 }

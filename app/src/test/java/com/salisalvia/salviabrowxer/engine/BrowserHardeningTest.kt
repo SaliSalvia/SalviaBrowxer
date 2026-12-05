@@ -13,7 +13,6 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class BrowserHardeningTest {
-
     // --- External intents ---
 
     @Test
@@ -44,8 +43,9 @@ class BrowserHardeningTest {
 
     @Test
     fun `intent links use the http fallback url when no app can handle them`() {
-        val url = "intent://scan/#Intent;scheme=zxing;package=com.google.zxing.client.android;" +
-            "S.browser_fallback_url=https%3A%2F%2Fexample.com%2Fapp;end"
+        val url =
+            "intent://scan/#Intent;scheme=zxing;package=com.google.zxing.client.android;" +
+                "S.browser_fallback_url=https%3A%2F%2Fexample.com%2Fapp;end"
         val decision = ExternalIntentPolicy.resolve(url) { false }
         assertEquals(ExternalIntentPolicy.Decision.LoadInBrowser("https://example.com/app"), decision)
 
@@ -61,9 +61,10 @@ class BrowserHardeningTest {
 
     @Test
     fun `missing target app opens its store listing and plain schemes need a handler`() {
-        val decision = ExternalIntentPolicy.resolve("intent:#Intent;package=com.foo.bar;end") { candidate ->
-            candidate.data?.scheme == "market"
-        }
+        val decision =
+            ExternalIntentPolicy.resolve("intent:#Intent;package=com.foo.bar;end") { candidate ->
+                candidate.data?.scheme == "market"
+            }
         assertTrue(decision is ExternalIntentPolicy.Decision.LaunchExternal)
         assertEquals("market", (decision as ExternalIntentPolicy.Decision.LaunchExternal).targetLabel)
 
@@ -141,16 +142,17 @@ class BrowserHardeningTest {
 
     @Test
     fun `user scripts are not injected into incognito tabs`() {
-        val custom = ExtensionEngine.builtInExtensions().first().copy(
-            id = "custom_test",
-            isBuiltIn = false,
-            isInstalled = true,
-            isEnabled = true,
-            runAt = "document_end",
-            matchPattern = "*://*/*",
-            cssCode = "",
-            jsCode = "window.__customMarker = 1;",
-        )
+        val custom =
+            ExtensionEngine.builtInExtensions().first().copy(
+                id = "custom_test",
+                isBuiltIn = false,
+                isInstalled = true,
+                isEnabled = true,
+                runAt = "document_end",
+                matchPattern = "*://*/*",
+                cssCode = "",
+                jsCode = "window.__customMarker = 1;",
+            )
         val normal = ExtensionEngine.buildInjectionScript(listOf(custom), "https://example.com", "document_end")
         val private = ExtensionEngine.buildInjectionScript(listOf(custom), "https://example.com", "document_end", isIncognito = true)
         assertTrue(normal.contains("__customMarker"))

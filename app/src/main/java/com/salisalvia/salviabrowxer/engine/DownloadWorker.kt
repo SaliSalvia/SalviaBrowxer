@@ -8,11 +8,11 @@ import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
 import com.salisalvia.salviabrowxer.data.local.DownloadEntity
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -26,7 +26,6 @@ class DownloadWorker(
     appContext: android.content.Context,
     workerParams: WorkerParameters,
 ) : CoroutineWorker(appContext, workerParams) {
-
     override suspend fun doWork(): Result {
         val downloadId = inputData.getLong(KEY_DOWNLOAD_ID, -1L)
         if (downloadId <= 0L) return Result.failure()
@@ -47,38 +46,41 @@ class DownloadWorker(
 
         try {
             setForeground(createForegroundInfo(download))
-            val userAgent = WebViewConfigurator.resolveUserAgent(
-                applicationContext,
-                desktopMode = download.isDesktopMode,
-            )
-            val progressJob = CoroutineScope(currentCoroutineContext()).launch {
-                // Throttled: Room emits on every progress write, but the notification is only
-                // refreshed when the visible state changes, at most once per second.
-                var lastUpdateAt = 0L
-                var lastStatus = ""
-                var lastPercent = -1L
-                repository.downloads.collect { rows ->
-                    rows.firstOrNull { it.id == downloadId }?.let { latest ->
-                        val now = System.currentTimeMillis()
-                        val percent = if (latest.totalBytes > 0L) latest.downloadedBytes * 100L / latest.totalBytes else -1L
-                        val statusChanged = latest.status != lastStatus
-                        if (statusChanged || (percent != lastPercent && now - lastUpdateAt >= 1_000L)) {
-                            lastUpdateAt = now
-                            lastStatus = latest.status
-                            lastPercent = percent
-                            setForeground(createForegroundInfo(latest))
+            val userAgent =
+                WebViewConfigurator.resolveUserAgent(
+                    applicationContext,
+                    desktopMode = download.isDesktopMode,
+                )
+            val progressJob =
+                CoroutineScope(currentCoroutineContext()).launch {
+                    // Throttled: Room emits on every progress write, but the notification is only
+                    // refreshed when the visible state changes, at most once per second.
+                    var lastUpdateAt = 0L
+                    var lastStatus = ""
+                    var lastPercent = -1L
+                    repository.downloads.collect { rows ->
+                        rows.firstOrNull { it.id == downloadId }?.let { latest ->
+                            val now = System.currentTimeMillis()
+                            val percent = if (latest.totalBytes > 0L) latest.downloadedBytes * 100L / latest.totalBytes else -1L
+                            val statusChanged = latest.status != lastStatus
+                            if (statusChanged || (percent != lastPercent && now - lastUpdateAt >= 1_000L)) {
+                                lastUpdateAt = now
+                                lastStatus = latest.status
+                                lastPercent = percent
+                                setForeground(createForegroundInfo(latest))
+                            }
                         }
                     }
                 }
-            }
             try {
-                val result = manager.executePersistedDownload(
-                    downloadId = download.id,
-                    userAgent = userAgent,
-                    sessionCookieManager = CookieManager.getInstance(),
-                    allowGlobalCookieFallback = true,
-                    cancelTransferWhenCallerCancelled = false,
-                )
+                val result =
+                    manager.executePersistedDownload(
+                        downloadId = download.id,
+                        userAgent = userAgent,
+                        sessionCookieManager = CookieManager.getInstance(),
+                        allowGlobalCookieFallback = true,
+                        cancelTransferWhenCallerCancelled = false,
+                    )
                 return when (result?.status) {
                     "COMPLETED" -> Result.success()
                     "FAILED", "CANCELLED" -> Result.failure()
@@ -115,6 +117,7 @@ class DownloadWorker(
 
     companion object {
         const val KEY_DOWNLOAD_ID = "salvia_download_id"
+
         fun uniqueWorkName(downloadId: Long) = "salvia-download-$downloadId"
     }
 }

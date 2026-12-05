@@ -6,7 +6,6 @@ internal enum class DownloadSchedulerBackend {
 }
 
 internal object DownloadSchedulerPolicy {
-
     fun backendForSdk(apiLevel: Int): DownloadSchedulerBackend =
         if (apiLevel >= 34) {
             DownloadSchedulerBackend.USER_INITIATED_JOB

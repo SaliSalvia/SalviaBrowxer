@@ -6,7 +6,6 @@ import java.net.URLEncoder
 import java.util.Locale
 
 object UrlInputNormalizer {
-
     fun normalize(
         input: String,
         httpsUpgradeEnabled: Boolean,
@@ -19,33 +18,37 @@ object UrlInputNormalizer {
         val isHttps = trimmed.startsWith("https://", ignoreCase = true)
         if (isHttp || isHttps) {
             val rest = trimmed.substringAfter("://")
-            val scheme = when {
-                isHttp && httpsUpgradeEnabled && !isLocalAddress(trimmed) -> "https"
-                isHttp -> "http"
-                else -> "https"
-            }
+            val scheme =
+                when {
+                    isHttp && httpsUpgradeEnabled && !isLocalAddress(trimmed) -> "https"
+                    isHttp -> "http"
+                    else -> "https"
+                }
             return "$scheme://$rest"
         }
 
         val localAddress = isLocalAddress("http://$trimmed")
-        val looksLikeDomain = !trimmed.any(Char::isWhitespace) &&
-            (trimmed.contains('.') || localAddress)
+        val looksLikeDomain =
+            !trimmed.any(Char::isWhitespace) &&
+                (trimmed.contains('.') || localAddress)
         if (looksLikeDomain) {
             val scheme = if (localAddress || !httpsUpgradeEnabled) "http" else "https"
             return "$scheme://$trimmed"
         }
 
-        val encoded = runCatching { URLEncoder.encode(trimmed, Charsets.UTF_8.name()) }
-            .getOrDefault(trimmed)
+        val encoded =
+            runCatching { URLEncoder.encode(trimmed, Charsets.UTF_8.name()) }
+                .getOrDefault(trimmed)
         return searchUrlTemplate.replace("%s", encoded)
     }
 
     private fun isLocalAddress(url: String): Boolean {
-        val host = runCatching { URI(url).host }
-            .getOrNull()
-            ?.removeSurrounding("[", "]")
-            ?.lowercase(Locale.ROOT)
-            ?: return false
+        val host =
+            runCatching { URI(url).host }
+                .getOrNull()
+                ?.removeSurrounding("[", "]")
+                ?.lowercase(Locale.ROOT)
+                ?: return false
 
         if (host == "localhost" || host.endsWith(".localhost")) return true
 

@@ -11,8 +11,10 @@ import java.util.concurrent.atomic.AtomicLong
  * block neither loses nor double-counts it.
  */
 internal class BlockedStatsAccumulator {
-
-    data class Delta(val ads: Long, val trackers: Long) {
+    data class Delta(
+        val ads: Long,
+        val trackers: Long,
+    ) {
         val isEmpty: Boolean get() = ads <= 0L && trackers <= 0L
         val total: Long get() = ads + trackers
     }

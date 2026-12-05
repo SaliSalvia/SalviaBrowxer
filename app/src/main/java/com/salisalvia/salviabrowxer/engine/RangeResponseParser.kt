@@ -13,11 +13,11 @@ package com.salisalvia.salviabrowxer.engine
  * (Regression First contract of the architecture baseline).
  */
 object RangeResponseParser {
-
-    private val satisfiedRangeRegex = Regex(
-        "^bytes\\s+(\\d+)-(\\d+)/(\\d+)$",
-        RegexOption.IGNORE_CASE,
-    )
+    private val satisfiedRangeRegex =
+        Regex(
+            "^bytes\\s+(\\d+)-(\\d+)/(\\d+)$",
+            RegexOption.IGNORE_CASE,
+        )
 
     data class SatisfiedByteRange(
         val start: Long,

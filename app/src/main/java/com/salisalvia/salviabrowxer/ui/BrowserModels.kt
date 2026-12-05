@@ -12,12 +12,12 @@ internal object MediaSourceUrlPolicy {
 
 data class MediaQualityOption(
     val id: String = UUID.randomUUID().toString(),
-    val label: String,        // e.g. "1080p Full HD", "720p HD", "480p", "Audio Only (M4A)"
+    val label: String, // e.g. "1080p Full HD", "720p HD", "480p", "Audio Only (M4A)"
     val resolutionHeight: Int, // 1080, 720, 480, 360, 0 for audio
     val resolutionWidth: Int = 0, // Source frame width when the extractor reports it
     val url: String,
     val audioUrl: String = "", // Optional separate audio stream URL (HLS/DASH) for muxing into MP4
-    val format: String,        // "MP4", "HLS", "DASH", "WEBM", "M4A", "MP3"
+    val format: String, // "MP4", "HLS", "DASH", "WEBM", "M4A", "MP3"
     val mimeType: String,
     val sizeBytes: Long = -1L,
     val bandwidthBps: Long = 0L,
@@ -27,8 +27,9 @@ data class MediaQualityOption(
     val manifestAudioRepresentationId: String = "",
 ) {
     val isVerifiedDownloadSource: Boolean
-        get() = MediaSourceUrlPolicy.isVerifiedHttpUrl(url) &&
-            (audioUrl.isBlank() || MediaSourceUrlPolicy.isVerifiedHttpUrl(audioUrl))
+        get() =
+            MediaSourceUrlPolicy.isVerifiedHttpUrl(url) &&
+                (audioUrl.isBlank() || MediaSourceUrlPolicy.isVerifiedHttpUrl(audioUrl))
 }
 
 enum class MediaDetectionSource {
@@ -69,11 +70,12 @@ data class DetectedMedia(
     val detectedAt: Long = System.currentTimeMillis(),
 ) {
     val downloadableQualities: List<MediaQualityOption>
-        get() = if (captureStatus != MediaCaptureStatus.DOWNLOADABLE) {
-            emptyList()
-        } else {
-            qualities.filter { quality -> quality.isVerifiedDownloadSource }
-        }
+        get() =
+            if (captureStatus != MediaCaptureStatus.DOWNLOADABLE) {
+                emptyList()
+            } else {
+                qualities.filter { quality -> quality.isVerifiedDownloadSource }
+            }
 
     val isDownloadable: Boolean
         get() = downloadableQualities.isNotEmpty()
@@ -130,6 +132,8 @@ data class BrowserTab(
     val canGoForward: Boolean = false,
     val isSecureHttps: Boolean = true,
     val isHibernated: Boolean = false,
+    val isPinned: Boolean = false,
+    val tabGroupId: String? = null,
     val blockedAdsCount: Int = 0,
     val blockedTrackersCount: Int = 0,
     val detectedMedia: List<DetectedMedia> = emptyList(),
@@ -147,7 +151,9 @@ data class BrowserTab(
         get() = blockedAdsCount + blockedTrackersCount
 }
 
-enum class DevToolsTab(val label: String) {
+enum class DevToolsTab(
+    val label: String,
+) {
     CONSOLE("Console"),
     NETWORK("Network"),
     DOM("DOM & HTML"),

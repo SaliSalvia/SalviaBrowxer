@@ -38,25 +38,35 @@ class MediaRequestHeaderStore(
             purgeExpired(now)
             val entries = tabs.getOrPut(tabId) { LinkedHashMap() }
             val previous = entries[url]
-            entries[url] = Entry(
-                origin = origin,
-                headers = MediaRequestHeaderPolicy.sanitize(previous?.headers.orEmpty() + safe),
-                capturedAt = now,
-                isMediaEvidence = mediaEvidence || previous?.isMediaEvidence == true,
-            )
+            entries[url] =
+                Entry(
+                    origin = origin,
+                    headers = MediaRequestHeaderPolicy.sanitize(previous?.headers.orEmpty() + safe),
+                    capturedAt = now,
+                    isMediaEvidence = mediaEvidence || previous?.isMediaEvidence == true,
+                )
             while (entries.size > maxEntriesPerTab) {
                 val iterator = entries.entries.iterator()
-                if (iterator.hasNext()) { iterator.next(); iterator.remove() }
+                if (iterator.hasNext()) {
+                    iterator.next()
+                    iterator.remove()
+                }
             }
             while (tabs.size > maxTabs) {
                 val iterator = tabs.entries.iterator()
-                if (iterator.hasNext()) { iterator.next(); iterator.remove() }
+                if (iterator.hasNext()) {
+                    iterator.next()
+                    iterator.remove()
+                }
             }
         }
     }
 
     /** Promote a previously observed request once MIME/URL evidence confirms media. */
-    fun markMedia(tabId: String, url: String) {
+    fun markMedia(
+        tabId: String,
+        url: String,
+    ) {
         synchronized(lock) {
             purgeExpired(clock())
             val entry = tabs[tabId]?.get(url) ?: return
@@ -68,32 +78,45 @@ class MediaRequestHeaderStore(
      * Snapshot only origins with independently observed media requests. The selected
      * media origin must be present; unrelated page-resource origins are never exported.
      */
-    fun snapshot(tabId: String, selectedMediaUrl: String): Map<String, Map<String, String>> {
+    fun snapshot(
+        tabId: String,
+        selectedMediaUrl: String,
+    ): Map<String, Map<String, String>> {
         val selectedOrigin = MediaRequestHeaderPolicy.originForUrl(selectedMediaUrl) ?: return emptyMap()
         synchronized(lock) {
             purgeExpired(clock())
-            val entries = tabs[tabId]?.values.orEmpty()
-                .filter { it.isMediaEvidence && it.headers.isNotEmpty() }
+            val entries =
+                tabs[tabId]
+                    ?.values
+                    .orEmpty()
+                    .filter { it.isMediaEvidence && it.headers.isNotEmpty() }
             if (entries.none { it.origin == selectedOrigin }) return emptyMap()
 
             // Prefer the exact selected resource's observed headers. A later HLS/DASH
             // segment on the same origin may use a different Accept value and must not
             // silently replace the manifest/direct-resource context.
-            val exactSelected = tabs[tabId]?.get(selectedMediaUrl)
-                ?.takeIf { it.isMediaEvidence && it.origin == selectedOrigin && it.headers.isNotEmpty() }
-                ?.headers
-            val grouped = entries.groupBy { it.origin }
-                .mapValues { (_, values) -> values.maxByOrNull { it.capturedAt }!!.headers }
-            val selectedHeaders = MediaRequestHeaderPolicy.sanitize(
-                exactSelected ?: grouped[selectedOrigin].orEmpty(),
-            )
+            val exactSelected =
+                tabs[tabId]
+                    ?.get(selectedMediaUrl)
+                    ?.takeIf { it.isMediaEvidence && it.origin == selectedOrigin && it.headers.isNotEmpty() }
+                    ?.headers
+            val grouped =
+                entries
+                    .groupBy { it.origin }
+                    .mapValues { (_, values) -> values.maxByOrNull { it.capturedAt }!!.headers }
+            val selectedHeaders =
+                MediaRequestHeaderPolicy.sanitize(
+                    exactSelected ?: grouped[selectedOrigin].orEmpty(),
+                )
             val otherOrigins = grouped.keys.filter { it != selectedOrigin }.sorted()
             val orderedOrigins = listOf(selectedOrigin) + otherOrigins
-            return orderedOrigins.take(8).associateWith { origin ->
-                MediaRequestHeaderPolicy.sanitize(
-                    if (origin == selectedOrigin) selectedHeaders else grouped[origin].orEmpty(),
-                )
-            }.filterValues { it.isNotEmpty() }
+            return orderedOrigins
+                .take(8)
+                .associateWith { origin ->
+                    MediaRequestHeaderPolicy.sanitize(
+                        if (origin == selectedOrigin) selectedHeaders else grouped[origin].orEmpty(),
+                    )
+                }.filterValues { it.isNotEmpty() }
         }
     }
 

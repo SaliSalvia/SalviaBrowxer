@@ -27,21 +27,28 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class BrowserDatabaseMigrationTest {
-
     private lateinit var helper: SupportSQLiteOpenHelper
     private lateinit var db: SupportSQLiteDatabase
 
     @Before
     fun setUp() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val configuration = SupportSQLiteOpenHelper.Configuration.builder(context)
-            // A null name keeps the database in memory: nothing touches the device disk.
-            .name(null)
-            .callback(object : SupportSQLiteOpenHelper.Callback(2) {
-                override fun onCreate(db: SupportSQLiteDatabase) = Unit
-                override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
-            })
-            .build()
+        val configuration =
+            SupportSQLiteOpenHelper.Configuration
+                .builder(context)
+                // A null name keeps the database in memory: nothing touches the device disk.
+                .name(null)
+                .callback(
+                    object : SupportSQLiteOpenHelper.Callback(2) {
+                        override fun onCreate(db: SupportSQLiteDatabase) = Unit
+
+                        override fun onUpgrade(
+                            db: SupportSQLiteDatabase,
+                            oldVersion: Int,
+                            newVersion: Int,
+                        ) = Unit
+                    },
+                ).build()
         helper = FrameworkSQLiteOpenHelperFactory().create(configuration)
         db = helper.writableDatabase
         createVersion2Schema(db)
@@ -76,20 +83,21 @@ class BrowserDatabaseMigrationTest {
         assertTrue(tableExists("media_download_request_contexts"))
         assertTrue(indexExists("media_download_request_contexts", "index_media_download_request_contexts_expiresAt"))
 
-        db.query(
-            "SELECT fileName, status, downloadedBytes, totalBytes, isIncognito, isDesktopMode, " +
-                "manifestRepresentationId, manifestAudioRepresentationId FROM downloads WHERE id = 1",
-        ).use { cursor ->
-            assertTrue("migrated row is still readable", cursor.moveToFirst())
-            assertEquals("clip.mp4", cursor.getString(0))
-            assertEquals("PAUSED", cursor.getString(1))
-            assertEquals(2048L, cursor.getLong(2))
-            assertEquals(1048576L, cursor.getLong(3))
-            assertEquals("new boolean column defaults to 0", 0, cursor.getInt(4))
-            assertEquals("new boolean column defaults to 0", 0, cursor.getInt(5))
-            assertEquals("", cursor.getString(6))
-            assertEquals("", cursor.getString(7))
-        }
+        db
+            .query(
+                "SELECT fileName, status, downloadedBytes, totalBytes, isIncognito, isDesktopMode, " +
+                    "manifestRepresentationId, manifestAudioRepresentationId FROM downloads WHERE id = 1",
+            ).use { cursor ->
+                assertTrue("migrated row is still readable", cursor.moveToFirst())
+                assertEquals("clip.mp4", cursor.getString(0))
+                assertEquals("PAUSED", cursor.getString(1))
+                assertEquals(2048L, cursor.getLong(2))
+                assertEquals(1048576L, cursor.getLong(3))
+                assertEquals("new boolean column defaults to 0", 0, cursor.getInt(4))
+                assertEquals("new boolean column defaults to 0", 0, cursor.getInt(5))
+                assertEquals("", cursor.getString(6))
+                assertEquals("", cursor.getString(7))
+            }
 
         db.query("SELECT title FROM bookmarks WHERE url = 'https://example.com'").use { cursor ->
             assertTrue("unrelated table survives", cursor.moveToFirst())
@@ -149,7 +157,10 @@ class BrowserDatabaseMigrationTest {
         return names
     }
 
-    private fun defaultValue(table: String, column: String): String? {
+    private fun defaultValue(
+        table: String,
+        column: String,
+    ): String? {
         db.query("PRAGMA table_info($table)").use { cursor ->
             while (cursor.moveToNext()) {
                 if (cursor.getString(1) == column) return cursor.getString(4)
@@ -159,10 +170,14 @@ class BrowserDatabaseMigrationTest {
     }
 
     private fun tableExists(table: String): Boolean =
-        db.query("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?", arrayOf(table))
+        db
+            .query("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?", arrayOf(table))
             .use { it.moveToFirst() }
 
-    private fun indexExists(table: String, index: String): Boolean {
+    private fun indexExists(
+        table: String,
+        index: String,
+    ): Boolean {
         db.query("PRAGMA index_list($table)").use { cursor ->
             while (cursor.moveToNext()) {
                 if (cursor.getString(1) == index) return true

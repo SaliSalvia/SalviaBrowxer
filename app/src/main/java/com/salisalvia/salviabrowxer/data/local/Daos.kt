@@ -9,6 +9,12 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface BookmarkDao {
+    @Query("SELECT * FROM bookmarks WHERE parentId IS NULL ORDER BY isFolder DESC, isPinnedSpeedDial DESC, createdAt DESC")
+    fun getRootBookmarks(): Flow<List<BookmarkEntity>>
+
+    @Query("SELECT * FROM bookmarks WHERE parentId = :parentId ORDER BY isFolder DESC, createdAt DESC")
+    fun getBookmarksInFolder(parentId: Long): Flow<List<BookmarkEntity>>
+
     @Query("SELECT * FROM bookmarks ORDER BY isPinnedSpeedDial DESC, createdAt DESC")
     fun getAllBookmarks(): Flow<List<BookmarkEntity>>
 
@@ -16,7 +22,7 @@ interface BookmarkDao {
     fun isBookmarked(url: String): Flow<Boolean>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun insert(bookmark: BookmarkEntity)
+    suspend fun insert(bookmark: BookmarkEntity): Long
 
     @Query("DELETE FROM bookmarks WHERE url = :url")
     suspend fun deleteByUrl(url: String)
@@ -95,10 +101,16 @@ interface ExtensionDao {
     suspend fun deleteCustomById(id: String)
 
     @Query("UPDATE extensions SET isEnabled = :enabled WHERE id = :id")
-    suspend fun setEnabled(id: String, enabled: Boolean)
+    suspend fun setEnabled(
+        id: String,
+        enabled: Boolean,
+    )
 
     @Query("UPDATE extensions SET isInstalled = :installed, isEnabled = :installed WHERE id = :id")
-    suspend fun setInstalled(id: String, installed: Boolean)
+    suspend fun setInstalled(
+        id: String,
+        installed: Boolean,
+    )
 }
 
 @Dao
@@ -109,12 +121,14 @@ interface DownloadDao {
     @Query("SELECT * FROM downloads WHERE id = :id LIMIT 1")
     suspend fun getById(id: Long): DownloadEntity?
 
-
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertMediaRequestContext(context: MediaDownloadRequestContextEntity)
 
     @Query("SELECT * FROM media_download_request_contexts WHERE downloadId = :downloadId AND expiresAt > :now LIMIT 1")
-    suspend fun getMediaRequestContext(downloadId: Long, now: Long): MediaDownloadRequestContextEntity?
+    suspend fun getMediaRequestContext(
+        downloadId: Long,
+        now: Long,
+    ): MediaDownloadRequestContextEntity?
 
     @Query("DELETE FROM media_download_request_contexts WHERE downloadId = :downloadId")
     suspend fun deleteMediaRequestContext(downloadId: Long)
@@ -135,7 +149,10 @@ interface DownloadDao {
     suspend fun markInterruptedQueued(id: Long): Int
 
     @Query("UPDATE downloads SET status = :status, speedBytesPerSec = 0 WHERE id = :id AND status NOT IN ('COMPLETED', 'CANCELLED')")
-    suspend fun updateNonTerminalStatus(id: Long, status: String): Int
+    suspend fun updateNonTerminalStatus(
+        id: Long,
+        status: String,
+    ): Int
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(download: DownloadEntity): Long
@@ -155,19 +172,70 @@ interface DownloadDao {
     )
 
     @Query("UPDATE downloads SET systemDownloadId = :sysId WHERE id = :id")
-    suspend fun setSystemDownloadId(id: Long, sysId: Long)
+    suspend fun setSystemDownloadId(
+        id: Long,
+        sysId: Long,
+    )
 
     @Query("UPDATE downloads SET status = :status, speedBytesPerSec = 0 WHERE id = :id")
-    suspend fun updateStatus(id: Long, status: String)
+    suspend fun updateStatus(
+        id: Long,
+        status: String,
+    )
 
     @Query("DELETE FROM downloads WHERE id = :id")
     suspend fun deleteById(id: Long)
 
     @Query("UPDATE downloads SET fileName = :fileName WHERE id = :id")
-    suspend fun updateFileName(id: Long, fileName: String)
+    suspend fun updateFileName(
+        id: Long,
+        fileName: String,
+    )
 
     @Query("DELETE FROM downloads WHERE status IN ('COMPLETED', 'FAILED', 'CANCELLED')")
     suspend fun clearFinished()
+}
+
+@Dao
+interface TabSessionDao {
+    @Query("SELECT * FROM tab_sessions ORDER BY orderIndex ASC")
+    suspend fun getAllTabs(): List<TabSessionEntity>
+
+    @Query("SELECT * FROM tab_sessions ORDER BY orderIndex ASC")
+    fun getAllTabsFlow(): kotlinx.coroutines.flow.Flow<List<TabSessionEntity>>
+
+    @Insert(onConflict = androidx.room.OnConflictStrategy.REPLACE)
+    suspend fun upsert(tab: TabSessionEntity)
+
+    @Insert(onConflict = androidx.room.OnConflictStrategy.REPLACE)
+    suspend fun upsertAll(tabs: List<TabSessionEntity>)
+
+    @Query("DELETE FROM tab_sessions WHERE id = :id")
+    suspend fun deleteById(id: String)
+
+    @Query("DELETE FROM tab_sessions")
+    suspend fun deleteAll()
+
+    @Query("SELECT COUNT(*) FROM tab_sessions")
+    suspend fun count(): Int
+}
+
+@Dao
+interface RecentlyClosedTabDao {
+    @Query("SELECT * FROM recently_closed_tabs ORDER BY closedAt DESC LIMIT 20")
+    suspend fun getRecent(): List<RecentlyClosedTabEntity>
+
+    @Insert
+    suspend fun insert(tab: RecentlyClosedTabEntity)
+
+    @Query("DELETE FROM recently_closed_tabs WHERE id = :id")
+    suspend fun deleteById(id: Long)
+
+    @Query("DELETE FROM recently_closed_tabs")
+    suspend fun clearAll()
+
+    @Query("DELETE FROM recently_closed_tabs WHERE closedAt < :cutoff")
+    suspend fun deleteOlderThan(cutoff: Long)
 }
 
 @Dao
@@ -179,10 +247,16 @@ interface AdBlockRuleDao {
     suspend fun insert(rule: AdBlockRuleEntity)
 
     @Query("UPDATE adblock_rules SET isEnabled = :enabled WHERE id = :id")
-    suspend fun setEnabled(id: Long, enabled: Boolean)
+    suspend fun setEnabled(
+        id: Long,
+        enabled: Boolean,
+    )
 
     @Query("DELETE FROM adblock_rules WHERE pattern = :pattern AND isWhitelist = :isWhitelist")
-    suspend fun deleteByPattern(pattern: String, isWhitelist: Boolean)
+    suspend fun deleteByPattern(
+        pattern: String,
+        isWhitelist: Boolean,
+    )
 
     @Query("DELETE FROM adblock_rules WHERE id = :id")
     suspend fun deleteById(id: Long)

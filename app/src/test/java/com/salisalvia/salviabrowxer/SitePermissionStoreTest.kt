@@ -13,7 +13,11 @@ class SitePermissionStoreTest {
     @Test
     fun `grants are scoped to normalized origin and resource`() {
         val context = RuntimeEnvironment.getApplication()
-        context.getSharedPreferences("site_permission_store_v1", 0).edit().clear().commit()
+        context
+            .getSharedPreferences("site_permission_store_v1", 0)
+            .edit()
+            .clear()
+            .commit()
         val store = SitePermissionStore(context)
 
         store.rememberGrant("https://media.example.com/watch", listOf("CAMERA"))
@@ -26,7 +30,11 @@ class SitePermissionStoreTest {
     @Test
     fun `clear all removes every persisted site grant`() {
         val context = RuntimeEnvironment.getApplication()
-        context.getSharedPreferences("site_permission_store_v1", 0).edit().clear().commit()
+        context
+            .getSharedPreferences("site_permission_store_v1", 0)
+            .edit()
+            .clear()
+            .commit()
         val store = SitePermissionStore(context)
         store.rememberGrant("https://a.example", listOf("CAMERA", "MICROPHONE"))
         store.rememberGrant("https://b.example", listOf("GEOLOCATION"))
@@ -41,7 +49,11 @@ class SitePermissionStoreTest {
     @Test
     fun `clear origin revokes all resources for that origin only`() {
         val context = RuntimeEnvironment.getApplication()
-        context.getSharedPreferences("site_permission_store_v1", 0).edit().clear().commit()
+        context
+            .getSharedPreferences("site_permission_store_v1", 0)
+            .edit()
+            .clear()
+            .commit()
         val store = SitePermissionStore(context)
         store.rememberGrant("https://a.example", listOf("CAMERA", "MICROPHONE"))
         store.rememberGrant("https://b.example", listOf("CAMERA"))

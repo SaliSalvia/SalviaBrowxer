@@ -10,7 +10,6 @@ import org.junit.Test
  * at least one background tab stays live, and everything older in MRU order is hibernated.
  */
 class TabRetentionPolicyTest {
-
     @Test
     fun `no live webviews means nothing to evict`() {
         assertEquals(
@@ -53,12 +52,13 @@ class TabRetentionPolicyTest {
 
     @Test
     fun `active tab is never evicted even when it is least recently used`() {
-        val evicted = TabRetentionPolicy.evictableTabs(
-            mruOrder = listOf("b", "c", "a"),
-            liveTabIds = setOf("a", "b", "c"),
-            activeTabId = "a",
-            maxLiveWebViews = 2,
-        )
+        val evicted =
+            TabRetentionPolicy.evictableTabs(
+                mruOrder = listOf("b", "c", "a"),
+                liveTabIds = setOf("a", "b", "c"),
+                activeTabId = "a",
+                maxLiveWebViews = 2,
+            )
         assertEquals(listOf("c"), evicted)
         assertTrue("a" !in evicted)
     }

@@ -49,8 +49,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -61,17 +61,17 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.delay
 import coil.compose.AsyncImage
 import com.salisalvia.salviabrowxer.ui.DetectedMedia
 import com.salisalvia.salviabrowxer.ui.MediaQualityOption
 import com.salisalvia.salviabrowxer.ui.i18n.LocalAppStrings
-import com.salisalvia.salviabrowxer.ui.theme.SalviaMotion
-import com.salisalvia.salviabrowxer.ui.theme.SalviaTokens
-import com.salisalvia.salviabrowxer.ui.theme.rememberReduceMotion
 import com.salisalvia.salviabrowxer.ui.theme.ElectricCyan
 import com.salisalvia.salviabrowxer.ui.theme.EmeraldShield
 import com.salisalvia.salviabrowxer.ui.theme.JetBrainsMonoFontFamily
+import com.salisalvia.salviabrowxer.ui.theme.SalviaMotion
+import com.salisalvia.salviabrowxer.ui.theme.SalviaTokens
+import com.salisalvia.salviabrowxer.ui.theme.rememberReduceMotion
+import kotlinx.coroutines.delay
 import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -95,10 +95,11 @@ fun MediaDownloaderSheet(
         dragHandle = { SalviaSheetDragHandle() },
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-                .padding(bottom = 24.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = 24.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -110,12 +111,13 @@ fun MediaDownloaderSheet(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(
-                                Brush.linearGradient(listOf(EmeraldShield, ElectricCyan)),
-                            ),
+                        modifier =
+                            Modifier
+                                .size(40.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(
+                                    Brush.linearGradient(listOf(EmeraldShield, ElectricCyan)),
+                                ),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
@@ -179,9 +181,10 @@ fun MediaDownloaderSheet(
                         )
                         OutlinedButton(
                             onClick = onRescanMedia,
-                            modifier = Modifier
-                                .height(48.dp)
-                                .testTag("rescan_media_button"),
+                            modifier =
+                                Modifier
+                                    .height(48.dp)
+                                    .testTag("rescan_media_button"),
                         ) {
                             Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(8.dp))
@@ -229,11 +232,12 @@ private fun DetectedMediaCard(
         }
     }
     val cardContainer by animateColorAsState(
-        targetValue = if (detectionFlashVisible && !reduceMotion) {
-            SalviaTokens.Colors.Blue.copy(alpha = 0.18f)
-        } else {
-            MaterialTheme.colorScheme.surfaceVariant
-        },
+        targetValue =
+            if (detectionFlashVisible && !reduceMotion) {
+                SalviaTokens.Colors.Blue.copy(alpha = 0.18f)
+            } else {
+                MaterialTheme.colorScheme.surfaceVariant
+            },
         animationSpec = tween(if (reduceMotion) SalviaMotion.Duration.Micro else SalviaMotion.Duration.Short),
         label = "media_detection_flash",
     )
@@ -248,28 +252,38 @@ private fun DetectedMediaCard(
     Surface(
         shape = RoundedCornerShape(20.dp),
         color = cardContainer,
-        modifier = Modifier
-            .fillMaxWidth()
-            .border(
-                width = if (media.isMainVideo) 1.5.dp else 1.dp,
-                color = if (media.isMainVideo) EmeraldShield.copy(alpha = 0.7f) else MaterialTheme.colorScheme.outline.copy(alpha = 0.4f),
-                shape = RoundedCornerShape(20.dp),
-            ),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .border(
+                    width = if (media.isMainVideo) 1.5.dp else 1.dp,
+                    color =
+                        if (media.isMainVideo) {
+                            EmeraldShield.copy(
+                                alpha = 0.7f,
+                            )
+                        } else {
+                            MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)
+                        },
+                    shape = RoundedCornerShape(20.dp),
+                ),
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(14.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (media.isMainVideo) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(EmeraldShield.copy(alpha = 0.16f))
-                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                    modifier =
+                        Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(EmeraldShield.copy(alpha = 0.16f))
+                            .padding(horizontal = 10.dp, vertical = 4.dp),
                 ) {
                     Icon(
                         imageVector = Icons.Default.Star,
@@ -290,10 +304,11 @@ private fun DetectedMediaCard(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Box(
-                    modifier = Modifier
-                        .size(width = 88.dp, height = 58.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(MaterialTheme.colorScheme.surface),
+                    modifier =
+                        Modifier
+                            .size(width = 88.dp, height = 58.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(MaterialTheme.colorScheme.surface),
                     contentAlignment = Alignment.Center,
                 ) {
                     if (media.thumbnailUrl.isNotBlank()) {
@@ -321,14 +336,15 @@ private fun DetectedMediaCard(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Spacer(modifier = Modifier.height(4.dp))
-                    val metaParts = buildList {
-                        if (media.durationSeconds > 0) add(formatDuration(media.durationSeconds))
-                        if (media.height > 0) add("${media.width}x${media.height}")
-                        add(String.format(s.qualitiesCountFormat, downloadableQualities.size))
-                        if (media.platformLabel.isNotBlank() && media.platformLabel != "Web") {
-                            add(media.platformLabel)
+                    val metaParts =
+                        buildList {
+                            if (media.durationSeconds > 0) add(formatDuration(media.durationSeconds))
+                            if (media.height > 0) add("${media.width}x${media.height}")
+                            add(String.format(s.qualitiesCountFormat, downloadableQualities.size))
+                            if (media.platformLabel.isNotBlank() && media.platformLabel != "Web") {
+                                add(media.platformLabel)
+                            }
                         }
-                    }
                     Text(
                         text = metaParts.joinToString(" • "),
                         style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily),
@@ -363,29 +379,43 @@ private fun DetectedMediaCard(
                     downloadableQualities.forEach { quality ->
                         val isSelected = selectedQuality?.id == quality.id
                         val qualityContainer by animateColorAsState(
-                            targetValue = if (isSelected) SalviaTokens.tint18(SalviaTokens.Colors.Blue) else MaterialTheme.colorScheme.surface,
+                            targetValue =
+                                if (isSelected) {
+                                    SalviaTokens.tint18(
+                                        SalviaTokens.Colors.Blue,
+                                    )
+                                } else {
+                                    MaterialTheme.colorScheme.surface
+                                },
                             animationSpec = tween(if (reduceMotion) SalviaMotion.Duration.Micro else SalviaMotion.Duration.Quality),
                             label = "media_quality_surface_${quality.id}",
                         )
                         val qualityBorder by animateColorAsState(
-                            targetValue = if (isSelected) SalviaTokens.Colors.Blue.copy(alpha = 0.60f) else MaterialTheme.colorScheme.outline.copy(alpha = 0.4f),
+                            targetValue =
+                                if (isSelected) {
+                                    SalviaTokens.Colors.Blue.copy(
+                                        alpha = 0.60f,
+                                    )
+                                } else {
+                                    MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)
+                                },
                             animationSpec = tween(if (reduceMotion) SalviaMotion.Duration.Micro else SalviaMotion.Duration.Quality),
                             label = "media_quality_border_${quality.id}",
                         )
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .heightIn(min = 48.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(qualityContainer)
-                                .border(
-                                    width = 1.dp,
-                                    color = qualityBorder,
-                                    shape = RoundedCornerShape(12.dp),
-                                )
-                                .clickable { selectedQuality = quality }
-                                .padding(horizontal = 10.dp, vertical = 8.dp)
-                                .testTag("quality_chip_${quality.resolutionHeight}"),
+                            modifier =
+                                Modifier
+                                    .heightIn(min = 48.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(qualityContainer)
+                                    .border(
+                                        width = 1.dp,
+                                        color = qualityBorder,
+                                        shape = RoundedCornerShape(12.dp),
+                                    ).clickable { selectedQuality = quality }
+                                    .padding(horizontal = 10.dp, vertical = 8.dp)
+                                    .testTag("quality_chip_${quality.resolutionHeight}"),
                         ) {
                             if (isSelected) {
                                 Icon(
@@ -402,13 +432,14 @@ private fun DetectedMediaCard(
                                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                                     color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
                                 )
-                                val sizeLabel = if (quality.sizeBytes > 0) {
-                                    formatBytes(quality.sizeBytes, s.unknownSize)
-                                } else if (quality.bandwidthBps > 0) {
-                                    "${quality.bandwidthBps / 1000} kbps"
-                                } else {
-                                    quality.format
-                                }
+                                val sizeLabel =
+                                    if (quality.sizeBytes > 0) {
+                                        formatBytes(quality.sizeBytes, s.unknownSize)
+                                    } else if (quality.bandwidthBps > 0) {
+                                        "${quality.bandwidthBps / 1000} kbps"
+                                    } else {
+                                        quality.format
+                                    }
                                 Text(
                                     text = sizeLabel,
                                     style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily),
@@ -435,15 +466,17 @@ private fun DetectedMediaCard(
                         }
                     },
                     enabled = selectedQuality != null,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = EmeraldShield,
-                        contentColor = Color(0xFF031C18),
-                    ),
+                    colors =
+                        ButtonDefaults.buttonColors(
+                            containerColor = EmeraldShield,
+                            contentColor = Color(0xFF031C18),
+                        ),
                     shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                        .testTag("confirm_media_download_button"),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("confirm_media_download_button"),
                 ) {
                     Icon(Icons.Default.Download, contentDescription = null)
                     Spacer(modifier = Modifier.width(8.dp))
@@ -453,11 +486,12 @@ private fun DetectedMediaCard(
                     )
                 }
             } else {
-                val notice = when (media.captureStatus) {
-                    com.salisalvia.salviabrowxer.ui.MediaCaptureStatus.BLOB_OR_MSE_REFERENCE_ONLY -> s.mseReferenceNotice
-                    com.salisalvia.salviabrowxer.ui.MediaCaptureStatus.LIVE_MEDIA_STREAM_REFERENCE_ONLY -> s.liveMediaReferenceNotice
-                    com.salisalvia.salviabrowxer.ui.MediaCaptureStatus.DOWNLOADABLE -> s.unavailableMediaSourceNotice
-                }
+                val notice =
+                    when (media.captureStatus) {
+                        com.salisalvia.salviabrowxer.ui.MediaCaptureStatus.BLOB_OR_MSE_REFERENCE_ONLY -> s.mseReferenceNotice
+                        com.salisalvia.salviabrowxer.ui.MediaCaptureStatus.LIVE_MEDIA_STREAM_REFERENCE_ONLY -> s.liveMediaReferenceNotice
+                        com.salisalvia.salviabrowxer.ui.MediaCaptureStatus.DOWNLOADABLE -> s.unavailableMediaSourceNotice
+                    }
                 Text(
                     text = notice,
                     style = MaterialTheme.typography.bodySmall,
@@ -480,7 +514,10 @@ private fun formatDuration(seconds: Double): String {
     }
 }
 
-fun formatBytes(bytes: Long, unknownLabel: String = "Unknown"): String {
+fun formatBytes(
+    bytes: Long,
+    unknownLabel: String = "Unknown",
+): String {
     if (bytes <= 0L) return unknownLabel
     val kb = bytes / 1024.0
     val mb = kb / 1024.0
@@ -491,4 +528,3 @@ fun formatBytes(bytes: Long, unknownLabel: String = "Unknown"): String {
         else -> String.format(Locale.US, "%.0f KB", kb)
     }
 }
-

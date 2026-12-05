@@ -4,15 +4,13 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.core.content.ContextCompat
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
@@ -35,18 +33,18 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.salisalvia.salviabrowxer.data.local.AppLanguage
 import com.salisalvia.salviabrowxer.data.local.ThemePreference
 import com.salisalvia.salviabrowxer.ui.ActiveSheet
-import com.salisalvia.salviabrowxer.ui.i18n.LocalAppStrings
-import com.salisalvia.salviabrowxer.ui.i18n.stringsFor
 import com.salisalvia.salviabrowxer.ui.BrowserViewModel
 import com.salisalvia.salviabrowxer.ui.components.BookmarksSheet
 import com.salisalvia.salviabrowxer.ui.components.BrowserBottomBar
@@ -63,10 +61,11 @@ import com.salisalvia.salviabrowxer.ui.components.SiteInfoSheet
 import com.salisalvia.salviabrowxer.ui.components.StartPageScreen
 import com.salisalvia.salviabrowxer.ui.components.TabSwitcherScreen
 import com.salisalvia.salviabrowxer.ui.components.WebViewContainer
+import com.salisalvia.salviabrowxer.ui.i18n.LocalAppStrings
+import com.salisalvia.salviabrowxer.ui.i18n.stringsFor
 import com.salisalvia.salviabrowxer.ui.theme.NavaBrowserTheme
 
 class MainActivity : ComponentActivity() {
-
     private val viewModel: BrowserViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -89,17 +88,29 @@ class MainActivity : ComponentActivity() {
         viewModel.onTrimMemory(level)
     }
 
+    override fun onPause() {
+        super.onPause()
+        // Persist normal (non-incognito) tab sessions so they survive process death.
+        viewModel.persistTabSessions()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        viewModel.persistTabSessions()
+    }
+
     private fun handleIncomingIntent(intent: Intent?) {
         if (intent == null) return
         when (intent.action) {
             // "Share to SalviaBrowxer" and the system "Search" action: open the shared link, or
             // search for the shared text with the user's search engine.
             Intent.ACTION_SEND, Intent.ACTION_WEB_SEARCH, Intent.ACTION_PROCESS_TEXT -> {
-                val text = when (intent.action) {
-                    Intent.ACTION_SEND -> intent.getStringExtra(Intent.EXTRA_TEXT)
-                    Intent.ACTION_WEB_SEARCH -> intent.getStringExtra(android.app.SearchManager.QUERY)
-                    else -> intent.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT)?.toString()
-                }?.trim()?.take(4_096)
+                val text =
+                    when (intent.action) {
+                        Intent.ACTION_SEND -> intent.getStringExtra(Intent.EXTRA_TEXT)
+                        Intent.ACTION_WEB_SEARCH -> intent.getStringExtra(android.app.SearchManager.QUERY)
+                        else -> intent.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT)?.toString()
+                    }?.trim()?.take(4_096)
                 if (!text.isNullOrBlank()) {
                     val sharedUrl = Regex("https?://\\S+").find(text)?.value
                     viewModel.createNewTab(
@@ -108,6 +119,7 @@ class MainActivity : ComponentActivity() {
                     )
                 }
             }
+
             else -> {
                 val dataUrl = intent.dataString
                 if (!dataUrl.isNullOrBlank() && (dataUrl.startsWith("http://") || dataUrl.startsWith("https://"))) {
@@ -147,11 +159,12 @@ fun SalviaBrowserApp(viewModel: BrowserViewModel) {
         }
     }
 
-    val isDarkTheme = when (settings.themePreference) {
-        ThemePreference.DARK -> true
-        ThemePreference.LIGHT -> false
-        ThemePreference.SYSTEM -> isSystemInDarkTheme()
-    }
+    val isDarkTheme =
+        when (settings.themePreference) {
+            ThemePreference.DARK -> true
+            ThemePreference.LIGHT -> false
+            ThemePreference.SYSTEM -> isSystemInDarkTheme()
+        }
     val activeExtensionsCount = extensions.count { it.isInstalled && it.isEnabled }
     val isBookmarked = !activeTab.isStartPage && bookmarks.any { it.url == activeTab.url }
     val snackbarHostState = remember { SnackbarHostState() }
@@ -164,11 +177,12 @@ fun SalviaBrowserApp(viewModel: BrowserViewModel) {
     // Android 13+: download progress/completion notifications need the runtime permission.
     // Ask in context, the first time a download is actually running.
     var notificationPermissionAsked by rememberSaveable { mutableStateOf(false) }
-    val notificationPermissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission(),
-    ) { granted ->
-        if (!granted) viewModel.showToast(stringsFor(settings.appLanguage).toastNotificationsDenied)
-    }
+    val notificationPermissionLauncher =
+        rememberLauncherForActivityResult(
+            ActivityResultContracts.RequestPermission(),
+        ) { granted ->
+            if (!granted) viewModel.showToast(stringsFor(settings.appLanguage).toastNotificationsDenied)
+        }
     val hasRunningDownload = downloads.any { it.status == "QUEUED" || it.status == "DOWNLOADING" }
     LaunchedEffect(hasRunningDownload) {
         if (hasRunningDownload && !notificationPermissionAsked &&
@@ -206,215 +220,249 @@ fun SalviaBrowserApp(viewModel: BrowserViewModel) {
             darkTheme = isDarkTheme,
             isIncognito = activeTab.isIncognito,
         ) {
-        Box(modifier = Modifier.fillMaxSize()) {
-            val scaffoldContent: @Composable () -> Unit = {
-                Scaffold(
-                    // The starfield backdrop is the browser canvas for every tab, so the
-                    // scaffold itself stays transparent and lets it show through the chrome.
-                    containerColor = Color.Transparent,
-                    snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
-                    topBar = {
-                        BrowserTopBar(
-                            tab = activeTab,
-                            isBookmarked = isBookmarked,
-                            adBlockEnabled = settings.adBlockEnabled,
-                            activeExtensionsCount = activeExtensionsCount,
-                            findInPageActive = activeSheet == ActiveSheet.FIND_IN_PAGE,
-                            findQuery = findQuery,
-                            onNavigate = { viewModel.navigateActiveTab(it) },
-                            onReloadOrStop = { viewModel.reloadOrStop() },
-                            onOpenSheet = { viewModel.openSheet(it) },
-                            onToggleBookmark = { viewModel.toggleBookmarkActiveTab() },
-                            onToggleDesktopMode = { viewModel.toggleDesktopModeForActiveTab() },
-                            onCreateIncognitoTab = { viewModel.createNewTab(isIncognito = true) },
-                            onFindQueryChange = { viewModel.findInPage(it) },
-                            onFindNext = { viewModel.findNext(it) },
-                            onCloseFind = { viewModel.closeSheet() },
-                            onSharePage = {
-                                val share = Intent(Intent.ACTION_SEND)
-                                    .setType("text/plain")
-                                    .putExtra(Intent.EXTRA_SUBJECT, activeTab.title)
-                                    .putExtra(Intent.EXTRA_TEXT, activeTab.url)
-                                runCatching {
-                                    context.startActivity(Intent.createChooser(share, appStrings.menuSharePage))
-                                }
-                            },
-                            onToggleReaderMode = { viewModel.toggleReaderMode(isDarkTheme) },
-                        )
-                    },
-                    bottomBar = {
-                        BrowserBottomBar(
-                            tab = activeTab,
-                            tabCount = tabs.size,
-                            onBack = { viewModel.goBack() },
-                            onForward = { viewModel.goForward() },
-                            onHome = { viewModel.goHomeActiveTab() },
-                            onOpenExtensions = { viewModel.openSheet(ActiveSheet.EXTENSIONS) },
-                            onOpenTabSwitcher = { viewModel.openSheet(ActiveSheet.TABS) },
-                            onOpenDevTools = { viewModel.openSheet(ActiveSheet.DEVTOOLS) },
-                        )
-                    },
-                ) { innerPadding ->
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(innerPadding),
-                    ) {
-                    Column(modifier = Modifier.fillMaxSize()) {
-                        if (activeTab.isStartPage) {
-                            StartPageScreen(
-                                isIncognito = activeTab.isIncognito,
-                                settings = settings,
-                                bookmarks = bookmarks,
-                                activeExtensionsCount = activeExtensionsCount,
-                                onNavigate = { viewModel.navigateActiveTab(it) },
-                                onOpenSheet = { viewModel.openSheet(it) },
-                                onNewIncognitoTab = { viewModel.createNewTab(isIncognito = true) },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .weight(1f),
-                            )
-                        } else {
-                            WebViewContainer(
+            Box(modifier = Modifier.fillMaxSize()) {
+                val scaffoldContent: @Composable () -> Unit = {
+                    Scaffold(
+                        // The starfield backdrop is the browser canvas for every tab, so the
+                        // scaffold itself stays transparent and lets it show through the chrome.
+                        containerColor = Color.Transparent,
+                        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+                        topBar = {
+                            BrowserTopBar(
                                 tab = activeTab,
-                                settings = settings,
-                                viewModel = viewModel,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .weight(1f),
+                                isBookmarked = isBookmarked,
+                                adBlockEnabled = settings.adBlockEnabled,
+                                activeExtensionsCount = activeExtensionsCount,
+                                findInPageActive = activeSheet == ActiveSheet.FIND_IN_PAGE,
+                                findQuery = findQuery,
+                                onNavigate = { viewModel.navigateActiveTab(it) },
+                                onReloadOrStop = { viewModel.reloadOrStop() },
+                                onOpenSheet = { viewModel.openSheet(it) },
+                                onToggleBookmark = { viewModel.toggleBookmarkActiveTab() },
+                                onToggleDesktopMode = { viewModel.toggleDesktopModeForActiveTab() },
+                                onCreateIncognitoTab = { viewModel.createNewTab(isIncognito = true) },
+                                onFindQueryChange = { viewModel.findInPage(it) },
+                                onFindNext = { viewModel.findNext(it) },
+                                onCloseFind = { viewModel.closeSheet() },
+                                onSharePage = {
+                                    val share =
+                                        Intent(Intent.ACTION_SEND)
+                                            .setType("text/plain")
+                                            .putExtra(Intent.EXTRA_SUBJECT, activeTab.title)
+                                            .putExtra(Intent.EXTRA_TEXT, activeTab.url)
+                                    runCatching {
+                                        context.startActivity(Intent.createChooser(share, appStrings.menuSharePage))
+                                    }
+                                },
+                                onToggleReaderMode = { viewModel.toggleReaderMode(isDarkTheme) },
+                            )
+                        },
+                        bottomBar = {
+                            BrowserBottomBar(
+                                tab = activeTab,
+                                tabCount = tabs.size,
+                                onBack = { viewModel.goBack() },
+                                onForward = { viewModel.goForward() },
+                                onHome = { viewModel.goHomeActiveTab() },
+                                onOpenExtensions = { viewModel.openSheet(ActiveSheet.EXTENSIONS) },
+                                onOpenTabSwitcher = { viewModel.openSheet(ActiveSheet.TABS) },
+                                onOpenDevTools = { viewModel.openSheet(ActiveSheet.DEVTOOLS) },
+                            )
+                        },
+                    ) { innerPadding ->
+                        Box(
+                            modifier =
+                                Modifier
+                                    .fillMaxSize()
+                                    .padding(innerPadding),
+                        ) {
+                            Column(modifier = Modifier.fillMaxSize()) {
+                                if (activeTab.isStartPage) {
+                                    StartPageScreen(
+                                        isIncognito = activeTab.isIncognito,
+                                        settings = settings,
+                                        bookmarks = bookmarks,
+                                        activeExtensionsCount = activeExtensionsCount,
+                                        onNavigate = { viewModel.navigateActiveTab(it) },
+                                        onOpenSheet = { viewModel.openSheet(it) },
+                                        onNewIncognitoTab = { viewModel.createNewTab(isIncognito = true) },
+                                        modifier =
+                                            Modifier
+                                                .fillMaxWidth()
+                                                .weight(1f),
+                                    )
+                                } else {
+                                    WebViewContainer(
+                                        tab = activeTab,
+                                        settings = settings,
+                                        viewModel = viewModel,
+                                        modifier =
+                                            Modifier
+                                                .fillMaxWidth()
+                                                .weight(1f),
+                                    )
+                                }
+                            }
+
+                            // Floating Magnetic Draggable Download Bubble over browser viewport
+                            FloatingDownloadBubble(
+                                hasMedia = activeTab.hasMainMedia,
+                                mediaCount = activeTab.detectedMedia.size,
+                                onClick = { viewModel.openSheet(ActiveSheet.MEDIA_DOWNLOADER) },
                             )
                         }
                     }
-
-                    // Floating Magnetic Draggable Download Bubble over browser viewport
-                    FloatingDownloadBubble(
-                        hasMedia = activeTab.hasMainMedia,
-                        mediaCount = activeTab.detectedMedia.size,
-                        onClick = { viewModel.openSheet(ActiveSheet.MEDIA_DOWNLOADER) },
-                    )
                 }
-            }
-            }
 
-            CosmicSpaceBackdrop(
-                isIncognito = activeTab.isIncognito,
-                showEmblemWatermark = activeTab.isStartPage,
-            ) {
-                scaffoldContent()
-            }
+                CosmicSpaceBackdrop(
+                    isIncognito = activeTab.isIncognito,
+                    showEmblemWatermark = activeTab.isStartPage,
+                ) {
+                    scaffoldContent()
+                }
 
-            // Overlays & Modal Sheets
-            AnimatedContent(
-                targetState = activeSheet,
-                transitionSpec = {
-                    (fadeIn(animationSpec = tween(170)) + scaleIn(initialScale = 0.97f, animationSpec = tween(170)))
-                        .togetherWith(fadeOut(animationSpec = tween(130)))
-                },
-                label = "active_sheet_transition",
-            ) { sheet ->
-                when (sheet) {
-                    ActiveSheet.TABS -> TabSwitcherScreen(
-                        tabs = tabs,
-                        activeTabId = activeTab.id,
-                        onSelectTab = { viewModel.selectTab(it) },
-                        onCloseTab = { viewModel.closeTab(it) },
-                        onNewTab = { incognito -> viewModel.createNewTab(isIncognito = incognito) },
-                        onCloseAllIncognito = { viewModel.closeAllIncognitoTabs() },
-                        onDismiss = { viewModel.closeSheet() },
-                    )
-
-                    ActiveSheet.MEDIA_DOWNLOADER -> MediaDownloaderSheet(
-                        detectedMedia = activeTab.detectedMedia,
-                        onStartDownload = { fileName, quality, pageUrl ->
-                            viewModel.downloadMedia(fileName, quality, pageUrl)
-                        },
-                        onRescanMedia = { viewModel.rescanActiveTabMedia() },
-                        onDismiss = { viewModel.closeSheet() },
-                    )
-
-                ActiveSheet.EXTENSIONS -> ExtensionsSheet(
-                    extensions = extensions,
-                    onToggleEnabled = { id, enabled -> viewModel.setExtensionEnabled(id, enabled) },
-                    onSetInstalled = { id, installed -> viewModel.setExtensionInstalled(id, installed) },
-                    onCreateCustomExtension = { name, desc, match, runAt, js, css ->
-                        viewModel.saveCustomExtension(name, desc, match, runAt, js, css)
+                // Overlays & Modal Sheets
+                AnimatedContent(
+                    targetState = activeSheet,
+                    transitionSpec = {
+                        (fadeIn(animationSpec = tween(170)) + scaleIn(initialScale = 0.97f, animationSpec = tween(170)))
+                            .togetherWith(fadeOut(animationSpec = tween(130)))
                     },
-                    onDeleteCustomExtension = { id -> viewModel.deleteCustomExtension(id) },
-                    onDismiss = { viewModel.closeSheet() },
-                )
+                    label = "active_sheet_transition",
+                ) { sheet ->
+                    when (sheet) {
+                        ActiveSheet.TABS -> {
+                            TabSwitcherScreen(
+                                tabs = tabs,
+                                activeTabId = activeTab.id,
+                                onSelectTab = { viewModel.selectTab(it) },
+                                onCloseTab = { viewModel.closeTab(it) },
+                                onNewTab = { incognito -> viewModel.createNewTab(isIncognito = incognito) },
+                                onCloseAllIncognito = { viewModel.closeAllIncognitoTabs() },
+                                onDismiss = { viewModel.closeSheet() },
+                                recentlyClosedTabs = viewModel.recentlyClosedTabs.collectAsStateWithLifecycle().value,
+                                onReopenRecentlyClosed = { viewModel.reopenRecentlyClosedTab(it) },
+                                onTogglePinTab = { viewModel.togglePinTab(it) },
+                            )
+                        }
 
-                ActiveSheet.DEVTOOLS -> DevToolsSheet(
-                    tab = activeTab,
-                    selectedTab = devToolsTab,
-                    onSelectDevToolsTab = { viewModel.setDevToolsTab(it) },
-                    onEvaluateJs = { viewModel.evaluateJsInActiveTab(it) },
-                    onClearConsole = { viewModel.clearConsoleLogs() },
-                    onClearNetwork = { viewModel.clearNetworkLogs() },
-                    onRefreshDom = { viewModel.refreshDomInspection() },
-                    onCopyFeedback = { viewModel.showToast(it) },
-                    onDismiss = { viewModel.closeSheet() },
-                )
+                        ActiveSheet.MEDIA_DOWNLOADER -> {
+                            MediaDownloaderSheet(
+                                detectedMedia = activeTab.detectedMedia,
+                                onStartDownload = { fileName, quality, pageUrl ->
+                                    viewModel.downloadMedia(fileName, quality, pageUrl)
+                                },
+                                onRescanMedia = { viewModel.rescanActiveTabMedia() },
+                                onDismiss = { viewModel.closeSheet() },
+                            )
+                        }
 
-                ActiveSheet.DOWNLOADS -> DownloadsSheet(
-                    downloads = downloads.filter { it.isIncognito == activeTab.isIncognito },
-                    onPause = { viewModel.pauseDownload(it) },
-                    onResume = { viewModel.resumeDownload(it) },
-                    onCancel = { viewModel.cancelDownload(it) },
-                    onDelete = { viewModel.deleteDownload(it) },
-                    onClearFinished = { viewModel.clearFinishedDownloads() },
-                    onDismiss = { viewModel.closeSheet() },
-                )
+                        ActiveSheet.EXTENSIONS -> {
+                            ExtensionsSheet(
+                                extensions = extensions,
+                                onToggleEnabled = { id, enabled -> viewModel.setExtensionEnabled(id, enabled) },
+                                onSetInstalled = { id, installed -> viewModel.setExtensionInstalled(id, installed) },
+                                onCreateCustomExtension = { name, desc, match, runAt, js, css ->
+                                    viewModel.saveCustomExtension(name, desc, match, runAt, js, css)
+                                },
+                                onDeleteCustomExtension = { id -> viewModel.deleteCustomExtension(id) },
+                                onDismiss = { viewModel.closeSheet() },
+                            )
+                        }
 
-                ActiveSheet.BOOKMARKS -> BookmarksSheet(
-                    bookmarks = bookmarks,
-                    onOpenUrl = { viewModel.navigateActiveTab(it) },
-                    onAddBookmark = { t, u, p -> viewModel.addQuickBookmark(t, u, p) },
-                    onDeleteBookmark = { viewModel.removeBookmark(it) },
-                    onDismiss = { viewModel.closeSheet() },
-                )
+                        ActiveSheet.DEVTOOLS -> {
+                            DevToolsSheet(
+                                tab = activeTab,
+                                selectedTab = devToolsTab,
+                                onSelectDevToolsTab = { viewModel.setDevToolsTab(it) },
+                                onEvaluateJs = { viewModel.evaluateJsInActiveTab(it) },
+                                onClearConsole = { viewModel.clearConsoleLogs() },
+                                onClearNetwork = { viewModel.clearNetworkLogs() },
+                                onRefreshDom = { viewModel.refreshDomInspection() },
+                                onCopyFeedback = { viewModel.showToast(it) },
+                                onDismiss = { viewModel.closeSheet() },
+                            )
+                        }
 
-                ActiveSheet.HISTORY -> HistorySheet(
-                    history = history,
-                    onOpenUrl = { viewModel.navigateActiveTab(it) },
-                    onDeleteItem = { viewModel.deleteHistoryItem(it) },
-                    onClearAll = { viewModel.clearHistory() },
-                    onDismiss = { viewModel.closeSheet() },
-                )
+                        ActiveSheet.DOWNLOADS -> {
+                            DownloadsSheet(
+                                downloads = downloads.filter { it.isIncognito == activeTab.isIncognito },
+                                onPause = { viewModel.pauseDownload(it) },
+                                onResume = { viewModel.resumeDownload(it) },
+                                onCancel = { viewModel.cancelDownload(it) },
+                                onDelete = { viewModel.deleteDownload(it) },
+                                onClearFinished = { viewModel.clearFinishedDownloads() },
+                                onDismiss = { viewModel.closeSheet() },
+                            )
+                        }
 
-                ActiveSheet.SITE_INFO -> SiteInfoSheet(
-                    tab = activeTab,
-                    adBlockEnabled = settings.adBlockEnabled,
-                    isSiteWhitelisted = viewModel.isHostWhitelisted(
-                        runCatching { android.net.Uri.parse(activeTab.url).host }.getOrNull(),
-                    ),
-                    onToggleSiteAdBlock = { host -> viewModel.toggleSiteAdBlock(host) },
-                    onToggleDesktopMode = { viewModel.toggleDesktopModeForActiveTab() },
-                    onDismiss = { viewModel.closeSheet() },
-                )
+                        ActiveSheet.BOOKMARKS -> {
+                            BookmarksSheet(
+                                bookmarks = bookmarks,
+                                onOpenUrl = { viewModel.navigateActiveTab(it) },
+                                onAddBookmark = { t, u, p -> viewModel.addQuickBookmark(t, u, p) },
+                                onDeleteBookmark = { viewModel.removeBookmark(it) },
+                                onDismiss = { viewModel.closeSheet() },
+                            )
+                        }
 
-                ActiveSheet.SETTINGS -> SettingsSheet(
-                    settings = settings,
-                    customAdRules = customAdRules,
-                    onToggleAdBlock = { viewModel.setAdBlockEnabled(it) },
-                    onToggleTrackerBlock = { viewModel.setTrackerBlockEnabled(it) },
-                    onToggleHttpsUpgrade = { viewModel.setHttpsUpgradeEnabled(it) },
-                    onToggleIncognito3pCookies = { viewModel.setIncognito3pCookieBlock(it) },
-                    onToggleJavaScript = { viewModel.setJavaScriptEnabled(it) },
-                    onToggleDoNotTrack = { viewModel.setDoNotTrackEnabled(it) },
-                    onTogglePullToRefresh = { viewModel.setPullToRefreshEnabled(it) },
-                    onSelectSearchEngine = { viewModel.setSearchEngine(it) },
-                    onSelectTheme = { viewModel.setThemePreference(it) },
-                    onSelectLanguage = { viewModel.setAppLanguage(it) },
-                    onAddAdRule = { pat, wl -> viewModel.addCustomAdRule(pat, wl) },
-                    onDeleteAdRule = { viewModel.deleteAdRule(it) },
-                    onClearAllBrowsingData = { viewModel.clearAllBrowsingData() },
-                    onDismiss = { viewModel.closeSheet() },
-                )
+                        ActiveSheet.HISTORY -> {
+                            HistorySheet(
+                                history = history,
+                                onOpenUrl = { viewModel.navigateActiveTab(it) },
+                                onDeleteItem = { viewModel.deleteHistoryItem(it) },
+                                onClearAll = { viewModel.clearHistory() },
+                                onDismiss = { viewModel.closeSheet() },
+                            )
+                        }
 
-                    ActiveSheet.FIND_IN_PAGE, ActiveSheet.NONE -> Unit
+                        ActiveSheet.SITE_INFO -> {
+                            SiteInfoSheet(
+                                tab = activeTab,
+                                adBlockEnabled = settings.adBlockEnabled,
+                                isSiteWhitelisted =
+                                    viewModel.isHostWhitelisted(
+                                        runCatching {
+                                            android.net.Uri
+                                                .parse(activeTab.url)
+                                                .host
+                                        }.getOrNull(),
+                                    ),
+                                onToggleSiteAdBlock = { host -> viewModel.toggleSiteAdBlock(host) },
+                                onToggleDesktopMode = { viewModel.toggleDesktopModeForActiveTab() },
+                                onDismiss = { viewModel.closeSheet() },
+                            )
+                        }
+
+                        ActiveSheet.SETTINGS -> {
+                            SettingsSheet(
+                                settings = settings,
+                                customAdRules = customAdRules,
+                                onToggleAdBlock = { viewModel.setAdBlockEnabled(it) },
+                                onToggleTrackerBlock = { viewModel.setTrackerBlockEnabled(it) },
+                                onToggleHttpsUpgrade = { viewModel.setHttpsUpgradeEnabled(it) },
+                                onToggleIncognito3pCookies = { viewModel.setIncognito3pCookieBlock(it) },
+                                onToggleJavaScript = { viewModel.setJavaScriptEnabled(it) },
+                                onToggleDoNotTrack = { viewModel.setDoNotTrackEnabled(it) },
+                                onToggleCookieBanner = { viewModel.setCookieBannerAutoReject(it) },
+                                onTogglePullToRefresh = { viewModel.setPullToRefreshEnabled(it) },
+                                onSelectSearchEngine = { viewModel.setSearchEngine(it) },
+                                onSelectStartupBehavior = { viewModel.setStartupBehavior(it) },
+                                onSelectTheme = { viewModel.setThemePreference(it) },
+                                onSelectLanguage = { viewModel.setAppLanguage(it) },
+                                onAddAdRule = { pat, wl -> viewModel.addCustomAdRule(pat, wl) },
+                                onDeleteAdRule = { viewModel.deleteAdRule(it) },
+                                onClearAllBrowsingData = { viewModel.clearAllBrowsingData() },
+                                onDismiss = { viewModel.closeSheet() },
+                            )
+                        }
+
+                        ActiveSheet.FIND_IN_PAGE, ActiveSheet.NONE -> {
+                            Unit
+                        }
+                    }
                 }
             }
         }
-    }
     }
 }

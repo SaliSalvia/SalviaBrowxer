@@ -25,7 +25,8 @@ object MediaRequestHeaderExecution {
         val allInjectedNames = previouslyInjectedHeaderNames + assisted.injectedHeaderNames
         val assistedResponse = client.newCall(assisted.request).execute()
         val retryableMethod = baseRequest.method == "GET" || baseRequest.method == "HEAD"
-        if (!retryableMethod || !MediaRequestHeaderPolicy.shouldRetryWithoutContext(
+        if (!retryableMethod ||
+            !MediaRequestHeaderPolicy.shouldRetryWithoutContext(
                 assistedResponse.code,
                 allInjectedNames.size,
             )
@@ -34,9 +35,11 @@ object MediaRequestHeaderExecution {
         }
 
         assistedResponse.close()
-        val legacyRequest = baseRequest.newBuilder()
-            .apply { allInjectedNames.forEach(::removeHeader) }
-            .build()
+        val legacyRequest =
+            baseRequest
+                .newBuilder()
+                .apply { allInjectedNames.forEach(::removeHeader) }
+                .build()
         return Result(client.newCall(legacyRequest).execute(), emptySet())
     }
 }

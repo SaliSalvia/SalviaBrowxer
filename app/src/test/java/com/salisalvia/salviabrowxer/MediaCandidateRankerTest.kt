@@ -11,27 +11,28 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MediaCandidateRankerTest {
-
     @Test
     fun `ad candidates are retained but ranked after normal media`() {
-        val main = media(
-            id = "main",
-            title = "Main video",
-            url = "https://cdn.example.com/watch/main.mp4",
-            score = 180,
-            height = 1080,
-            area = 240_000L,
-            isMain = true,
-        )
-        val ad = media(
-            id = "ad",
-            title = "Sponsored pre-roll",
-            url = "https://ads.example.net/preroll/movie.mp4",
-            score = 250,
-            height = 720,
-            area = 200_000L,
-            isMain = true,
-        )
+        val main =
+            media(
+                id = "main",
+                title = "Main video",
+                url = "https://cdn.example.com/watch/main.mp4",
+                score = 180,
+                height = 1080,
+                area = 240_000L,
+                isMain = true,
+            )
+        val ad =
+            media(
+                id = "ad",
+                title = "Sponsored pre-roll",
+                url = "https://ads.example.net/preroll/movie.mp4",
+                score = 250,
+                height = 720,
+                area = 200_000L,
+                isMain = true,
+            )
 
         val ranked = MediaCandidateRanker.rankCandidates(listOf(ad, main))
 
@@ -43,24 +44,26 @@ class MediaCandidateRankerTest {
 
     @Test
     fun `related and preview candidates are demoted without being discarded`() {
-        val main = media(
-            id = "main",
-            title = "Feature",
-            url = "https://cdn.example.com/video/feature.mp4",
-            score = 150,
-            height = 720,
-            area = 160_000L,
-            isMain = true,
-        )
-        val suggested = media(
-            id = "suggested",
-            title = "Related video",
-            url = "https://cdn.example.com/related/clip.mp4",
-            score = 220,
-            height = 1080,
-            area = 300_000L,
-            isMain = true,
-        )
+        val main =
+            media(
+                id = "main",
+                title = "Feature",
+                url = "https://cdn.example.com/video/feature.mp4",
+                score = 150,
+                height = 720,
+                area = 160_000L,
+                isMain = true,
+            )
+        val suggested =
+            media(
+                id = "suggested",
+                title = "Related video",
+                url = "https://cdn.example.com/related/clip.mp4",
+                score = 220,
+                height = 1080,
+                area = 300_000L,
+                isMain = true,
+            )
 
         val ranked = MediaCandidateRanker.rankCandidates(listOf(suggested, main))
 
@@ -70,21 +73,23 @@ class MediaCandidateRankerTest {
 
     @Test
     fun `audio remains behind video candidates even with a higher raw score`() {
-        val video = media(
-            id = "video",
-            title = "Video",
-            url = "https://cdn.example.com/video.mp4",
-            score = 100,
-            height = 720,
-            area = 100_000L,
-        )
-        val audio = media(
-            id = "audio",
-            title = "Audio",
-            url = "https://cdn.example.com/audio.m4a",
-            score = 500,
-            audioOnly = true,
-        )
+        val video =
+            media(
+                id = "video",
+                title = "Video",
+                url = "https://cdn.example.com/video.mp4",
+                score = 100,
+                height = 720,
+                area = 100_000L,
+            )
+        val audio =
+            media(
+                id = "audio",
+                title = "Audio",
+                url = "https://cdn.example.com/audio.m4a",
+                score = 500,
+                audioOnly = true,
+            )
 
         val ranked = MediaCandidateRanker.rankCandidates(listOf(audio, video))
 
@@ -95,32 +100,35 @@ class MediaCandidateRankerTest {
 
     @Test
     fun `ranking preserves media metadata and legacy order for ordinary candidates`() {
-        val first = media(
-            id = "first",
-            title = "First",
-            url = "https://cdn.example.com/first.mp4",
-            score = 130,
-            height = 720,
-            area = 90_000L,
-        ).copy(
-            qualities = listOf(
-                MediaQualityOption(
-                    label = "720p MP4",
-                    resolutionHeight = 720,
-                    url = "https://cdn.example.com/first.mp4",
-                    format = "MP4",
-                    mimeType = "video/mp4",
-                ),
-            ),
-        )
-        val second = media(
-            id = "second",
-            title = "Second",
-            url = "https://cdn.example.com/second.mp4",
-            score = 100,
-            height = 480,
-            area = 70_000L,
-        )
+        val first =
+            media(
+                id = "first",
+                title = "First",
+                url = "https://cdn.example.com/first.mp4",
+                score = 130,
+                height = 720,
+                area = 90_000L,
+            ).copy(
+                qualities =
+                    listOf(
+                        MediaQualityOption(
+                            label = "720p MP4",
+                            resolutionHeight = 720,
+                            url = "https://cdn.example.com/first.mp4",
+                            format = "MP4",
+                            mimeType = "video/mp4",
+                        ),
+                    ),
+            )
+        val second =
+            media(
+                id = "second",
+                title = "Second",
+                url = "https://cdn.example.com/second.mp4",
+                score = 100,
+                height = 480,
+                area = 70_000L,
+            )
 
         val ranked = MediaCandidateRanker.prioritize(listOf(first, second))
 
@@ -132,21 +140,21 @@ class MediaCandidateRankerTest {
         assertFalse(ranked[1].isMainVideo)
     }
 
-
     @Test
     fun `high confidence direct network media remains eligible for main video ranking`() {
-        val networkVideo = media(
-            id = "network-main",
-            title = "Network main video",
-            url = "https://cdn.example.com/watch/main.mp4",
-            score = 92,
-            height = 1080,
-            area = 180_000L,
-            isMain = true,
-        ).copy(
-            detectionSource = MediaDetectionSource.NETWORK_HOOK,
-            confidenceScore = 82,
-        )
+        val networkVideo =
+            media(
+                id = "network-main",
+                title = "Network main video",
+                url = "https://cdn.example.com/watch/main.mp4",
+                score = 92,
+                height = 1080,
+                area = 180_000L,
+                isMain = true,
+            ).copy(
+                detectionSource = MediaDetectionSource.NETWORK_HOOK,
+                confidenceScore = 82,
+            )
 
         val ranked = MediaCandidateRanker.rankCandidates(listOf(networkVideo))
 
@@ -154,24 +162,24 @@ class MediaCandidateRankerTest {
         assertTrue(MediaCandidateRanker.prioritize(listOf(networkVideo)).single().isMainVideo)
     }
 
-
     @Test
     fun `MSE element with independent direct HTTP source can remain main video`() {
-        val mseWithDirectSource = media(
-            id = "mse-with-direct-source",
-            title = "Main player",
-            url = "https://cdn.example.com/video/direct.mp4",
-            score = 120,
-            height = 1080,
-            area = 180_000L,
-            isMain = true,
-        ).copy(
-            detectionSource = MediaDetectionSource.MSE_REFERENCE,
-            captureStatus = MediaCaptureStatus.DOWNLOADABLE,
-            durationSeconds = 240.0,
-            width = 1920,
-            confidenceScore = 72,
-        )
+        val mseWithDirectSource =
+            media(
+                id = "mse-with-direct-source",
+                title = "Main player",
+                url = "https://cdn.example.com/video/direct.mp4",
+                score = 120,
+                height = 1080,
+                area = 180_000L,
+                isMain = true,
+            ).copy(
+                detectionSource = MediaDetectionSource.MSE_REFERENCE,
+                captureStatus = MediaCaptureStatus.DOWNLOADABLE,
+                durationSeconds = 240.0,
+                width = 1920,
+                confidenceScore = 72,
+            )
 
         assertTrue(mseWithDirectSource.isDownloadable)
         assertEquals(
@@ -200,14 +208,15 @@ class MediaCandidateRankerTest {
         priorityScore = score,
         isMainVideo = isMain,
         isAudioOnly = audioOnly,
-        qualities = listOf(
-            MediaQualityOption(
-                label = if (audioOnly) "Audio" else "${height}p MP4",
-                resolutionHeight = height,
-                url = url,
-                format = if (audioOnly) "M4A" else "MP4",
-                mimeType = if (audioOnly) "audio/mp4" else "video/mp4",
+        qualities =
+            listOf(
+                MediaQualityOption(
+                    label = if (audioOnly) "Audio" else "${height}p MP4",
+                    resolutionHeight = height,
+                    url = url,
+                    format = if (audioOnly) "M4A" else "MP4",
+                    mimeType = if (audioOnly) "audio/mp4" else "video/mp4",
+                ),
             ),
-        ),
     )
 }

@@ -25,18 +25,20 @@ object MseNetworkAttributionPolicy {
         if (byteLength <= 0 || sourceUrl.isBlank() || sourceUrl.length > 8192) return null
         val sourceMime = sourceBufferMimeType.substringBefore(';').trim().lowercase()
         val responseMime = responseContentType.substringBefore(';').trim().lowercase()
-        val sourceFamily = when {
-            sourceMime.startsWith("video/") -> "video"
-            sourceMime.startsWith("audio/") -> "audio"
-            else -> return null
-        }
-        if (responseMime.isNotEmpty()) {
-            val responseFamily = when {
-                responseMime.startsWith("video/") -> "video"
-                responseMime.startsWith("audio/") -> "audio"
-                responseMime == "application/octet-stream" || responseMime == "binary/octet-stream" -> "binary"
+        val sourceFamily =
+            when {
+                sourceMime.startsWith("video/") -> "video"
+                sourceMime.startsWith("audio/") -> "audio"
                 else -> return null
             }
+        if (responseMime.isNotEmpty()) {
+            val responseFamily =
+                when {
+                    responseMime.startsWith("video/") -> "video"
+                    responseMime.startsWith("audio/") -> "audio"
+                    responseMime == "application/octet-stream" || responseMime == "binary/octet-stream" -> "binary"
+                    else -> return null
+                }
             if (responseFamily != "binary" && responseFamily != sourceFamily) return null
         }
 

@@ -20,7 +20,6 @@ import java.util.WeakHashMap
  * clearing the default CookieManager/WebStorage would erase normal browsing data.
  */
 object WebViewConfigurator {
-
     private const val PRIVATE_PROFILE_NAME = "salvia_incognito"
 
     private const val DESKTOP_UA =
@@ -45,19 +44,24 @@ object WebViewConfigurator {
      * Stripping `; wv)` is critical so Google Sign-In, Gmail, and OAuth providers never reject
      * login attempts with `disallowed_useragent`.
      */
-    fun resolveUserAgent(context: Context, desktopMode: Boolean): String {
+    fun resolveUserAgent(
+        context: Context,
+        desktopMode: Boolean,
+    ): String {
         if (desktopMode) return DESKTOP_UA
         cachedMobileUa?.let { return it }
         val defaultUa = runCatching { WebSettings.getDefaultUserAgent(context) }.getOrNull().orEmpty()
-        val cleaned = defaultUa
-            .replace("; wv)", ")")
-            .replace("; wv;", ";")
-            .replace("Version/4.0 ", "")
-        val resolved = if (cleaned.isBlank() || !cleaned.contains("Chrome/", ignoreCase = true)) {
-            FALLBACK_MOBILE_UA
-        } else {
-            cleaned
-        }
+        val cleaned =
+            defaultUa
+                .replace("; wv)", ")")
+                .replace("; wv;", ";")
+                .replace("Version/4.0 ", "")
+        val resolved =
+            if (cleaned.isBlank() || !cleaned.contains("Chrome/", ignoreCase = true)) {
+                FALLBACK_MOBILE_UA
+            } else {
+                cleaned
+            }
         cachedMobileUa = resolved
         return resolved
     }
@@ -76,27 +80,29 @@ object WebViewConfigurator {
         blockThirdPartyCookiesIncognito: Boolean,
     ): Boolean {
         val signature = "$isIncognito|$desktopMode|$javaScriptEnabled|$blockThirdPartyCookiesIncognito"
-        val isolated = synchronized(lastAppliedConfigs) {
-            val previous = lastAppliedConfigs[webView]
-            if (previous == null && isIncognito) {
-                val profileApplied = if (supportsIsolatedIncognitoProfiles()) {
-                    runCatching {
-                        // Must happen before accessing WebSettings, evaluating JS or loading a URL.
-                        WebViewCompat.setProfile(webView, PRIVATE_PROFILE_NAME)
-                        true
-                    }.getOrDefault(false)
-                } else {
-                    false
+        val isolated =
+            synchronized(lastAppliedConfigs) {
+                val previous = lastAppliedConfigs[webView]
+                if (previous == null && isIncognito) {
+                    val profileApplied =
+                        if (supportsIsolatedIncognitoProfiles()) {
+                            runCatching {
+                                // Must happen before accessing WebSettings, evaluating JS or loading a URL.
+                                WebViewCompat.setProfile(webView, PRIVATE_PROFILE_NAME)
+                                true
+                            }.getOrDefault(false)
+                        } else {
+                            false
+                        }
+                    isolatedIncognitoWebViews[webView] = profileApplied
                 }
-                isolatedIncognitoWebViews[webView] = profileApplied
-            }
 
-            if (previous == signature) {
-                return !isIncognito || isolatedIncognitoWebViews[webView] == true
+                if (previous == signature) {
+                    return !isIncognito || isolatedIncognitoWebViews[webView] == true
+                }
+                lastAppliedConfigs[webView] = signature
+                !isIncognito || isolatedIncognitoWebViews[webView] == true
             }
-            lastAppliedConfigs[webView] = signature
-            !isIncognito || isolatedIncognitoWebViews[webView] == true
-        }
 
         val context = webView.context
         val settings = webView.settings
@@ -159,7 +165,11 @@ object WebViewConfigurator {
      * Uses the CookieManager belonging to the WebView's current profile.
      * This is required for authenticated media requests in isolated private tabs.
      */
-    fun cookieHeader(webView: WebView?, url: String, isIncognito: Boolean = false): String {
+    fun cookieHeader(
+        webView: WebView?,
+        url: String,
+        isIncognito: Boolean = false,
+    ): String {
         val manager = cookieManagerForTab(webView, isIncognito) ?: return ""
         return runCatching { manager.getCookie(url).orEmpty() }.getOrDefault("")
     }
@@ -169,12 +179,16 @@ object WebViewConfigurator {
      * Incognito never falls back to the default CookieManager, including when
      * its WebView is hibernated or multi-profile is unsupported.
      */
-    fun cookieManagerForTab(webView: WebView?, isIncognito: Boolean): CookieManager? {
+    fun cookieManagerForTab(
+        webView: WebView?,
+        isIncognito: Boolean,
+    ): CookieManager? {
         if (!isIncognito) return CookieManager.getInstance()
         if (webView == null) return null
         return synchronized(lastAppliedConfigs) {
-            val privateProfileIsolated = isolatedIncognitoWebViews[webView] == true &&
-                lastAppliedConfigs[webView]?.startsWith("true|") == true
+            val privateProfileIsolated =
+                isolatedIncognitoWebViews[webView] == true &&
+                    lastAppliedConfigs[webView]?.startsWith("true|") == true
             if (privateProfileIsolated) profileCookieManagers[webView] else null
         }
     }
@@ -195,7 +209,10 @@ object WebViewConfigurator {
      * data. The installed WebView may complete storage deletion asynchronously.
      */
     @Suppress("UNUSED_PARAMETER")
-    fun clearIncognitoAndVolatileData(context: Context, clearCookiesToo: Boolean): Boolean {
+    fun clearIncognitoAndVolatileData(
+        context: Context,
+        clearCookiesToo: Boolean,
+    ): Boolean {
         if (!supportsIsolatedIncognitoProfiles()) return false
         return runCatching {
             val store = ProfileStore.getInstance()
@@ -211,12 +228,19 @@ object WebViewConfigurator {
         }.getOrDefault(false)
     }
 
-    fun clearAllBrowsingData(context: Context, hadLiveWebViews: Boolean = false) {
+    fun clearAllBrowsingData(
+        context: Context,
+        hadLiveWebViews: Boolean = false,
+    ) {
         runCatching {
             CookieManager.getInstance().removeAllCookies(null)
             CookieManager.getInstance().flush()
-            android.webkit.WebStorage.getInstance().deleteAllData()
-            android.webkit.WebViewDatabase.getInstance(context).clearHttpAuthUsernamePassword()
+            android.webkit.WebStorage
+                .getInstance()
+                .deleteAllData()
+            android.webkit.WebViewDatabase
+                .getInstance(context)
+                .clearHttpAuthUsernamePassword()
             if (!hadLiveWebViews) {
                 WebView(context).apply {
                     clearCache(true)

@@ -1,11 +1,11 @@
 package com.salisalvia.salviabrowxer.ui
 
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.Executors
-import java.util.concurrent.TimeUnit
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 /**
  * The DevTools panes are backed by bounded ring buffers; these tests pin the retention rules that
@@ -13,12 +13,19 @@ import org.junit.Test
  * keeps the newest 120 with newest first) plus the per-tab cleanup performed when a tab closes.
  */
 class DevToolsLogStoreTest {
-
-    private fun console(store: DevToolsLogStore, tabId: String, message: String) {
+    private fun console(
+        store: DevToolsLogStore,
+        tabId: String,
+        message: String,
+    ) {
         store.addConsole(tabId, ConsoleLogEntry(level = "LOG", message = message))
     }
 
-    private fun network(store: DevToolsLogStore, tabId: String, url: String) {
+    private fun network(
+        store: DevToolsLogStore,
+        tabId: String,
+        url: String,
+    ) {
         store.addNetwork(tabId, NetworkRequestEntry(method = "GET", url = url, resourceType = "DOC"))
     }
 

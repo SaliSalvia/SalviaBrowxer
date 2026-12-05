@@ -7,7 +7,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DownloadRecoveryPolicyTest {
-
     private fun action(
         status: String,
         apiLevel: Int = 33,

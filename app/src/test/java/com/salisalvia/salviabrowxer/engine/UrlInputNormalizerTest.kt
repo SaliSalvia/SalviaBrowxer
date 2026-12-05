@@ -4,7 +4,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class UrlInputNormalizerTest {
-
     private val searchTemplate = "https://search.example/?q=%s"
 
     @Test

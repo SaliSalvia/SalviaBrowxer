@@ -13,16 +13,20 @@ import com.salisalvia.salviabrowxer.R
 import com.salisalvia.salviabrowxer.data.local.DownloadEntity
 
 object DownloadNotificationHelper {
-
     const val CHANNEL_ID = "salvia_downloads"
 
-    fun notificationId(downloadId: Long): Int =
-        10_000 + (downloadId % 1_000_000L).toInt()
+    fun notificationId(downloadId: Long): Int = 10_000 + (downloadId % 1_000_000L).toInt()
 
-    fun build(context: Context, downloadId: Long, fileName: String): Notification =
-        build(context, downloadId, fileName, downloadedBytes = 0L, totalBytes = -1L)
+    fun build(
+        context: Context,
+        downloadId: Long,
+        fileName: String,
+    ): Notification = build(context, downloadId, fileName, downloadedBytes = 0L, totalBytes = -1L)
 
-    fun build(context: Context, download: DownloadEntity): Notification =
+    fun build(
+        context: Context,
+        download: DownloadEntity,
+    ): Notification =
         build(
             context = context,
             downloadId = download.id,
@@ -39,33 +43,38 @@ object DownloadNotificationHelper {
         totalBytes: Long,
     ): Notification {
         ensureChannel(context)
-        val openApp = Intent(context, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
-        }
-        val contentIntent = PendingIntent.getActivity(
-            context,
-            notificationId(downloadId),
-            openApp,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
+        val openApp =
+            Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            }
+        val contentIntent =
+            PendingIntent.getActivity(
+                context,
+                notificationId(downloadId),
+                openApp,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
         val hasKnownTotal = totalBytes > 0L
-        val percent = if (hasKnownTotal) {
-            (
-                downloadedBytes.coerceAtLeast(0L).toDouble() /
-                    totalBytes.toDouble() * 100.0
+        val percent =
+            if (hasKnownTotal) {
+                (
+                    downloadedBytes.coerceAtLeast(0L).toDouble() /
+                        totalBytes.toDouble() * 100.0
                 ).toInt().coerceIn(0, 100)
-        } else {
-            0
-        }
-        val text = if (hasKnownTotal) {
-            context.getString(R.string.download_notification_progress, fileName, percent)
-        } else {
-            context.getString(R.string.download_notification_text, fileName)
-        }
+            } else {
+                0
+            }
+        val text =
+            if (hasKnownTotal) {
+                context.getString(R.string.download_notification_progress, fileName, percent)
+            } else {
+                context.getString(R.string.download_notification_text, fileName)
+            }
         val pauseIntent = actionPendingIntent(context, downloadId, DownloadActionReceiver.ACTION_PAUSE)
         val cancelIntent = actionPendingIntent(context, downloadId, DownloadActionReceiver.ACTION_CANCEL)
 
-        return NotificationCompat.Builder(context, CHANNEL_ID)
+        return NotificationCompat
+            .Builder(context, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_sys_download)
             .setContentTitle(context.getString(R.string.download_notification_title))
             .setContentText(text)
@@ -76,27 +85,32 @@ object DownloadNotificationHelper {
             .setOnlyAlertOnce(true)
             .setProgress(if (hasKnownTotal) 100 else 0, percent, !hasKnownTotal)
             .addAction(
-                NotificationCompat.Action.Builder(
-                    android.R.drawable.ic_media_pause,
-                    context.getString(R.string.download_notification_pause),
-                    pauseIntent,
-                ).build(),
-            )
-            .addAction(
-                NotificationCompat.Action.Builder(
-                    android.R.drawable.ic_menu_close_clear_cancel,
-                    context.getString(R.string.download_notification_cancel),
-                    cancelIntent,
-                ).build(),
-            )
-            .build()
+                NotificationCompat.Action
+                    .Builder(
+                        android.R.drawable.ic_media_pause,
+                        context.getString(R.string.download_notification_pause),
+                        pauseIntent,
+                    ).build(),
+            ).addAction(
+                NotificationCompat.Action
+                    .Builder(
+                        android.R.drawable.ic_menu_close_clear_cancel,
+                        context.getString(R.string.download_notification_cancel),
+                        cancelIntent,
+                    ).build(),
+            ).build()
     }
 
-    private fun actionPendingIntent(context: Context, downloadId: Long, action: String): PendingIntent {
-        val intent = Intent(context, DownloadActionReceiver::class.java).apply {
-            this.action = action
-            putExtra(DownloadActionReceiver.EXTRA_DOWNLOAD_ID, downloadId)
-        }
+    private fun actionPendingIntent(
+        context: Context,
+        downloadId: Long,
+        action: String,
+    ): PendingIntent {
+        val intent =
+            Intent(context, DownloadActionReceiver::class.java).apply {
+                this.action = action
+                putExtra(DownloadActionReceiver.EXTRA_DOWNLOAD_ID, downloadId)
+            }
         return PendingIntent.getBroadcast(
             context,
             notificationId(downloadId) + if (action == DownloadActionReceiver.ACTION_PAUSE) 1 else 2,

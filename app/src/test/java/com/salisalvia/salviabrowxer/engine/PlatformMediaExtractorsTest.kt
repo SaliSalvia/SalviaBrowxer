@@ -19,7 +19,6 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class PlatformMediaExtractorsTest {
-
     // --- URL matching ---
 
     @Test
@@ -76,151 +75,165 @@ class PlatformMediaExtractorsTest {
     // --- Instagram parsing ---
 
     @Test
-    fun `instagram og metadata and embedded video versions are merged`() = runTest {
-        val html = """
-            <html><head>
-            <meta property="og:title" content="Designer on Instagram: &quot;Behind the scenes&quot;" />
-            <meta property="og:image" content="https://scontent.cdninstagram.com/img/abc.jpg" />
-            <meta property="og:video:secure_url" content="https://scontent.cdninstagram.com/v/video_720.mp4?_nc_ht=scontent" />
-            </head><body>
-            <script type="text/javascript">window.__additionalDataLoaded('extra',{"items":[{"video_versions":[
-              {"url":"https://scontent.cdninstagram.com/v/seg_480.mp4?a=1","width":480,"height":854,"type":"video/mp4"},
-              {"url":"https://scontent.cdninstagram.com/v/seg_1080.mp4?a=1","width":1080,"height":1920,"type":"video/mp4"}
-            ]}]});</script>
-            </body></html>
-        """.trimIndent()
+    fun `instagram og metadata and embedded video versions are merged`() =
+        runTest {
+            val html =
+                """
+                <html><head>
+                <meta property="og:title" content="Designer on Instagram: &quot;Behind the scenes&quot;" />
+                <meta property="og:image" content="https://scontent.cdninstagram.com/img/abc.jpg" />
+                <meta property="og:video:secure_url" content="https://scontent.cdninstagram.com/v/video_720.mp4?_nc_ht=scontent" />
+                </head><body>
+                <script type="text/javascript">window.__additionalDataLoaded('extra',{"items":[{"video_versions":[
+                  {"url":"https://scontent.cdninstagram.com/v/seg_480.mp4?a=1","width":480,"height":854,"type":"video/mp4"},
+                  {"url":"https://scontent.cdninstagram.com/v/seg_1080.mp4?a=1","width":1080,"height":1920,"type":"video/mp4"}
+                ]}]});</script>
+                </body></html>
+                """.trimIndent()
 
-        val extraction = PlatformMediaExtractors.extract("https://www.instagram.com/p/CxAbCdEf/") { html }
+            val extraction = PlatformMediaExtractors.extract("https://www.instagram.com/p/CxAbCdEf/") { html }
 
-        assertNotNull(extraction)
-        val urls = extraction!!.qualities.map { it.url }
-        assertTrue(urls.contains("https://scontent.cdninstagram.com/v/seg_1080.mp4?a=1"))
-        assertTrue(urls.contains("https://scontent.cdninstagram.com/v/seg_480.mp4?a=1"))
-        assertTrue(urls.contains("https://scontent.cdninstagram.com/v/video_720.mp4?_nc_ht=scontent"))
-        assertEquals("https://scontent.cdninstagram.com/v/seg_1080.mp4?a=1", extraction.primaryUrl)
-        assertEquals(1920, extraction.height)
-        assertTrue(extraction.title.contains("Behind the scenes"))
-        assertEquals("https://scontent.cdninstagram.com/img/abc.jpg", extraction.thumbnailUrl)
-        assertTrue(extraction.qualities.none { it.isHls })
-    }
+            assertNotNull(extraction)
+            val urls = extraction!!.qualities.map { it.url }
+            assertTrue(urls.contains("https://scontent.cdninstagram.com/v/seg_1080.mp4?a=1"))
+            assertTrue(urls.contains("https://scontent.cdninstagram.com/v/seg_480.mp4?a=1"))
+            assertTrue(urls.contains("https://scontent.cdninstagram.com/v/video_720.mp4?_nc_ht=scontent"))
+            assertEquals("https://scontent.cdninstagram.com/v/seg_1080.mp4?a=1", extraction.primaryUrl)
+            assertEquals(1920, extraction.height)
+            assertTrue(extraction.title.contains("Behind the scenes"))
+            assertEquals("https://scontent.cdninstagram.com/img/abc.jpg", extraction.thumbnailUrl)
+            assertTrue(extraction.qualities.none { it.isHls })
+        }
 
     @Test
-    fun `instagram page without media evidence returns null`() = runTest {
-        val html = "<html><head><title>Instagram</title></head><body>login required</body></html>"
-        assertNull(PlatformMediaExtractors.extract("https://www.instagram.com/p/CxAbCdEf/") { html })
-    }
+    fun `instagram page without media evidence returns null`() =
+        runTest {
+            val html = "<html><head><title>Instagram</title></head><body>login required</body></html>"
+            assertNull(PlatformMediaExtractors.extract("https://www.instagram.com/p/CxAbCdEf/") { html })
+        }
 
     // --- TikTok parsing ---
 
     @Test
-    fun `tiktok hydration payload yields bitrate variants and audio`() = runTest {
-        val html = """
-            <html><head><meta property="og:image" content="https://p16-sign-va.tiktokcdn.com/cover.jpg" /></head><body>
-            <script id="__UNIVERSAL_DATA_FOR_REHYDRATION__" type="application/json">{"__DEFAULT_SCOPE__":{"webapp.video-detail":{"itemInfo":{"itemStruct":{"id":"7300","desc":"My caption #fyp","music":{"playUrl":"https://sf16-ies-music.tiktokcdn.com/obj/audio.mp3"},"video":{"duration":21,"width":576,"height":1024,"cover":"https://p16-sign-va.tiktokcdn.com/cover.jpg","playAddr":"https://v16-webapp.tiktok.com/video/fallback.mp4?is_play_url=1","downloadAddr":"https://v16-webapp.tiktok.com/video/wm.mp4?is_play_url=1","bitrateInfo":[
-              {"bitrate":2000000,"PlayAddr":{"UrlList":["https://v16-webapp.tiktok.com/video/1080.mp4?expires=1"],"DataSize":3000000,"Width":1080,"Height":1920}},
-              {"bitrate":800000,"PlayAddr":{"UrlList":["https://v16-webapp.tiktok.com/video/540.mp4?expires=1"],"DataSize":900000,"Width":540,"Height":960}}
-            ]}}}}}}</script>
-            </body></html>
-        """.trimIndent()
+    fun `tiktok hydration payload yields bitrate variants and audio`() =
+        runTest {
+            val html =
+                """
+                <html><head><meta property="og:image" content="https://p16-sign-va.tiktokcdn.com/cover.jpg" /></head><body>
+                <script id="__UNIVERSAL_DATA_FOR_REHYDRATION__" type="application/json">{"__DEFAULT_SCOPE__":{"webapp.video-detail":{"itemInfo":{"itemStruct":{"id":"7300","desc":"My caption #fyp","music":{"playUrl":"https://sf16-ies-music.tiktokcdn.com/obj/audio.mp3"},"video":{"duration":21,"width":576,"height":1024,"cover":"https://p16-sign-va.tiktokcdn.com/cover.jpg","playAddr":"https://v16-webapp.tiktok.com/video/fallback.mp4?is_play_url=1","downloadAddr":"https://v16-webapp.tiktok.com/video/wm.mp4?is_play_url=1","bitrateInfo":[
+                  {"bitrate":2000000,"PlayAddr":{"UrlList":["https://v16-webapp.tiktok.com/video/1080.mp4?expires=1"],"DataSize":3000000,"Width":1080,"Height":1920}},
+                  {"bitrate":800000,"PlayAddr":{"UrlList":["https://v16-webapp.tiktok.com/video/540.mp4?expires=1"],"DataSize":900000,"Width":540,"Height":960}}
+                ]}}}}}}</script>
+                </body></html>
+                """.trimIndent()
 
-        val extraction = PlatformMediaExtractors.extract("https://www.tiktok.com/@creator/video/7300") { html }
+            val extraction = PlatformMediaExtractors.extract("https://www.tiktok.com/@creator/video/7300") { html }
 
-        assertNotNull(extraction)
-        assertEquals("https://v16-webapp.tiktok.com/video/1080.mp4?expires=1", extraction!!.primaryUrl)
-        assertEquals(1920, extraction.height)
-        assertEquals(21.0, extraction.durationSeconds, 0.001)
-        assertEquals("My caption #fyp", extraction.title)
-        val urls = extraction.qualities.map { it.url }
-        assertTrue(urls.contains("https://v16-webapp.tiktok.com/video/540.mp4?expires=1"))
-        assertTrue(urls.contains("https://v16-webapp.tiktok.com/video/fallback.mp4?is_play_url=1"))
-        assertTrue(urls.contains("https://v16-webapp.tiktok.com/video/wm.mp4?is_play_url=1"))
-        assertTrue(urls.contains("https://sf16-ies-music.tiktokcdn.com/obj/audio.mp3"))
-        assertTrue(extraction.qualities.any { it.format == "MP3" })
-        assertTrue(extraction.qualities.none { it.isHls || it.isDash })
-    }
+            assertNotNull(extraction)
+            assertEquals("https://v16-webapp.tiktok.com/video/1080.mp4?expires=1", extraction!!.primaryUrl)
+            assertEquals(1920, extraction.height)
+            assertEquals(21.0, extraction.durationSeconds, 0.001)
+            assertEquals("My caption #fyp", extraction.title)
+            val urls = extraction.qualities.map { it.url }
+            assertTrue(urls.contains("https://v16-webapp.tiktok.com/video/540.mp4?expires=1"))
+            assertTrue(urls.contains("https://v16-webapp.tiktok.com/video/fallback.mp4?is_play_url=1"))
+            assertTrue(urls.contains("https://v16-webapp.tiktok.com/video/wm.mp4?is_play_url=1"))
+            assertTrue(urls.contains("https://sf16-ies-music.tiktokcdn.com/obj/audio.mp3"))
+            assertTrue(extraction.qualities.any { it.format == "MP3" })
+            assertTrue(extraction.qualities.none { it.isHls || it.isDash })
+        }
 
     @Test
-    fun `tiktok og fallback is used when the hydration payload is missing`() = runTest {
-        val html = """
-            <html><head>
-            <meta property="og:title" content="TikTok moment" />
-            <meta property="og:image" content="https://p16-sign-va.tiktokcdn.com/cover.jpg" />
-            <meta property="og:video:secure_url" content="https://v16-webapp.tiktok.com/video/og.mp4" />
-            </head><body></body></html>
-        """.trimIndent()
+    fun `tiktok og fallback is used when the hydration payload is missing`() =
+        runTest {
+            val html =
+                """
+                <html><head>
+                <meta property="og:title" content="TikTok moment" />
+                <meta property="og:image" content="https://p16-sign-va.tiktokcdn.com/cover.jpg" />
+                <meta property="og:video:secure_url" content="https://v16-webapp.tiktok.com/video/og.mp4" />
+                </head><body></body></html>
+                """.trimIndent()
 
-        val extraction = PlatformMediaExtractors.extract("https://www.tiktok.com/@creator/video/7300") { html }
+            val extraction = PlatformMediaExtractors.extract("https://www.tiktok.com/@creator/video/7300") { html }
 
-        assertNotNull(extraction)
-        assertEquals("https://v16-webapp.tiktok.com/video/og.mp4", extraction!!.primaryUrl)
-        assertEquals("TikTok moment", extraction.title)
-        assertEquals(1, extraction.qualities.size)
-    }
+            assertNotNull(extraction)
+            assertEquals("https://v16-webapp.tiktok.com/video/og.mp4", extraction!!.primaryUrl)
+            assertEquals("TikTok moment", extraction.title)
+            assertEquals(1, extraction.qualities.size)
+        }
 
     // --- X (Twitter) parsing ---
 
     @Test
-    fun `x syndication payload yields mp4 and hls qualities`() = runTest {
-        val json = """
-            {
-              "text": "Launching the new engine today",
-              "user": {"name": "Salvia"},
-              "mediaDetails": [
-                {"type":"photo","media_url_https":"https://pbs.twimg.com/media/abc.jpg"},
-                {"type":"video","duration_millis":45000,
-                 "video_info":{"aspect_ratio":[16,9],"variants":[
-                    {"bitrate":288000,"content_type":"application/x-mpegURL","url":"https://video.twimg.com/vid/pl.m3u8?tag=12"},
-                    {"bitrate":320000,"content_type":"video/mp4","url":"https://video.twimg.com/vid/240.mp4?tag=12"},
-                    {"bitrate":2176000,"content_type":"video/mp4","url":"https://video.twimg.com/vid/720.mp4?tag=12"}
-                 ]}}
-              ]
-            }
-        """.trimIndent()
+    fun `x syndication payload yields mp4 and hls qualities`() =
+        runTest {
+            val json =
+                """
+                {
+                  "text": "Launching the new engine today",
+                  "user": {"name": "Salvia"},
+                  "mediaDetails": [
+                    {"type":"photo","media_url_https":"https://pbs.twimg.com/media/abc.jpg"},
+                    {"type":"video","duration_millis":45000,
+                     "video_info":{"aspect_ratio":[16,9],"variants":[
+                        {"bitrate":288000,"content_type":"application/x-mpegURL","url":"https://video.twimg.com/vid/pl.m3u8?tag=12"},
+                        {"bitrate":320000,"content_type":"video/mp4","url":"https://video.twimg.com/vid/240.mp4?tag=12"},
+                        {"bitrate":2176000,"content_type":"video/mp4","url":"https://video.twimg.com/vid/720.mp4?tag=12"}
+                     ]}}
+                  ]
+                }
+                """.trimIndent()
 
-        val extraction = PlatformMediaExtractors.extract("https://x.com/user/status/1234567890") { json }
+            val extraction = PlatformMediaExtractors.extract("https://x.com/user/status/1234567890") { json }
 
-        assertNotNull(extraction)
-        assertEquals("https://video.twimg.com/vid/720.mp4?tag=12", extraction!!.primaryUrl)
-        assertEquals(45.0, extraction.durationSeconds, 0.001)
-        assertEquals("Launching the new engine today", extraction.title)
-        assertEquals("https://pbs.twimg.com/media/abc.jpg", extraction.thumbnailUrl)
-        assertTrue(extraction.qualities.any { it.isHls })
-        assertTrue(extraction.qualities.none { it.isHls && it.url != "https://video.twimg.com/vid/pl.m3u8?tag=12" })
-    }
-
-    @Test
-    fun `x falls back to og metadata when syndication returns nothing`() = runTest {
-        val html = """
-            <html><head>
-            <meta property="og:title" content="Post by Salvia on X" />
-            <meta property="og:image" content="https://pbs.twimg.com/media/thumb.jpg" />
-            <meta property="og:video:secure_url" content="https://video.twimg.com/vid/og.mp4" />
-            </head><body></body></html>
-        """.trimIndent()
-
-        val extraction = PlatformMediaExtractors.extract("https://x.com/user/status/1234567890") { url ->
-            if (url.startsWith("https://cdn.syndication.twimg.com")) null else html
+            assertNotNull(extraction)
+            assertEquals("https://video.twimg.com/vid/720.mp4?tag=12", extraction!!.primaryUrl)
+            assertEquals(45.0, extraction.durationSeconds, 0.001)
+            assertEquals("Launching the new engine today", extraction.title)
+            assertEquals("https://pbs.twimg.com/media/abc.jpg", extraction.thumbnailUrl)
+            assertTrue(extraction.qualities.any { it.isHls })
+            assertTrue(extraction.qualities.none { it.isHls && it.url != "https://video.twimg.com/vid/pl.m3u8?tag=12" })
         }
 
-        assertNotNull(extraction)
-        assertEquals("https://video.twimg.com/vid/og.mp4", extraction!!.primaryUrl)
-        assertEquals("Post by Salvia on X", extraction.title)
-    }
+    @Test
+    fun `x falls back to og metadata when syndication returns nothing`() =
+        runTest {
+            val html =
+                """
+                <html><head>
+                <meta property="og:title" content="Post by Salvia on X" />
+                <meta property="og:image" content="https://pbs.twimg.com/media/thumb.jpg" />
+                <meta property="og:video:secure_url" content="https://video.twimg.com/vid/og.mp4" />
+                </head><body></body></html>
+                """.trimIndent()
+
+            val extraction =
+                PlatformMediaExtractors.extract("https://x.com/user/status/1234567890") { url ->
+                    if (url.startsWith("https://cdn.syndication.twimg.com")) null else html
+                }
+
+            assertNotNull(extraction)
+            assertEquals("https://video.twimg.com/vid/og.mp4", extraction!!.primaryUrl)
+            assertEquals("Post by Salvia on X", extraction.title)
+        }
 
     @Test
-    fun `x extraction returns null when neither syndication nor og yields video`() = runTest {
-        val extraction = PlatformMediaExtractors.extract("https://x.com/user/status/1234567890") { null }
-        assertNull(extraction)
-    }
+    fun `x extraction returns null when neither syndication nor og yields video`() =
+        runTest {
+            val extraction = PlatformMediaExtractors.extract("https://x.com/user/status/1234567890") { null }
+            assertNull(extraction)
+        }
 
     // --- Meta / JSON helpers ---
 
     @Test
     fun `metaContent reads both attribute orders and decodes entities`() {
-        val html = """
+        val html =
+            """
             <meta content="https://cdn.example.com/v/a.mp4?x=1&amp;y=2" property="og:video:secure_url" />
             <meta property="og:image" content="https://cdn.example.com/i.jpg" />
-        """.trimIndent()
+            """.trimIndent()
         assertEquals("https://cdn.example.com/v/a.mp4?x=1&y=2", PlatformMediaExtractors.metaContent(html, "og:video:secure_url"))
         assertEquals("https://cdn.example.com/i.jpg", PlatformMediaExtractors.metaContent(html, "og:image"))
         assertNull(PlatformMediaExtractors.metaContent(html, "og:missing"))
@@ -290,7 +303,8 @@ class PlatformMediaExtractorsTest {
 
     @Test
     fun `dailymotion metadata yields progressive qualities and the hls master`() {
-        val json = """
+        val json =
+            """
             {"title":"Demo clip","duration":125,
              "thumbnails":{"240":"https://s1.dmcdn.net/t/240.jpg","720":"https://s1.dmcdn.net/t/720.jpg"},
              "qualities":{
@@ -298,7 +312,7 @@ class PlatformMediaExtractorsTest {
                "720":[{"type":"video/mp4","url":"https://proxy.dmcdn.net/H264-1280x720/video.mp4#cell=core"}],
                "380":[{"type":"application/vnd.lumberjack.manifest","url":"https://lj.dmcdn.net/manifest"}]
              }}
-        """.trimIndent()
+            """.trimIndent()
         val extraction = PlatformMediaExtractors.parseDailymotionMetadata(json)
         assertNotNull(extraction)
         extraction!!
@@ -323,7 +337,8 @@ class PlatformMediaExtractorsTest {
 
     @Test
     fun `reddit post prefers hls with audio and labels the silent fallback`() {
-        val json = """
+        val json =
+            """
             [{"data":{"children":[{"data":{
                 "title":"Cool &amp; clip",
                 "preview":{"images":[{"source":{"url":"https://preview.redd.it/a.jpg?width=640&amp;s=abc"}}]},
@@ -333,7 +348,7 @@ class PlatformMediaExtractorsTest {
                     "fallback_url":"https://v.redd.it/abc/DASH_720.mp4?source=fallback",
                     "height":720,"width":1280,"bitrate_kbps":2400,"duration":31,"is_gif":false}}
             }}]}},{"data":{"children":[]}}]
-        """.trimIndent()
+            """.trimIndent()
         val extraction = PlatformMediaExtractors.parseRedditPost(json)
         assertNotNull(extraction)
         extraction!!
@@ -350,11 +365,12 @@ class PlatformMediaExtractorsTest {
 
     @Test
     fun `reddit crossposts are followed and posts without video return null`() {
-        val crosspost = """
+        val crosspost =
+            """
             [{"data":{"children":[{"data":{"title":"Shared","crosspost_parent_list":[
                 {"media":{"reddit_video":{"fallback_url":"https://v.redd.it/xyz/DASH_480.mp4","height":480,"width":854}}}
             ]}}]}}]
-        """.trimIndent()
+            """.trimIndent()
         val extraction = PlatformMediaExtractors.parseRedditPost(crosspost)
         assertNotNull(extraction)
         assertEquals("https://v.redd.it/xyz/DASH_480.mp4", extraction!!.primaryUrl)
@@ -366,7 +382,8 @@ class PlatformMediaExtractorsTest {
 
     @Test
     fun `aparat player options yield progressive qualities and the hls master`() {
-        val html = """
+        val html =
+            """
             <html><head><meta property="og:title" content="ویدیوی آزمایشی"></head><body><script>
             var player = null;
             var options = {"multiSRC":[[{"src":"https://hls.aparat.cam/x/master.m3u8","type":"application/vnd.apple.mpegurl","label":"auto"}],
@@ -374,7 +391,7 @@ class PlatformMediaExtractorsTest {
                {"src":"https://cdn.aparat.cam/x-360p.mp4","type":"video/mp4","label":"360p"}]],
               "poster":"https://static.cdn.asset.aparat.cloud/p.jpg","duration":95};
             </script></body></html>
-        """.trimIndent()
+            """.trimIndent()
         val extraction = PlatformMediaExtractors.parseAparatPage(html)
         assertNotNull(extraction)
         extraction!!
@@ -390,15 +407,18 @@ class PlatformMediaExtractorsTest {
     }
 
     @Test
-    fun `aparat page without player options falls back to the embed page`() = runTest {
-        val embed = """<script>options = {"multiSRC":[[{"src":"https://cdn.aparat.cam/y-480p.mp4","type":"video/mp4","label":"480p"}]]};</script>"""
-        val extraction = PlatformMediaExtractors.extract("https://www.aparat.com/v/abc123") { url ->
-            if (url.contains("/embed/")) embed else "<html><head><meta property=\"og:title\" content=\"Watch\"></head></html>"
+    fun `aparat page without player options falls back to the embed page`() =
+        runTest {
+            val embed =
+                """<script>options = {"multiSRC":[[{"src":"https://cdn.aparat.cam/y-480p.mp4","type":"video/mp4","label":"480p"}]]};</script>"""
+            val extraction =
+                PlatformMediaExtractors.extract("https://www.aparat.com/v/abc123") { url ->
+                    if (url.contains("/embed/")) embed else "<html><head><meta property=\"og:title\" content=\"Watch\"></head></html>"
+                }
+            assertNotNull(extraction)
+            assertEquals("https://cdn.aparat.cam/y-480p.mp4", extraction!!.primaryUrl)
+            assertEquals("Watch", extraction.title)
         }
-        assertNotNull(extraction)
-        assertEquals("https://cdn.aparat.cam/y-480p.mp4", extraction!!.primaryUrl)
-        assertEquals("Watch", extraction.title)
-    }
 
     @Test
     fun `js object extraction is string aware and rejects unbalanced input`() {
@@ -411,102 +431,108 @@ class PlatformMediaExtractorsTest {
         assertNull(PlatformMediaExtractors.extractJsObjectAfter("nothing here", Regex("a\\s*=\\s*")))
     }
 
-
     // --- SoundCloud parsing (new) ---
 
     @Test
-    fun `soundcloud page yields audio qualities and metadata`() = runTest {
-        val html = """
-            <html><head>
-            <meta property="og:title" content="My Track" />
-            <meta property="og:image" content="https://i1.sndcdn.com/artworks.jpg" />
-            <meta property="og:audio" content="https://api.soundcloud.com/tracks/123/stream?client_id=abc" />
-            </head><body>
-            <a href="https://cf-hls-media.sndcdn.com/abc.128.mp3?Policy=xyz">download</a>
-            </body></html>
-        """.trimIndent()
+    fun `soundcloud page yields audio qualities and metadata`() =
+        runTest {
+            val html =
+                """
+                <html><head>
+                <meta property="og:title" content="My Track" />
+                <meta property="og:image" content="https://i1.sndcdn.com/artworks.jpg" />
+                <meta property="og:audio" content="https://api.soundcloud.com/tracks/123/stream?client_id=abc" />
+                </head><body>
+                <a href="https://cf-hls-media.sndcdn.com/abc.128.mp3?Policy=xyz">download</a>
+                </body></html>
+                """.trimIndent()
 
-        val extraction = PlatformMediaExtractors.extract("https://soundcloud.com/artist/my-track") { html }
+            val extraction = PlatformMediaExtractors.extract("https://soundcloud.com/artist/my-track") { html }
 
-        assertNotNull(extraction)
-        val urls = extraction!!.qualities.map { it.url }
-        assertTrue(urls.contains("https://cf-hls-media.sndcdn.com/abc.128.mp3?Policy=xyz"))
-        assertTrue(urls.contains("https://api.soundcloud.com/tracks/123/stream?client_id=abc"))
-        assertTrue(extraction.isAudioOnly)
-        assertEquals("My Track", extraction.title)
-        assertEquals("https://i1.sndcdn.com/artworks.jpg", extraction.thumbnailUrl)
-        assertEquals(2, extraction.qualities.size)
-    }
+            assertNotNull(extraction)
+            val urls = extraction!!.qualities.map { it.url }
+            assertTrue(urls.contains("https://cf-hls-media.sndcdn.com/abc.128.mp3?Policy=xyz"))
+            assertTrue(urls.contains("https://api.soundcloud.com/tracks/123/stream?client_id=abc"))
+            assertTrue(extraction.isAudioOnly)
+            assertEquals("My Track", extraction.title)
+            assertEquals("https://i1.sndcdn.com/artworks.jpg", extraction.thumbnailUrl)
+            assertEquals(2, extraction.qualities.size)
+        }
 
     @Test
-    fun `soundcloud page without audio evidence returns null`() = runTest {
-        val html = "<html><head><title>SoundCloud</title></head><body>login required</body></html>"
-        assertNull(PlatformMediaExtractors.extract("https://soundcloud.com/artist/my-track") { html })
-    }
+    fun `soundcloud page without audio evidence returns null`() =
+        runTest {
+            val html = "<html><head><title>SoundCloud</title></head><body>login required</body></html>"
+            assertNull(PlatformMediaExtractors.extract("https://soundcloud.com/artist/my-track") { html })
+        }
 
     // --- Generic fallback parsing (new) ---
 
     @Test
-    fun `generic page merges json-ld, og, inline, hls and dash urls`() = runTest {
-        val html = """
-            <html><head>
-            <script type="application/ld+json">{"@type":"VideoObject","name":"Demo","contentUrl":"https://cdn.example.com/video.mp4","thumbnailUrl":"https://cdn.example.com/thumb.jpg"}</script>
-            <meta property="og:title" content="Demo Page" />
-            <meta property="og:image" content="https://cdn.example.com/thumb.jpg" />
-            <meta property="og:video:secure_url" content="https://cdn.example.com/og.mp4" />
-            </head><body>
-            <video src="https://cdn.example.com/inline.webm"></video>
-            <source src="https://cdn.example.com/inline.webm" />
-            <a href="https://cdn.example.com/master.m3u8?token=1">hls</a>
-            <a href="https://cdn.example.com/manifest.mpd?token=1">dash</a>
-            </body></html>
-        """.trimIndent()
+    fun `generic page merges json-ld, og, inline, hls and dash urls`() =
+        runTest {
+            val html =
+                """
+                <html><head>
+                <script type="application/ld+json">{"@type":"VideoObject","name":"Demo","contentUrl":"https://cdn.example.com/video.mp4","thumbnailUrl":"https://cdn.example.com/thumb.jpg"}</script>
+                <meta property="og:title" content="Demo Page" />
+                <meta property="og:image" content="https://cdn.example.com/thumb.jpg" />
+                <meta property="og:video:secure_url" content="https://cdn.example.com/og.mp4" />
+                </head><body>
+                <video src="https://cdn.example.com/inline.webm"></video>
+                <source src="https://cdn.example.com/inline.webm" />
+                <a href="https://cdn.example.com/master.m3u8?token=1">hls</a>
+                <a href="https://cdn.example.com/manifest.mpd?token=1">dash</a>
+                </body></html>
+                """.trimIndent()
 
-        val extraction = PlatformMediaExtractors.parseGenericPage(html, "https://example.com/watch/1")
+            val extraction = PlatformMediaExtractors.parseGenericPage(html, "https://example.com/watch/1")
 
-        assertNotNull(extraction)
-        val urls = extraction!!.qualities.map { it.url }
-        assertTrue(urls.contains("https://cdn.example.com/video.mp4"))
-        assertTrue(urls.contains("https://cdn.example.com/og.mp4"))
-        assertTrue(urls.contains("https://cdn.example.com/inline.webm"))
-        assertTrue(urls.contains("https://cdn.example.com/master.m3u8?token=1"))
-        assertTrue(urls.contains("https://cdn.example.com/manifest.mpd?token=1"))
-        assertEquals("https://cdn.example.com/master.m3u8?token=1", extraction.hlsManifestUrl)
-        assertEquals("https://cdn.example.com/manifest.mpd?token=1", extraction.dashManifestUrl)
-        assertEquals("https://cdn.example.com/video.mp4", extraction.primaryUrl)
-        assertEquals("Demo Page", extraction.title)
-        assertEquals("https://cdn.example.com/thumb.jpg", extraction.thumbnailUrl)
-        assertEquals(5, extraction.qualities.size)
-    }
-
-    @Test
-    fun `generic fallback deduplicates repeated media urls`() = runTest {
-        val html = """
-            <html><head>
-            <meta property="og:video" content="https://cdn.example.com/same.mp4" />
-            </head><body>
-            <video src="https://cdn.example.com/same.mp4"></video>
-            <a href="https://cdn.example.com/master.m3u8?token=1">hls</a>
-            <a href="https://cdn.example.com/master.m3u8?token=1">hls again</a>
-            </body></html>
-        """.trimIndent()
-
-        val extraction = PlatformMediaExtractors.parseGenericPage(html, "https://example.com/watch/2")
-
-        assertNotNull(extraction)
-        assertEquals(2, extraction!!.qualities.size)
-    }
+            assertNotNull(extraction)
+            val urls = extraction!!.qualities.map { it.url }
+            assertTrue(urls.contains("https://cdn.example.com/video.mp4"))
+            assertTrue(urls.contains("https://cdn.example.com/og.mp4"))
+            assertTrue(urls.contains("https://cdn.example.com/inline.webm"))
+            assertTrue(urls.contains("https://cdn.example.com/master.m3u8?token=1"))
+            assertTrue(urls.contains("https://cdn.example.com/manifest.mpd?token=1"))
+            assertEquals("https://cdn.example.com/master.m3u8?token=1", extraction.hlsManifestUrl)
+            assertEquals("https://cdn.example.com/manifest.mpd?token=1", extraction.dashManifestUrl)
+            assertEquals("https://cdn.example.com/video.mp4", extraction.primaryUrl)
+            assertEquals("Demo Page", extraction.title)
+            assertEquals("https://cdn.example.com/thumb.jpg", extraction.thumbnailUrl)
+            assertEquals(5, extraction.qualities.size)
+        }
 
     @Test
-    fun `generic fallback rejects non-media open graph urls`() = runTest {
-        val html = """
-            <html><head>
-            <meta property="og:video" content="https://example.com/page" />
-            </head><body></body></html>
-        """.trimIndent()
+    fun `generic fallback deduplicates repeated media urls`() =
+        runTest {
+            val html =
+                """
+                <html><head>
+                <meta property="og:video" content="https://cdn.example.com/same.mp4" />
+                </head><body>
+                <video src="https://cdn.example.com/same.mp4"></video>
+                <a href="https://cdn.example.com/master.m3u8?token=1">hls</a>
+                <a href="https://cdn.example.com/master.m3u8?token=1">hls again</a>
+                </body></html>
+                """.trimIndent()
 
-        assertNull(PlatformMediaExtractors.parseGenericPage(html, "https://example.com/watch/3"))
-    }
+            val extraction = PlatformMediaExtractors.parseGenericPage(html, "https://example.com/watch/2")
 
+            assertNotNull(extraction)
+            assertEquals(2, extraction!!.qualities.size)
+        }
 
+    @Test
+    fun `generic fallback rejects non-media open graph urls`() =
+        runTest {
+            val html =
+                """
+                <html><head>
+                <meta property="og:video" content="https://example.com/page" />
+                </head><body></body></html>
+                """.trimIndent()
+
+            assertNull(PlatformMediaExtractors.parseGenericPage(html, "https://example.com/watch/3"))
+        }
 }

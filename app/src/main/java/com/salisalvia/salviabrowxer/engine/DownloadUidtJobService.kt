@@ -12,8 +12,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.concurrent.ConcurrentHashMap
 
@@ -26,7 +26,6 @@ import java.util.concurrent.ConcurrentHashMap
  */
 @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
 class DownloadUidtJobService : JobService() {
-
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val activeJobs = ConcurrentHashMap<Long, Job>()
 
@@ -36,9 +35,10 @@ class DownloadUidtJobService : JobService() {
 
         activeJobs[downloadId]?.takeIf { it.isActive }?.let { return true }
 
-        val fileName = params.extras.getString(EXTRA_FILE_NAME).orEmpty().ifBlank {
-            "SalviaBrowxer download"
-        }
+        val fileName =
+            params.extras.getString(EXTRA_FILE_NAME).orEmpty().ifBlank {
+                "SalviaBrowxer download"
+            }
         setNotification(
             params,
             DownloadNotificationHelper.notificationId(downloadId),
@@ -46,59 +46,63 @@ class DownloadUidtJobService : JobService() {
             JOB_END_NOTIFICATION_POLICY_REMOVE,
         )
 
-        val job = serviceScope.launch {
-            try {
-                val repository = DownloadRuntime.repository(applicationContext)
-                val download = withContext(Dispatchers.IO) {
-                    repository.getDownloadById(downloadId)
-                }
-                if (download == null || download.isIncognito ||
-                    download.status in setOf("COMPLETED", "CANCELLED", "FAILED", "PAUSED")
-                ) {
-                    jobFinished(params, false)
-                    return@launch
-                }
+        val job =
+            serviceScope.launch {
+                try {
+                    val repository = DownloadRuntime.repository(applicationContext)
+                    val download =
+                        withContext(Dispatchers.IO) {
+                            repository.getDownloadById(downloadId)
+                        }
+                    if (download == null || download.isIncognito ||
+                        download.status in setOf("COMPLETED", "CANCELLED", "FAILED", "PAUSED")
+                    ) {
+                        jobFinished(params, false)
+                        return@launch
+                    }
 
-                val progressJob = serviceScope.launch {
-                    repository.downloads.collect { rows ->
-                        rows.firstOrNull { it.id == downloadId }?.let { latest ->
-                            setNotification(
-                                params,
-                                DownloadNotificationHelper.notificationId(downloadId),
-                                DownloadNotificationHelper.build(applicationContext, latest),
-                                JOB_END_NOTIFICATION_POLICY_REMOVE,
+                    val progressJob =
+                        serviceScope.launch {
+                            repository.downloads.collect { rows ->
+                                rows.firstOrNull { it.id == downloadId }?.let { latest ->
+                                    setNotification(
+                                        params,
+                                        DownloadNotificationHelper.notificationId(downloadId),
+                                        DownloadNotificationHelper.build(applicationContext, latest),
+                                        JOB_END_NOTIFICATION_POLICY_REMOVE,
+                                    )
+                                }
+                            }
+                        }
+                    try {
+                        val userAgent =
+                            WebViewConfigurator.resolveUserAgent(
+                                applicationContext,
+                                desktopMode = download.isDesktopMode,
+                            )
+                        withContext(Dispatchers.IO) {
+                            DownloadRuntime.manager(applicationContext).executePersistedDownload(
+                                downloadId = downloadId,
+                                userAgent = userAgent,
+                                sessionCookieManager = CookieManager.getInstance(),
+                                allowGlobalCookieFallback = true,
+                                cancelTransferWhenCallerCancelled = false,
                             )
                         }
+                    } finally {
+                        progressJob.cancel()
                     }
-                }
-                try {
-                    val userAgent = WebViewConfigurator.resolveUserAgent(
-                        applicationContext,
-                        desktopMode = download.isDesktopMode,
-                    )
-                    withContext(Dispatchers.IO) {
-                        DownloadRuntime.manager(applicationContext).executePersistedDownload(
-                            downloadId = downloadId,
-                            userAgent = userAgent,
-                            sessionCookieManager = CookieManager.getInstance(),
-                            allowGlobalCookieFallback = true,
-                            cancelTransferWhenCallerCancelled = false,
-                        )
+                    jobFinished(params, false)
+                } catch (cancelled: CancellationException) {
+                    withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) {
+                        DownloadRuntime.manager(applicationContext).stopForSystemRetry(downloadId)
                     }
-                } finally {
-                    progressJob.cancel()
+                    throw cancelled
+                } catch (_: Exception) {
+                    // The manager persists FAILED/QUEUED state; leave the OS job terminal.
+                    jobFinished(params, false)
                 }
-                jobFinished(params, false)
-            } catch (cancelled: CancellationException) {
-                withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) {
-                    DownloadRuntime.manager(applicationContext).stopForSystemRetry(downloadId)
-                }
-                throw cancelled
-            } catch (_: Exception) {
-                // The manager persists FAILED/QUEUED state; leave the OS job terminal.
-                jobFinished(params, false)
             }
-        }
 
         activeJobs[downloadId] = job
         job.invokeOnCompletion { activeJobs.remove(downloadId, job) }

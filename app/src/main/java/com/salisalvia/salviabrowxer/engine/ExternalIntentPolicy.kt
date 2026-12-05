@@ -16,28 +16,49 @@ import android.net.Uri
  *   browser.
  */
 object ExternalIntentPolicy {
-
     sealed class Decision {
         /** Ask the user, then start this (sanitized) intent. */
-        data class LaunchExternal(val intent: Intent, val targetLabel: String) : Decision()
+        data class LaunchExternal(
+            val intent: Intent,
+            val targetLabel: String,
+        ) : Decision()
 
         /** Load this http(s) URL in the current tab instead. */
-        data class LoadInBrowser(val url: String) : Decision()
+        data class LoadInBrowser(
+            val url: String,
+        ) : Decision()
 
         /** Swallow the navigation. */
         object Block : Decision()
     }
 
-    private val blockedSchemes = setOf(
-        "javascript", "vbscript", "file", "content", "data", "about", "blob", "chrome",
-        "chrome-extension", "filesystem", "jar", "android-app", "view-source", "ws", "wss",
-    )
+    private val blockedSchemes =
+        setOf(
+            "javascript",
+            "vbscript",
+            "file",
+            "content",
+            "data",
+            "about",
+            "blob",
+            "chrome",
+            "chrome-extension",
+            "filesystem",
+            "jar",
+            "android-app",
+            "view-source",
+            "ws",
+            "wss",
+        )
 
     /**
      * @param canResolve returns true when at least one activity can handle the intent; it is a
      *   parameter so the policy stays unit-testable without a PackageManager.
      */
-    fun resolve(rawUrl: String, canResolve: (Intent) -> Boolean): Decision {
+    fun resolve(
+        rawUrl: String,
+        canResolve: (Intent) -> Boolean,
+    ): Decision {
         val url = rawUrl.trim()
         if (url.isEmpty() || url.length > 8_192) return Decision.Block
         val scheme = url.substringBefore(':', "").lowercase()
@@ -47,9 +68,13 @@ object ExternalIntentPolicy {
         return if (scheme == "intent") resolveIntentScheme(url, canResolve) else resolvePlainScheme(url, scheme, canResolve)
     }
 
-    private fun resolveIntentScheme(url: String, canResolve: (Intent) -> Boolean): Decision {
-        val parsed = runCatching { Intent.parseUri(url, Intent.URI_INTENT_SCHEME) }.getOrNull()
-            ?: return Decision.Block
+    private fun resolveIntentScheme(
+        url: String,
+        canResolve: (Intent) -> Boolean,
+    ): Decision {
+        val parsed =
+            runCatching { Intent.parseUri(url, Intent.URI_INTENT_SCHEME) }.getOrNull()
+                ?: return Decision.Block
         val fallback = safeHttpUrl(parsed.getStringExtra(EXTRA_BROWSER_FALLBACK_URL))
         val intent = sanitize(parsed)
 
@@ -68,18 +93,24 @@ object ExternalIntentPolicy {
         // Package targeted but not installed: send the user to the store listing, as Chrome does.
         val pkg = intent.`package`
         if (!pkg.isNullOrBlank() && PACKAGE_NAME_REGEX.matches(pkg)) {
-            val market = Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$pkg"))
-                .addCategory(Intent.CATEGORY_BROWSABLE)
+            val market =
+                Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$pkg"))
+                    .addCategory(Intent.CATEGORY_BROWSABLE)
             if (canResolve(market)) return Decision.LaunchExternal(market, "market")
         }
         return Decision.Block
     }
 
-    private fun resolvePlainScheme(url: String, scheme: String, canResolve: (Intent) -> Boolean): Decision {
+    private fun resolvePlainScheme(
+        url: String,
+        scheme: String,
+        canResolve: (Intent) -> Boolean,
+    ): Decision {
         val uri = runCatching { Uri.parse(url) }.getOrNull() ?: return Decision.Block
-        val intent = Intent(Intent.ACTION_VIEW, uri)
-            .addCategory(Intent.CATEGORY_BROWSABLE)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val intent =
+            Intent(Intent.ACTION_VIEW, uri)
+                .addCategory(Intent.CATEGORY_BROWSABLE)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         return if (canResolve(intent)) Decision.LaunchExternal(intent, scheme) else Decision.Block
     }
 

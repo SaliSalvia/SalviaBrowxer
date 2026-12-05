@@ -15,7 +15,6 @@ internal class DevToolsLogStore(
     private val consoleCapacity: Int = CONSOLE_CAPACITY,
     private val networkCapacity: Int = NETWORK_CAPACITY,
 ) {
-
     private val lock = Any()
     private val consoleBuffers = HashMap<String, ArrayDeque<ConsoleLogEntry>>()
     private val networkBuffers = HashMap<String, ArrayDeque<NetworkRequestEntry>>()
@@ -26,7 +25,10 @@ internal class DevToolsLogStore(
     }
 
     /** Appends a console line; the oldest line is dropped once the buffer is full. */
-    fun addConsole(tabId: String, entry: ConsoleLogEntry) {
+    fun addConsole(
+        tabId: String,
+        entry: ConsoleLogEntry,
+    ) {
         synchronized(lock) {
             val buffer = consoleBuffers.getOrPut(tabId) { ArrayDeque() }
             buffer.addLast(entry)
@@ -35,7 +37,10 @@ internal class DevToolsLogStore(
     }
 
     /** Prepends a network request; the DevTools network pane shows newest requests first. */
-    fun addNetwork(tabId: String, entry: NetworkRequestEntry) {
+    fun addNetwork(
+        tabId: String,
+        entry: NetworkRequestEntry,
+    ) {
         synchronized(lock) {
             val buffer = networkBuffers.getOrPut(tabId) { ArrayDeque() }
             buffer.addFirst(entry)
@@ -43,13 +48,15 @@ internal class DevToolsLogStore(
         }
     }
 
-    fun consoleSnapshot(tabId: String): List<ConsoleLogEntry> = synchronized(lock) {
-        consoleBuffers[tabId]?.toList().orEmpty()
-    }
+    fun consoleSnapshot(tabId: String): List<ConsoleLogEntry> =
+        synchronized(lock) {
+            consoleBuffers[tabId]?.toList().orEmpty()
+        }
 
-    fun networkSnapshot(tabId: String): List<NetworkRequestEntry> = synchronized(lock) {
-        networkBuffers[tabId]?.toList().orEmpty()
-    }
+    fun networkSnapshot(tabId: String): List<NetworkRequestEntry> =
+        synchronized(lock) {
+            networkBuffers[tabId]?.toList().orEmpty()
+        }
 
     fun clearConsole(tabId: String) {
         synchronized(lock) { consoleBuffers[tabId]?.clear() }

@@ -7,7 +7,6 @@ import android.net.Uri
  * This is descriptive metadata, not an extractor or DRM/capture bypass.
  */
 object MediaPlatformDetector {
-
     data class Match(
         val id: String,
         val label: String,
@@ -20,65 +19,69 @@ object MediaPlatformDetector {
         val hosts: Set<String>,
     )
 
-    private val rules = listOf(
-        Rule(
-            id = "youtube",
-            label = "YouTube",
-            hosts = setOf("youtube.com", "youtube-nocookie.com", "youtu.be", "googlevideo.com"),
-        ),
-        Rule(
-            id = "aparat",
-            label = "Aparat",
-            hosts = setOf("aparat.com", "aparat.tv", "aparat.cloud"),
-        ),
-        Rule(
-            id = "vimeo",
-            label = "Vimeo",
-            hosts = setOf("vimeo.com", "vimeocdn.com"),
-        ),
-        Rule(
-            id = "dailymotion",
-            label = "Dailymotion",
-            hosts = setOf("dailymotion.com", "dai.ly", "dmcdn.net", "dmxleo.com"),
-        ),
-        Rule(
-            id = "reddit",
-            label = "Reddit",
-            hosts = setOf("reddit.com", "redd.it", "redditmedia.com"),
-        ),
-        Rule(
-            id = "twitch",
-            label = "Twitch",
-            hosts = setOf("twitch.tv", "ttvnw.net", "jtvnw.net"),
-        ),
-        Rule(
-            id = "instagram",
-            label = "Instagram",
-            hosts = setOf("instagram.com", "instagr.am", "cdninstagram.com"),
-        ),
-        Rule(
-            id = "tiktok",
-            label = "TikTok",
-            hosts = setOf("tiktok.com", "tiktokcdn.com", "tiktokv.com"),
-        ),
-        Rule(
-            id = "twitter",
-            label = "X (Twitter)",
-            hosts = setOf("twitter.com", "x.com", "twimg.com"),
-        ),
-        Rule(
-            id = "facebook",
-            label = "Facebook",
-            hosts = setOf("facebook.com", "fb.watch", "fbcdn.net"),
-        ),
-        Rule(
-            id = "soundcloud",
-            label = "SoundCloud",
-            hosts = setOf("soundcloud.com", "sndcdn.com", "soundcloud.app.goo.gl"),
-        ),
-    )
+    private val rules =
+        listOf(
+            Rule(
+                id = "youtube",
+                label = "YouTube",
+                hosts = setOf("youtube.com", "youtube-nocookie.com", "youtu.be", "googlevideo.com"),
+            ),
+            Rule(
+                id = "aparat",
+                label = "Aparat",
+                hosts = setOf("aparat.com", "aparat.tv", "aparat.cloud"),
+            ),
+            Rule(
+                id = "vimeo",
+                label = "Vimeo",
+                hosts = setOf("vimeo.com", "vimeocdn.com"),
+            ),
+            Rule(
+                id = "dailymotion",
+                label = "Dailymotion",
+                hosts = setOf("dailymotion.com", "dai.ly", "dmcdn.net", "dmxleo.com"),
+            ),
+            Rule(
+                id = "reddit",
+                label = "Reddit",
+                hosts = setOf("reddit.com", "redd.it", "redditmedia.com"),
+            ),
+            Rule(
+                id = "twitch",
+                label = "Twitch",
+                hosts = setOf("twitch.tv", "ttvnw.net", "jtvnw.net"),
+            ),
+            Rule(
+                id = "instagram",
+                label = "Instagram",
+                hosts = setOf("instagram.com", "instagr.am", "cdninstagram.com"),
+            ),
+            Rule(
+                id = "tiktok",
+                label = "TikTok",
+                hosts = setOf("tiktok.com", "tiktokcdn.com", "tiktokv.com"),
+            ),
+            Rule(
+                id = "twitter",
+                label = "X (Twitter)",
+                hosts = setOf("twitter.com", "x.com", "twimg.com"),
+            ),
+            Rule(
+                id = "facebook",
+                label = "Facebook",
+                hosts = setOf("facebook.com", "fb.watch", "fbcdn.net"),
+            ),
+            Rule(
+                id = "soundcloud",
+                label = "SoundCloud",
+                hosts = setOf("soundcloud.com", "sndcdn.com", "soundcloud.app.goo.gl"),
+            ),
+        )
 
-    fun detect(pageUrl: String, mediaUrl: String): Match {
+    fun detect(
+        pageUrl: String,
+        mediaUrl: String,
+    ): Match {
         val pageHost = hostOf(pageUrl)
         val mediaHost = hostOf(mediaUrl)
 
@@ -96,10 +99,17 @@ object MediaPlatformDetector {
     }
 
     private fun hostOf(value: String): String =
-        runCatching { Uri.parse(value).host.orEmpty().lowercase() }.getOrDefault("")
+        runCatching {
+            Uri
+                .parse(value)
+                .host
+                .orEmpty()
+                .lowercase()
+        }.getOrDefault("")
 
     private fun String.matchesAny(domains: Set<String>): Boolean =
-        isNotBlank() && domains.any { domain ->
-            this == domain || endsWith(".$domain")
-        }
+        isNotBlank() &&
+            domains.any { domain ->
+                this == domain || endsWith(".$domain")
+            }
 }

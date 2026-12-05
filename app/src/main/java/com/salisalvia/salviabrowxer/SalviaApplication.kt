@@ -8,7 +8,6 @@ import com.salisalvia.salviabrowxer.engine.DownloadLifecycle
  * download recovery, stale private-download cleanup, and expired request-context pruning.
  */
 class SalviaApplication : Application() {
-
     override fun onCreate() {
         val processStartedAt = System.currentTimeMillis()
         super.onCreate()
