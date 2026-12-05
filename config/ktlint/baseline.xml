@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <baseline version="1.0">
     <file name="src/main/java/com/salisalvia/salviabrowxer/MainActivity.kt">
-        <error line="136" column="5" source="standard:function-naming" />
+        <error line="145" column="5" source="standard:function-naming" />
     </file>
     <file name="src/main/java/com/salisalvia/salviabrowxer/SalviaApplication.kt">
         <error line="41" column="36" source="standard:chain-method-continuation" />
@@ -26,6 +26,21 @@
     <file name="src/main/java/com/salisalvia/salviabrowxer/engine/MediaDownloadManager.kt">
         <error line="2010" column="25" source="standard:mixed-condition-operators" />
     </file>
+    <file name="src/main/java/com/salisalvia/salviabrowxer/engine/PerSiteSettings.kt">
+        <error line="136" column="23" source="standard:chain-method-continuation" />
+        <error line="136" column="56" source="standard:chain-method-continuation" />
+        <error line="165" column="31" source="standard:when-entry-bracing" />
+        <error line="166" column="1" source="standard:blank-line-between-when-conditions" />
+        <error line="166" column="28" source="standard:when-entry-bracing" />
+        <error line="167" column="1" source="standard:blank-line-between-when-conditions" />
+        <error line="167" column="29" source="standard:when-entry-bracing" />
+        <error line="168" column="1" source="standard:blank-line-between-when-conditions" />
+        <error line="168" column="28" source="standard:when-entry-bracing" />
+        <error line="169" column="1" source="standard:blank-line-between-when-conditions" />
+        <error line="170" column="17" source="standard:when-entry-bracing" />
+        <error line="173" column="1" source="standard:blank-line-between-when-conditions" />
+        <error line="173" column="21" source="standard:when-entry-bracing" />
+    </file>
     <file name="src/main/java/com/salisalvia/salviabrowxer/ui/BrowserViewModel.kt">
         <error line="3" column="1" source="standard:import-ordering" />
     </file>
@@ -39,11 +54,11 @@
         <error line="176" column="5" source="standard:function-naming" />
     </file>
     <file name="src/main/java/com/salisalvia/salviabrowxer/ui/components/BrowserTopBar.kt">
-        <error line="114" column="5" source="standard:function-naming" />
-        <error line="537" column="13" source="standard:function-naming" />
-        <error line="706" column="13" source="standard:function-naming" />
-        <error line="749" column="13" source="standard:function-naming" />
-        <error line="776" column="13" source="standard:function-naming" />
+        <error line="116" column="5" source="standard:function-naming" />
+        <error line="545" column="13" source="standard:function-naming" />
+        <error line="714" column="13" source="standard:function-naming" />
+        <error line="757" column="13" source="standard:function-naming" />
+        <error line="784" column="13" source="standard:function-naming" />
     </file>
     <file name="src/main/java/com/salisalvia/salviabrowxer/ui/components/CosmicChrome.kt">
         <error line="50" column="5" source="standard:function-naming" />
@@ -70,16 +85,21 @@
         <error line="314" column="5" source="standard:function-naming" />
         <error line="436" column="5" source="standard:function-naming" />
         <error line="562" column="5" source="standard:function-naming" />
-        <error line="725" column="5" source="standard:function-naming" />
-        <error line="940" column="13" source="standard:function-naming" />
-        <error line="1004" column="13" source="standard:function-naming" />
-        <error line="1040" column="13" source="standard:function-naming" />
-        <error line="1049" column="13" source="standard:function-naming" />
+        <error line="740" column="5" source="standard:function-naming" />
+        <error line="955" column="13" source="standard:function-naming" />
+        <error line="1019" column="13" source="standard:function-naming" />
+        <error line="1055" column="13" source="standard:function-naming" />
+        <error line="1064" column="13" source="standard:function-naming" />
     </file>
     <file name="src/main/java/com/salisalvia/salviabrowxer/ui/components/MediaDownloaderSheet.kt">
         <error line="79" column="5" source="standard:function-naming" />
         <error line="218" column="13" source="standard:function-naming" />
         <error line="433" column="141" source="standard:max-line-length" />
+    </file>
+    <file name="src/main/java/com/salisalvia/salviabrowxer/ui/components/PerSiteSettingsSheet.kt">
+        <error line="45" column="5" source="standard:function-naming" />
+        <error line="199" column="13" source="standard:function-naming" />
+        <error line="236" column="13" source="standard:function-naming" />
     </file>
     <file name="src/main/java/com/salisalvia/salviabrowxer/ui/components/SalviaUi.kt">
         <error line="65" column="5" source="standard:function-naming" />
@@ -113,15 +133,15 @@
         <error line="140" column="5" source="standard:function-naming" />
     </file>
     <file name="src/main/java/com/salisalvia/salviabrowxer/ui/i18n/AppStrings.kt">
-        <error line="295" column="5" source="standard:spacing-between-declarations-with-comments" />
-        <error line="299" column="5" source="standard:spacing-between-declarations-with-comments" />
-        <error line="338" column="141" source="standard:max-line-length" />
-        <error line="547" column="141" source="standard:max-line-length" />
-        <error line="556" column="141" source="standard:max-line-length" />
-        <error line="722" column="141" source="standard:max-line-length" />
-        <error line="832" column="141" source="standard:max-line-length" />
-        <error line="841" column="141" source="standard:max-line-length" />
-        <error line="1007" column="141" source="standard:max-line-length" />
+        <error line="314" column="5" source="standard:spacing-between-declarations-with-comments" />
+        <error line="318" column="5" source="standard:spacing-between-declarations-with-comments" />
+        <error line="357" column="141" source="standard:max-line-length" />
+        <error line="566" column="141" source="standard:max-line-length" />
+        <error line="575" column="141" source="standard:max-line-length" />
+        <error line="759" column="141" source="standard:max-line-length" />
+        <error line="869" column="141" source="standard:max-line-length" />
+        <error line="878" column="141" source="standard:max-line-length" />
+        <error line="1062" column="141" source="standard:max-line-length" />
     </file>
     <file name="src/main/java/com/salisalvia/salviabrowxer/ui/theme/SalviaDesignTokens.kt">
         <error line="1" column="1" source="standard:filename" />

@@ -1,0 +1,72 @@
+{
+  "schema": "salvia-perf-baseline",
+  "version": 1,
+  "date": "2026-12-05",
+  "branch": "freebuff/233c4ed19949c890847b0fdb",
+  "device_lab": {
+    "available": false,
+    "note": "No emulator/device in this cloud environment. All device/noisy metrics are pending-device and must be run via docs/perf/run-on-device.md by the owner.",
+    "target_matrix": [
+      "low-end: 2-3 GB RAM, Android 8-10/Go",
+      "mid-range: 6 GB RAM, Android 13-14",
+      "flagship: Android 16"
+    ],
+    "method": ">=5 runs per metric, report median + p95; Macrobenchmark + Perfetto + dumpsys meminfo/gfxinfo; like-for-like vs Chrome/Firefox/DuckDuckGo on the same sites."
+  },
+  "ci_deterministic": {
+    "apk_debug_bytes": 22152776,
+    "apk_debug_mb": 21.13,
+    "apk_release_bytes": null,
+    "apk_release_note": "assembleRelease fails locally: signingConfig points to missing my-upload-key.jks (CI secret). Pending: run in CI or provide keystore locally.",
+    "dex_uncompressed_bytes": 64377124,
+    "dex_files": 10,
+    "source_kotlin_files": 84,
+    "source_loc": 25593,
+    "unit_tests": 278,
+    "instrumented_tests": 0,
+    "compose_ui_tests": 0,
+    "lint_errors": 0,
+    "room_schema_version": 8,
+    "room_indices": 1,
+    "filter_rules_bundled": "none (syntax only; no list shipped)",
+    "shrink_resources": false,
+    "minify_enabled": true
+  },
+  "budgets": {
+    "cold_start_ms_mid_range": { "budget": 700, "measured": null, "status": "pending-device" },
+    "cold_start_ms_low_end": { "budget": 1200, "measured": null, "status": "pending-device" },
+    "time_to_first_page_20_sites_faster_than_baseline_pct": { "budget": 10, "measured": null, "status": "pending-device" },
+    "janky_frames_pct_while_browsing": { "budget": 3, "measured": null, "status": "pending-device" },
+    "ram_10_tabs_vs_chrome_ratio": { "budget": 1.15, "measured": null, "status": "pending-device" },
+    "filter_match_p95_ms": { "budget": 1, "measured": null, "status": "pending-device", "note": "No 100k-rule dataset exists yet (no bundled list)." },
+    "js_hook_overhead_pct": { "budget": 5, "measured": null, "status": "pending-device" },
+    "battery_30min_vs_chrome_pct": { "budget": 10, "measured": null, "status": "pending-device" },
+    "apk_universal_mb": { "budget": 40, "measured_debug": 21.13, "status": "debug-ok-release-unknown" }
+  },
+  "performance_instrumentation_present": {
+    "JankStats": false,
+    "Compose_stability_annotations": false,
+    "WebView_prewarm": false,
+    "isShrinkResources": false,
+    "Room_indices_beyond_expiresAt": false,
+    "Paging3": false,
+    "NetworkCallback": false
+  },
+  "evidence_tier_legend": {
+    "CI": "deterministic, runs in GitHub Actions",
+    "emulator": "runs on emulator matrix (not yet wired)",
+    "device": "owner-verified on a physical phone",
+    "lab": "measured against competitors on the fixed device lab"
+  },
+  "raw_artifacts": {
+    "test_report": "app/build/reports/tests/testDebugUnitTest/",
+    "kover_xml": "app/build/reports/kover/reportDebug.xml",
+    "kover_html": "app/build/reports/kover/htmlDebug/index.html",
+    "lint": "app/build/reports/lint-results-debug.html",
+    "ci_runs": [
+      "https://github.com/SaliSalvia/SalviaBrowxer/actions/runs/47254951899",
+      "https://github.com/SaliSalvia/SalviaBrowxer/actions/runs/47256563632",
+      "https://github.com/SaliSalvia/SalviaBrowxer/actions/runs/47270684469"
+    ]
+  }
+}

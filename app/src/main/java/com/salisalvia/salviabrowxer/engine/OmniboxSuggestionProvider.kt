@@ -57,7 +57,7 @@ object OmniboxSuggestionProvider {
         val visible = candidates.filter { !incognito || (it.kind == OmniboxSuggestionKind.OPEN_TAB && it.isIncognito) }
         if (visible.isEmpty()) return emptyList()
 
-        val normalizedQuery = query.trim().lowercase(Locale.ROOT)
+        val normalizedQuery = PersianNormalizer.normalize(query)
         val rated =
             visible.mapNotNull { candidate ->
                 val score = score(candidate, normalizedQuery, now)
@@ -77,7 +77,7 @@ object OmniboxSuggestionProvider {
             .sortedWith(
                 compareByDescending<OmniboxSuggestion> { it.score }
                     .thenByDescending { kindPriority(it.kind) }
-                    .thenBy { it.title.lowercase(Locale.ROOT) },
+                    .thenBy { PersianNormalizer.normalize(it.title) },
             ).distinctBy { canonicalUrl(it.url) }
             .take(limit)
     }
@@ -89,20 +89,26 @@ object OmniboxSuggestionProvider {
     ): Int {
         var score = 0
         if (query.isNotEmpty()) {
-            val url = candidate.url.lowercase(Locale.ROOT)
-            val title = candidate.title.lowercase(Locale.ROOT)
-            val host = hostOf(url)
+            val url = PersianNormalizer.normalize(candidate.url)
+            val title = PersianNormalizer.normalize(candidate.title)
+            // Cheap reject before the host parse: every branch below needs the query somewhere in
+            // the url or the title, and the host lookup dominates the cost of a large candidate list.
             score =
-                when {
-                    url == query || url == "$query/" -> SCORE_EXACT_URL
-                    host == query -> SCORE_HOST_EXACT
-                    url.startsWith(query) -> SCORE_URL_PREFIX
-                    host.startsWith(query) -> SCORE_HOST_PREFIX
-                    title.startsWith(query) -> SCORE_TITLE_PREFIX
-                    title.split(' ', '.', '-', '_', '/').any { it.isNotEmpty() && it.startsWith(query) } -> SCORE_TITLE_WORD
-                    title.contains(query) -> SCORE_TITLE_CONTAINS
-                    url.contains(query) -> SCORE_URL_CONTAINS
-                    else -> 0
+                if (!url.contains(query) && !title.contains(query)) {
+                    0
+                } else {
+                    val host = hostOf(url)
+                    when {
+                        url == query || url == "$query/" -> SCORE_EXACT_URL
+                        host == query -> SCORE_HOST_EXACT
+                        url.startsWith(query) -> SCORE_URL_PREFIX
+                        host.startsWith(query) -> SCORE_HOST_PREFIX
+                        title.startsWith(query) -> SCORE_TITLE_PREFIX
+                        title.split(' ', '.', '-', '_', '/').any { it.isNotEmpty() && it.startsWith(query) } -> SCORE_TITLE_WORD
+                        title.contains(query) -> SCORE_TITLE_CONTAINS
+                        url.contains(query) -> SCORE_URL_CONTAINS
+                        else -> 0
+                    }
                 }
             if (score <= 0) return 0
         }

@@ -106,6 +106,28 @@ class OmniboxSuggestionProviderTest {
     }
 
     @Test
+    fun `uppercase urls still match on their host`() {
+        val results =
+            OmniboxSuggestionProvider.suggest(
+                query = "example.com",
+                candidates = listOf(history("Docs", "HTTPS://EXAMPLE.COM/Docs")),
+                now = now,
+            )
+        assertEquals(1, results.size)
+    }
+
+    @Test
+    fun `the ranked list stays bounded for a large candidate list`() {
+        val candidates =
+            (1..5_000).map { index ->
+                history("Example $index", "https://example.com/page$index", hoursAgo = index.toLong())
+            }
+        val results =
+            OmniboxSuggestionProvider.suggest(query = "example", candidates = candidates, limit = 8, now = now)
+        assertEquals(8, results.size)
+    }
+
+    @Test
     fun `path prefix match is found`() {
         val results =
             OmniboxSuggestionProvider.suggest(

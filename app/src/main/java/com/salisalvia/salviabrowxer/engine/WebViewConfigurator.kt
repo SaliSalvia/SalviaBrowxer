@@ -78,8 +78,12 @@ object WebViewConfigurator {
         desktopMode: Boolean,
         javaScriptEnabled: Boolean,
         blockThirdPartyCookiesIncognito: Boolean,
+        textZoomPercent: Int = 100,
     ): Boolean {
-        val signature = "$isIncognito|$desktopMode|$javaScriptEnabled|$blockThirdPartyCookiesIncognito"
+        val resolvedTextZoom =
+            textZoomPercent.coerceIn(PerSiteSettings.MIN_TEXT_ZOOM, PerSiteSettings.MAX_TEXT_ZOOM)
+        val signature =
+            "$isIncognito|$desktopMode|$javaScriptEnabled|$blockThirdPartyCookiesIncognito|$resolvedTextZoom"
         val isolated =
             synchronized(lastAppliedConfigs) {
                 val previous = lastAppliedConfigs[webView]
@@ -128,6 +132,8 @@ object WebViewConfigurator {
         settings.allowContentAccess = false
         settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
         settings.userAgentString = resolveUserAgent(context, desktopMode)
+        // Per-site text zoom; 100 is the WebView default.
+        settings.textZoom = resolvedTextZoom
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             settings.safeBrowsingEnabled = true

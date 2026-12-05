@@ -565,6 +565,7 @@ fun SiteInfoSheet(
     isSiteWhitelisted: Boolean,
     onToggleSiteAdBlock: (String) -> Unit,
     onToggleDesktopMode: () -> Unit,
+    onOpenSiteSettings: () -> Unit = {},
     onDismiss: () -> Unit,
 ) {
     BackHandler(onBack = onDismiss)
@@ -716,6 +717,20 @@ fun SiteInfoSheet(
                         .testTag("site_toggle_desktop_button"),
             ) {
                 Text(if (tab.isDesktopMode) s.switchToMobileView else s.switchToDesktopView)
+            }
+
+            // Per-site settings (JavaScript, cookies, AdBlocker, desktop, text zoom) for this host.
+            if (!tab.isStartPage && host.isNotBlank()) {
+                OutlinedButton(
+                    onClick = onOpenSiteSettings,
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("site_settings_button"),
+                ) {
+                    Text(s.siteSettingsOpenAction)
+                }
             }
         }
     }

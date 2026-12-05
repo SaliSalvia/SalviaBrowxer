@@ -24,7 +24,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
@@ -46,6 +49,9 @@ import com.salisalvia.salviabrowxer.data.local.AppLanguage
 import com.salisalvia.salviabrowxer.data.local.ThemePreference
 import com.salisalvia.salviabrowxer.engine.OmniboxCandidate
 import com.salisalvia.salviabrowxer.engine.OmniboxSuggestionKind
+import com.salisalvia.salviabrowxer.engine.OmniboxSuggestionProvider
+import com.salisalvia.salviabrowxer.engine.PerSiteSettings
+import com.salisalvia.salviabrowxer.engine.WebViewVersionGate
 import com.salisalvia.salviabrowxer.ui.ActiveSheet
 import com.salisalvia.salviabrowxer.ui.BrowserViewModel
 import com.salisalvia.salviabrowxer.ui.components.BookmarksSheet
@@ -58,6 +64,7 @@ import com.salisalvia.salviabrowxer.ui.components.ExtensionsSheet
 import com.salisalvia.salviabrowxer.ui.components.FloatingDownloadBubble
 import com.salisalvia.salviabrowxer.ui.components.HistorySheet
 import com.salisalvia.salviabrowxer.ui.components.MediaDownloaderSheet
+import com.salisalvia.salviabrowxer.ui.components.PerSiteSettingsSheet
 import com.salisalvia.salviabrowxer.ui.components.SettingsSheet
 import com.salisalvia.salviabrowxer.ui.components.SiteInfoSheet
 import com.salisalvia.salviabrowxer.ui.components.StartPageScreen
@@ -66,6 +73,12 @@ import com.salisalvia.salviabrowxer.ui.components.WebViewContainer
 import com.salisalvia.salviabrowxer.ui.i18n.LocalAppStrings
 import com.salisalvia.salviabrowxer.ui.i18n.stringsFor
 import com.salisalvia.salviabrowxer.ui.theme.NavaBrowserTheme
+
+/**
+ * The most recent history entries offered to the omnibox. Matches the repository's recent-history
+ * window, so the ranker is always handed a bounded list no matter how large the table grows.
+ */
+private const val OMNIBOX_HISTORY_CANDIDATE_LIMIT = 300
 
 class MainActivity : ComponentActivity() {
     private val viewModel: BrowserViewModel by viewModels()
@@ -146,6 +159,15 @@ fun SalviaBrowserApp(viewModel: BrowserViewModel) {
     val customAdRules by viewModel.customAdRules.collectAsStateWithLifecycle()
     val toastMessage by viewModel.statusToast.collectAsStateWithLifecycle()
     val findQuery by viewModel.findInPageQuery.collectAsStateWithLifecycle()
+    val perSiteSettings by viewModel.perSiteSettings.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    var showWebViewUpdate by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        val info = WebViewVersionGate.getCurrentWebViewInfo(context)
+        if (!info.isAvailable || info.versionCode < WebViewVersionGate.minimumRecommendedVersionCode()) {
+            showWebViewUpdate = true
+        }
+    }
 
     val activeTab = tabs.firstOrNull { it.id == activeTabId } ?: tabs.first()
     var hadIncognitoTabs by remember { mutableStateOf(tabs.any { it.isIncognito }) }
@@ -170,7 +192,6 @@ fun SalviaBrowserApp(viewModel: BrowserViewModel) {
     val activeExtensionsCount = extensions.count { it.isInstalled && it.isEnabled }
     val isBookmarked = !activeTab.isStartPage && bookmarks.any { it.url == activeTab.url }
     val snackbarHostState = remember { SnackbarHostState() }
-    val context = LocalContext.current
 
     // Local-only omnibox candidates: the current profile's tabs, bookmarks and history.
     // Incognito tabs are only offered to incognito omniboxes so the private session never leaks.
@@ -197,15 +218,24 @@ fun SalviaBrowserApp(viewModel: BrowserViewModel) {
                         add(OmniboxCandidate(bookmark.title, bookmark.url, OmniboxSuggestionKind.BOOKMARK))
                     }
                 }
-                history.forEach { entry ->
-                    add(
-                        OmniboxCandidate(
-                            title = entry.title,
-                            url = entry.url,
-                            kind = OmniboxSuggestionKind.HISTORY,
-                            visitedAt = entry.visitedAt,
-                        ),
-                    )
+                // Only the newest entries are ranked, and only for the regular profile: an incognito
+                // omnibox has no use for them, so it never builds history candidates at all.
+                if (!activeTab.isIncognito) {
+                    history
+                        .asSequence()
+                        .filter { it.url.isNotBlank() }
+                        .distinctBy { OmniboxSuggestionProvider.canonicalUrl(it.url) }
+                        .take(OMNIBOX_HISTORY_CANDIDATE_LIMIT)
+                        .forEach { entry ->
+                            add(
+                                OmniboxCandidate(
+                                    title = entry.title,
+                                    url = entry.url,
+                                    kind = OmniboxSuggestionKind.HISTORY,
+                                    visitedAt = entry.visitedAt,
+                                ),
+                            )
+                        }
                 }
             }
         }
@@ -506,6 +536,25 @@ fun SalviaBrowserApp(viewModel: BrowserViewModel) {
                                     ),
                                 onToggleSiteAdBlock = { host -> viewModel.toggleSiteAdBlock(host) },
                                 onToggleDesktopMode = { viewModel.toggleDesktopModeForActiveTab() },
+                                onOpenSiteSettings = { viewModel.openSheet(ActiveSheet.PER_SITE_SETTINGS) },
+                                onDismiss = { viewModel.closeSheet() },
+                            )
+                        }
+
+                        ActiveSheet.PER_SITE_SETTINGS -> {
+                            val siteHost = remember(activeTab.url) { PerSiteSettings.normalizeHost(activeTab.url) }
+                            val siteOverrides = perSiteSettings[siteHost] ?: PerSiteSettings()
+                            PerSiteSettingsSheet(
+                                host = siteHost,
+                                overrides = siteOverrides,
+                                effective = siteOverrides.resolve(settings, activeTab.isDesktopMode),
+                                isShieldPaused = viewModel.isHostWhitelisted(siteHost),
+                                onToggleJavaScript = { viewModel.setSiteJavaScriptEnabled(siteHost, it) },
+                                onToggleCookies = { viewModel.setSiteCookiesEnabled(siteHost, it) },
+                                onToggleAdBlock = { viewModel.setSiteAdBlockEnabled(siteHost, it) },
+                                onToggleDesktopMode = { viewModel.setSiteDesktopMode(siteHost, it) },
+                                onChangeTextZoom = { viewModel.setSiteTextZoomPercent(siteHost, it) },
+                                onReset = { viewModel.resetSiteSettings(siteHost) },
                                 onDismiss = { viewModel.closeSheet() },
                             )
                         }
@@ -538,6 +587,24 @@ fun SalviaBrowserApp(viewModel: BrowserViewModel) {
                         }
                     }
                 }
+            }
+            if (showWebViewUpdate) {
+                val dialogStrings = LocalAppStrings.current
+                AlertDialog(
+                    onDismissRequest = { showWebViewUpdate = false },
+                    title = { Text(dialogStrings.webViewUpdateTitle) },
+                    text = { Text(dialogStrings.webViewUpdateBody) },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            val intent = Intent(Intent.ACTION_VIEW, android.net.Uri.parse("market://details?id=com.google.android.webview"))
+                            context.startActivity(intent)
+                            showWebViewUpdate = false
+                        }) { Text(dialogStrings.webViewUpdateOpenStore) }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { showWebViewUpdate = false }) { Text(dialogStrings.webViewUpdateDismiss) }
+                    },
+                )
             }
         }
     }

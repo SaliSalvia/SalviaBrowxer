@@ -190,6 +190,25 @@ data class AppStrings(
     val siteAdBlockerTitle: String,
     val siteAdBlockerPausedFormat: String,
     val siteAdBlockerActiveFormat: String,
+    // Per-site settings sheet
+    val siteSettingsTitle: String,
+    val siteSettingsSubtitleFormat: String,
+    val siteSettingsOpenAction: String,
+    val siteSettingsJavaScriptTitle: String,
+    val siteSettingsJavaScriptSub: String,
+    val siteSettingsCookiesTitle: String,
+    val siteSettingsCookiesSub: String,
+    val siteSettingsAdBlockTitle: String,
+    val siteSettingsAdBlockSub: String,
+    val siteSettingsDesktopTitle: String,
+    val siteSettingsDesktopSub: String,
+    val siteSettingsZoomTitle: String,
+    val siteSettingsZoomSub: String,
+    val siteSettingsInherited: String,
+    val siteSettingsReset: String,
+    val siteSettingsZoomDecreaseDesc: String,
+    val siteSettingsZoomIncreaseDesc: String,
+    val toastSiteSettingsResetFormat: String,
     val switchToMobileView: String,
     val switchToDesktopView: String,
     // Settings Sheet
@@ -305,6 +324,10 @@ data class AppStrings(
     val toastBookmarksImportedFormat: String get() = extra.toastBookmarksImportedFormat
     val toastBookmarksExported: String get() = extra.toastBookmarksExported
     val toastLibraryIoFailed: String get() = extra.toastLibraryIoFailed
+    val webViewUpdateTitle: String get() = extra.webViewUpdateTitle
+    val webViewUpdateBody: String get() = extra.webViewUpdateBody
+    val webViewUpdateOpenStore: String get() = extra.webViewUpdateOpenStore
+    val webViewUpdateDismiss: String get() = extra.webViewUpdateDismiss
 
     fun devToolsTabLabel(tab: DevToolsTab): String =
         when (tab) {
@@ -468,6 +491,11 @@ data class AppStringsExtra(
     val toastBookmarksImportedFormat: String,
     val toastBookmarksExported: String,
     val toastLibraryIoFailed: String,
+    // Wave 4 — WebView version gate
+    val webViewUpdateTitle: String,
+    val webViewUpdateBody: String,
+    val webViewUpdateOpenStore: String,
+    val webViewUpdateDismiss: String,
 )
 
 val EnglishStrings =
@@ -643,6 +671,24 @@ val EnglishStrings =
         siteAdBlockerTitle = "AdBlocker on this site",
         siteAdBlockerPausedFormat = "AdBlocker paused on %s (Whitelisted)",
         siteAdBlockerActiveFormat = "Blocking ads, popups & miners on %s",
+        siteSettingsTitle = "Site settings",
+        siteSettingsSubtitleFormat = "Overrides that apply to %s only",
+        siteSettingsOpenAction = "Site settings",
+        siteSettingsJavaScriptTitle = "JavaScript",
+        siteSettingsJavaScriptSub = "When off, this site's scripts stay blocked until you turn it back on",
+        siteSettingsCookiesTitle = "Cookies",
+        siteSettingsCookiesSub = "When off, this site's cookies are expired after each page load",
+        siteSettingsAdBlockTitle = "AdBlocker",
+        siteSettingsAdBlockSub = "Shield this site independently of every other site",
+        siteSettingsDesktopTitle = "Desktop view",
+        siteSettingsDesktopSub = "Always request the desktop layout for this site",
+        siteSettingsZoomTitle = "Text zoom",
+        siteSettingsZoomSub = "Font size for this site only",
+        siteSettingsInherited = "Following the global setting",
+        siteSettingsReset = "Reset site settings",
+        siteSettingsZoomDecreaseDesc = "Decrease text size",
+        siteSettingsZoomIncreaseDesc = "Increase text size",
+        toastSiteSettingsResetFormat = "Site settings reset for %s",
         switchToMobileView = "Switch to Mobile View",
         switchToDesktopView = "Switch to Desktop View",
         settingsTitle = "Settings & Privacy",
@@ -752,6 +798,10 @@ val EnglishStrings =
                 toastBookmarksImportedFormat = "%d bookmarks imported",
                 toastBookmarksExported = "Bookmarks exported",
                 toastLibraryIoFailed = "Could not read or write that file",
+                webViewUpdateTitle = "Update Android System WebView",
+                webViewUpdateBody = "SalviaBrowxer needs a newer WebView to render pages safely. Update Android System WebView from the Play Store.",
+                webViewUpdateOpenStore = "Open Play Store",
+                webViewUpdateDismiss = "Later",
             ),
     )
 
@@ -928,6 +978,24 @@ val PersianStrings =
         siteAdBlockerTitle = "ضد تبلیغ در این سایت",
         siteAdBlockerPausedFormat = "ضد تبلیغ برای %s متوقف شده (Whitelist)",
         siteAdBlockerActiveFormat = "مسدودسازی تبلیغ، پاپ‌آپ و ماینر روی %s",
+        siteSettingsTitle = "تنظیمات این سایت",
+        siteSettingsSubtitleFormat = "تغییرهایی که فقط برای %s اعمال می‌شود",
+        siteSettingsOpenAction = "تنظیمات سایت",
+        siteSettingsJavaScriptTitle = "جاوااسکریپت",
+        siteSettingsJavaScriptSub = "در صورت خاموش بودن، اسکریپت‌های این سایت مسدود می‌مانند",
+        siteSettingsCookiesTitle = "کوکی‌ها",
+        siteSettingsCookiesSub = "در صورت خاموش بودن، کوکی‌های این سایت پس از هر بارگذاری منقضی می‌شوند",
+        siteSettingsAdBlockTitle = "ضد تبلیغ",
+        siteSettingsAdBlockSub = "محافظت از این سایت مستقل از سایر سایت‌ها",
+        siteSettingsDesktopTitle = "نمای دسکتاپ",
+        siteSettingsDesktopSub = "همیشه چیدمان دسکتاپ برای این سایت درخواست شود",
+        siteSettingsZoomTitle = "بزرگ‌نمایی متن",
+        siteSettingsZoomSub = "اندازهٔ قلم فقط برای این سایت",
+        siteSettingsInherited = "پیرو تنظیمات کلی",
+        siteSettingsReset = "بازنشانی تنظیمات این سایت",
+        siteSettingsZoomDecreaseDesc = "کوچک‌کردن اندازهٔ متن",
+        siteSettingsZoomIncreaseDesc = "بزرگ‌کردن اندازهٔ متن",
+        toastSiteSettingsResetFormat = "تنظیمات %s بازنشانی شد",
         switchToMobileView = "تغییر به نمای موبایل",
         switchToDesktopView = "تغییر به نمای دسکتاپ",
         settingsTitle = "تنظیمات و حریم خصوصی",
@@ -1037,6 +1105,10 @@ val PersianStrings =
                 toastBookmarksImportedFormat = "%d نشانک درون‌ریزی شد",
                 toastBookmarksExported = "نشانک‌ها برون‌ریزی شدند",
                 toastLibraryIoFailed = "خواندن یا نوشتن این فایل ممکن نشد",
+                webViewUpdateTitle = "به‌روزرسانی Android System WebView",
+                webViewUpdateBody = "SalviaBrowxer برای نمایش امن صفحات به WebView جدیدتر نیاز دارد. Android System WebView را از Play Store به‌روزرسانی کنید.",
+                webViewUpdateOpenStore = "باز کردن Play Store",
+                webViewUpdateDismiss = "بعداً",
             ),
     )
 

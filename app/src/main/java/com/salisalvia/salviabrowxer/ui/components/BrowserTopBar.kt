@@ -68,6 +68,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -95,6 +96,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.salisalvia.salviabrowxer.engine.OmniboxCandidate
+import com.salisalvia.salviabrowxer.engine.OmniboxSuggestion
 import com.salisalvia.salviabrowxer.engine.OmniboxSuggestionKind
 import com.salisalvia.salviabrowxer.engine.OmniboxSuggestionProvider
 import com.salisalvia.salviabrowxer.ui.ActiveSheet
@@ -148,15 +150,21 @@ fun BrowserTopBar(
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.25f
     val barColor = if (!isDark) MaterialTheme.colorScheme.surface else SalviaTokens.Colors.Bg.copy(alpha = 0.94f)
     // Ranked from the user's own data only; incognito candidates are already filtered by the provider.
-    val omniboxSuggestions =
-        if (isFocused && urlInput.isNotBlank()) {
-            OmniboxSuggestionProvider.suggest(
-                query = urlInput,
-                candidates = omniboxCandidates,
-                incognito = tab.isIncognito,
-            )
-        } else {
-            emptyList()
+    // Memoized so unrelated recompositions (progress ticks, animations, blocked counters) never
+    // re-rank the candidate list: it only reruns when the query, focus, candidates or profile change.
+    val omniboxSuggestions: List<OmniboxSuggestion> by
+        remember(omniboxCandidates, tab.isIncognito) {
+            derivedStateOf {
+                if (isFocused && urlInput.isNotBlank()) {
+                    OmniboxSuggestionProvider.suggest(
+                        query = urlInput,
+                        candidates = omniboxCandidates,
+                        incognito = tab.isIncognito,
+                    )
+                } else {
+                    emptyList()
+                }
+            }
         }
 
     Surface(

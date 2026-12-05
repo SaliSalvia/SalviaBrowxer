@@ -48,6 +48,9 @@ import com.salisalvia.salviabrowxer.engine.SearchEngineRegistry
 import com.salisalvia.salviabrowxer.engine.SitePermissionStore
 import com.salisalvia.salviabrowxer.engine.TabRetentionPolicy
 import com.salisalvia.salviabrowxer.engine.UrlInputNormalizer
+import com.salisalvia.salviabrowxer.engine.PerSiteCookiePolicy
+import com.salisalvia.salviabrowxer.engine.PerSiteSettings
+import com.salisalvia.salviabrowxer.engine.PerSiteSettingsStore
 import com.salisalvia.salviabrowxer.engine.WebViewConfigurator
 import com.salisalvia.salviabrowxer.ui.i18n.AppStrings
 import com.salisalvia.salviabrowxer.ui.i18n.stringsFor
@@ -72,6 +75,7 @@ class BrowserViewModel(
     private val db = BrowserDatabase.getInstance(application)
     private val repository = BrowserRepository(db)
     private val prefsRepository = PreferencesRepository(application)
+    private val perSiteSettingsStore = PerSiteSettingsStore(application)
     private val mediaSniffer = MediaSnifferEngine()
     private val mediaRequestHeaderStore = MediaRequestHeaderStore()
 
@@ -119,6 +123,10 @@ class BrowserViewModel(
 
     private val _findInPageQuery = MutableStateFlow("")
     val findInPageQuery: StateFlow<String> = _findInPageQuery.asStateFlow()
+
+    /** Per-host overrides, loaded from local preferences; hosts without overrides are absent. */
+    private val _perSiteSettings = MutableStateFlow(perSiteSettingsStore.all())
+    val perSiteSettings: StateFlow<Map<String, PerSiteSettings>> = _perSiteSettings.asStateFlow()
 
     val settings: StateFlow<BrowserSettings> =
         prefsRepository.settingsFlow
@@ -798,18 +806,146 @@ class BrowserViewModel(
         val tab = getCurrentTab()
         val nextDesktop = !tab.isDesktopMode
         updateTab(tab.id) { it.copy(isDesktopMode = nextDesktop) }
+        // A site that pins desktop mode keeps that pin in sync with the quick toggle, so the
+        // menu action never silently stops working while an override exists.
+        val host = PerSiteSettings.normalizeHost(tab.url)
+        if (host.isNotEmpty() && siteSettingsFor(host).desktopMode != null) {
+            val synced = siteSettingsFor(host).copy(desktopMode = nextDesktop)
+            perSiteSettingsStore.update(host, synced)
+            _perSiteSettings.update { it + (host to synced) }
+        }
         webViews[tab.id]?.let { wv ->
+            val effective = siteSettingsFor(host).resolve(settings.value, nextDesktop)
             WebViewConfigurator.configure(
                 webView = wv,
                 isIncognito = tab.isIncognito,
                 desktopMode = nextDesktop,
-                javaScriptEnabled = settings.value.javaScriptEnabled,
+                javaScriptEnabled = effective.javaScriptEnabled,
                 blockThirdPartyCookiesIncognito = settings.value.blockThirdPartyCookiesIncognito,
+                textZoomPercent = effective.textZoomPercent,
             )
             if (!tab.isStartPage) wv.reload()
         }
         _statusToast.value = if (nextDesktop) s().toastDesktopEnabled else s().toastMobileEnabled
     }
+
+    // --- Per-site settings (additive overlay over the global settings) ---
+
+    fun siteSettingsFor(value: String?): PerSiteSettings {
+        val host = PerSiteSettings.normalizeHost(value)
+        if (host.isEmpty()) return PerSiteSettings()
+        return _perSiteSettings.value[host] ?: PerSiteSettings()
+    }
+
+    fun setSiteJavaScriptEnabled(
+        host: String?,
+        enabled: Boolean?,
+    ) = updateSiteSettings(host) { it.copy(javaScriptEnabled = enabled) }
+
+    fun setSiteCookiesEnabled(
+        host: String?,
+        enabled: Boolean?,
+    ) = updateSiteSettings(host) { it.copy(cookiesEnabled = enabled) }
+
+    fun setSiteDesktopMode(
+        host: String?,
+        enabled: Boolean?,
+    ) = updateSiteSettings(host) { it.copy(desktopMode = enabled) }
+
+    fun setSiteTextZoomPercent(
+        host: String?,
+        percent: Int?,
+    ) = updateSiteSettings(host) {
+        it.copy(
+            textZoomPercent =
+                percent?.coerceIn(PerSiteSettings.MIN_TEXT_ZOOM, PerSiteSettings.MAX_TEXT_ZOOM),
+        )
+    }
+
+    /** AdBlock is per site through the existing exception rules, kept in sync with the override. */
+    fun setSiteAdBlockEnabled(
+        host: String?,
+        enabled: Boolean?,
+    ) {
+        val normalized = PerSiteSettings.normalizeHost(host)
+        if (normalized.isEmpty()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            if (enabled == false) {
+                repository.addAdBlockRule(normalized, isWhitelist = true)
+            } else {
+                repository.removeAdBlockRuleByPattern(normalized, isWhitelist = true)
+            }
+        }
+        updateSiteSettings(normalized) { it.copy(adBlockEnabled = enabled) }
+    }
+
+    /** Drops every override for the host and returns it to the global settings. */
+    fun resetSiteSettings(host: String?) {
+        val normalized = PerSiteSettings.normalizeHost(host)
+        if (normalized.isEmpty()) return
+        perSiteSettingsStore.clearHost(normalized)
+        _perSiteSettings.update { it - normalized }
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.removeAdBlockRuleByPattern(normalized, isWhitelist = true)
+        }
+        applySiteSettings(normalized, reload = true)
+        _statusToast.value = String.format(s().toastSiteSettingsResetFormat, normalized)
+    }
+
+    private fun updateSiteSettings(
+        host: String?,
+        transform: (PerSiteSettings) -> PerSiteSettings,
+    ) {
+        val normalized = PerSiteSettings.normalizeHost(host)
+        if (normalized.isEmpty()) return
+        val updated = transform(siteSettingsFor(normalized))
+        perSiteSettingsStore.update(normalized, updated)
+        _perSiteSettings.update { current ->
+            if (updated.hasOverrides) current + (normalized to updated) else current - normalized
+        }
+        applySiteSettings(normalized, reload = true)
+    }
+
+    /** Re-applies resolved settings to every live WebView showing [host]. */
+    private fun applySiteSettings(
+        host: String,
+        reload: Boolean,
+    ) {
+        val currentSettings = settings.value
+        _tabs.value.forEach { tab ->
+            if (PerSiteSettings.normalizeHost(tab.url) != host) return@forEach
+            val webView = webViews[tab.id] ?: return@forEach
+            val effective = siteSettingsFor(host).resolve(currentSettings, tab.isDesktopMode)
+            WebViewConfigurator.configure(
+                webView = webView,
+                isIncognito = tab.isIncognito,
+                desktopMode = effective.desktopMode,
+                javaScriptEnabled = effective.javaScriptEnabled,
+                blockThirdPartyCookiesIncognito = currentSettings.blockThirdPartyCookiesIncognito,
+                textZoomPercent = effective.textZoomPercent,
+            )
+            if (reload && tab.id == _activeTabId.value && !tab.isStartPage) {
+                webView.reload()
+            }
+        }
+    }
+
+    private fun expireSiteCookies(
+        webView: WebView,
+        url: String,
+        isIncognito: Boolean,
+    ) {
+        val manager = WebViewConfigurator.cookieManagerForTab(webView, isIncognito) ?: return
+        val header = runCatching { manager.getCookie(url).orEmpty() }.getOrDefault("")
+        PerSiteCookiePolicy.expiryCookies(header).forEach { cookie ->
+            runCatching { manager.setCookie(url, cookie) }
+        }
+    }
+
+    private fun isDesktopForHost(
+        url: String,
+        tabDesktopMode: Boolean,
+    ): Boolean = siteSettingsFor(url).desktopMode ?: tabDesktopMode
 
     // --- Default browser (Wave 2) ---
 
@@ -942,9 +1078,19 @@ class BrowserViewModel(
             }
         }
 
+        // A site with cookies turned off in its per-site settings keeps no session: expire the
+        // cookies it holds as soon as the page settles (WebView has no per-site cookie switch).
+        if (tab != null) {
+            val effective = siteSettingsFor(url).resolve(settings.value, tab.isDesktopMode)
+            if (!effective.cookiesEnabled) {
+                webViews[tabId]?.let { wv -> expireSiteCookies(wv, url, tab.isIncognito) }
+            }
+        }
+
         // Inject Aloha AdBlock cosmetic/popup shield, Media Sniffer, Console Hook, and active Firefox-style Extensions
+        val effectiveAdBlock = siteSettingsFor(url).resolve(settings.value, tab?.isDesktopMode ?: false).adBlockEnabled
         webViews[tabId]?.let { wv ->
-            if (settings.value.adBlockEnabled &&
+            if (effectiveAdBlock &&
                 !AdBlockerEngine.isSiteWhitelisted(
                     runCatching { Uri.parse(url).host }.getOrNull(),
                     customAdRules.value,
@@ -979,7 +1125,11 @@ class BrowserViewModel(
             val platformTab = tab
             val platformCacheKey = tabId + "|platform|" + url
             if (pendingProbedUrls.add(platformCacheKey)) {
-                val ua = WebViewConfigurator.resolveUserAgent(getApplication(), platformTab.isDesktopMode)
+                val ua =
+                    WebViewConfigurator.resolveUserAgent(
+                        getApplication(),
+                        isDesktopForHost(platformTab.url, platformTab.isDesktopMode),
+                    )
                 viewModelScope.launch(Dispatchers.IO) {
                     val detected =
                         mediaSniffer.probePlatformPage(
@@ -1034,6 +1184,8 @@ class BrowserViewModel(
         val tab = _tabs.value.firstOrNull { it.id == tabId }
         val tabUrl = tab?.url.orEmpty()
         val pageHost = if (tabUrl.isNotBlank()) runCatching { Uri.parse(tabUrl).host }.getOrNull() else null
+        val effectiveAdBlock =
+            siteSettingsFor(tabUrl).resolve(settings.value, tab?.isDesktopMode ?: false).adBlockEnabled
         val decision =
             if (isMainFrame) {
                 BlockDecision(false)
@@ -1041,7 +1193,7 @@ class BrowserViewModel(
                 AdBlockerEngine.evaluate(
                     url = requestUrl,
                     pageHost = pageHost,
-                    adBlockEnabled = settings.value.adBlockEnabled,
+                    adBlockEnabled = effectiveAdBlock,
                     trackerBlockEnabled = settings.value.trackerBlockEnabled,
                     customRules = customAdRules.value,
                 )
@@ -1142,7 +1294,11 @@ class BrowserViewModel(
         if (PlatformMediaExtractors.isSupported(tab.url)) {
             val platformCacheKey = tab.id + "|platform|" + tab.url
             if (pendingProbedUrls.add(platformCacheKey)) {
-                val ua = WebViewConfigurator.resolveUserAgent(getApplication(), tab.isDesktopMode)
+                val ua =
+                    WebViewConfigurator.resolveUserAgent(
+                        getApplication(),
+                        isDesktopForHost(tab.url, tab.isDesktopMode),
+                    )
                 viewModelScope.launch(Dispatchers.IO) {
                     val detected =
                         mediaSniffer.probePlatformPage(
@@ -1457,17 +1613,15 @@ class BrowserViewModel(
 
     fun toggleSiteAdBlock(host: String) {
         if (host.isBlank()) return
-        val currentlyWhitelisted = AdBlockerEngine.isSiteWhitelisted(host, customAdRules.value)
-        viewModelScope.launch(Dispatchers.IO) {
-            if (currentlyWhitelisted) {
-                repository.removeAdBlockRuleByPattern(host, isWhitelist = true)
-                _statusToast.value = String.format(s().toastShieldEnabledHostFormat, host)
+        // Whitelisted means the shield is paused, so this toggle turns it back on.
+        val enable = AdBlockerEngine.isSiteWhitelisted(host, customAdRules.value)
+        setSiteAdBlockEnabled(host, enable)
+        _statusToast.value =
+            if (enable) {
+                String.format(s().toastShieldEnabledHostFormat, host)
             } else {
-                repository.addAdBlockRule(host, isWhitelist = true)
-                _statusToast.value = String.format(s().toastShieldPausedHostFormat, host)
+                String.format(s().toastShieldPausedHostFormat, host)
             }
-        }
-        webViews[_activeTabId.value]?.reload()
     }
 
     fun deleteDownload(
@@ -1886,6 +2040,8 @@ class BrowserViewModel(
     fun clearAllBrowsingData() {
         // Clear newly introduced origin grants and transient observed request metadata too.
         SitePermissionStore(getApplication()).clearAll()
+        perSiteSettingsStore.clearAll()
+        _perSiteSettings.value = emptyMap()
         mediaRequestHeaderStore.clearAll()
         val liveList = webViews.values.toList()
         liveList.forEach { wv ->

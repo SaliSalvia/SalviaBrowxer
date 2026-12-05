@@ -1,6 +1,6 @@
 # SalviaBrowxer — وضعیت پیشرفت (Progress)
 
-**آخرین به‌روزرسانی:** 2026-12-05 (اتصال UI: dropdown omnibox، گروه‌بندی/جست‌وجوی تاریخچه، import/export نشانک با SAF)
+**آخرین به‌روزرسانی:** 2026-12-05 (Wave X0 audit: Gap Register + Completeness + perf baseline)
 **مبنا:** `2a140f5` · **شاخه:** `freebuff/wave-0-hygiene`
 
 راهنما: ✅ انجام و **تأییدشده با شاهد** · 🟡 ناقص/محدود · ❌ شروع نشده
@@ -88,7 +88,7 @@ gradle :app:testDebugUnitTest   (پس از افزودن تست‌های characte
 
 | مورد | وضعیت | شاهد |
 |---|---|---|
-| پیشنهاد محلی (history/bookmark/tab) | ✅ | `OmniboxSuggestionProvider` (رتبه‌بندی، dedupe، isolation در Incognito) + 7 تست؛ dropdown در `BrowserTopBar` (testTag `omnibox_suggestions`) با نامزدهای ساخته‌شده در `MainActivity` از تب‌ها/نشانک‌ها/تاریخچه؛ build+tests green |
+| پیشنهاد محلی (history/bookmark/tab) | ✅ | `OmniboxSuggestionProvider` (رتبه‌بندی، dedupe، isolation در Incognito) + 9 تست؛ dropdown در `BrowserTopBar` (testTag `omnibox_suggestions`) با نامزدهای ساخته‌شده در `MainActivity` از تب‌ها/نشانک‌ها/تاریخچه؛ رتبه‌بندی با `derivedStateOf` memoize شده (کلید: query/focus/candidates/incognito) تا هر recomposition دوباره روی تاریخچه اجرا نشود؛ نامزدهای تاریخچه به ۳۰۰ مورد اخیر محدود و URL-dedupe شدند و در Incognito ساخته نمی‌شوند؛ reject ارزان پیش از parse میزبان در provider؛ build+tests green |
 | Engine suggest opt-in، debounce، cache، خاموش در Incognito | ❌ | |
 | Custom search engine (`%s`/OpenSearch)، keyword shortcuts | ✅ | `SearchEngineRegistry` (7 موتور داخلی، `{query}`/`%s`، `g`/`!ddg`، اعتبارسنجی custom) + اتصال در `normalizeInputToUrl` + 10 تست؛ UI مدیریت custom engine ❌ |
 | Voice search | ✅ | `BrowserViewModel.launchVoiceSearch()` با `RecognizerIntent`; رشته‌های fa/en |
@@ -107,7 +107,7 @@ gradle :app:testDebugUnitTest   (پس از افزودن تست‌های characte
 | GPC در کنار DNT | ✅ | `BrowserScripts.privacyHeaders()` → `DNT: 1, Sec-GPC: 1` (قبلاً موجود) |
 | HTTPS-first + interstitial | ✅ | `HttpsUpgradePolicy` (قبلاً موجود و تست‌شده) |
 | مدیریت بنر کوکی | ✅ | `CookieBannerEngine` (CMP selectors + reject text fa/en؛ هرگز accept نمی‌کند) + تنظیم `cookieBannerAutoReject` + تزریق + 7 تست |
-| Per-site settings screen | ❌ | |
+| Per-site settings screen | ✅ | `PerSiteSettings` + `PerSiteSettingsStore` (prefs مستقل `per_site_settings_v1`، بدون تغییر Room؛ `null` = ارث‌بری از تنظیم کلی) با نرمال‌سازی host (`www.`/پورت/اسکیم) + `EffectivePageSettings.resolve` و ۸ تست؛ UI: `PerSiteSettingsSheet` (JavaScript، کوکی، AdBlock، نمای دسکتاپ، بزرگ‌نمایی متن ۵۰–۲۰۰٪، بازنشانی) از دکمهٔ «تنظیمات سایت» در `SiteInfoSheet`؛ اعمال واقعی: `WebViewConfigurator.configure(textZoomPercent)`، `webSettings.textZoom`، JS/UA/desktop از `resolve`، AdBlock از طریق قواعد whitelist موجود، کوکی‌های غیرفعال با `PerSiteCookiePolicy` پس از پایان بارگذاری منقضی می‌شوند (WebView سوییچ per-site برای کوکی ندارد — best-effort مستند) · تأیید روی دستگاه ❌ |
 | DoH برای ترافیک خود اپ (نه WebView) | ❌ | |
 
 ## Wave 4 — Security & WebView health
@@ -164,7 +164,7 @@ gradle :app:testDebugUnitTest   (پس از افزودن تست‌های characte
 | مورد | وضعیت | شاهد |
 |---|---|---|
 | Screenshot (visible/full page)، MHTML/PDF، TTS | ❌ | |
-| Force-dark الگوریتمی + night schedule + per-site desktop | ❌ | |
+| Force-dark الگوریتمی + night schedule + per-site desktop | 🟡 | per-site desktop ✅ (در `PerSiteSettingsSheet` و اعمال UA/چیدمان در `resolve`) · force-dark الگوریتمی و night schedule ❌ |
 | Named browsing profiles (روی multi-profile) | ❌ | |
 | Jalali date | ✅ | `JalaliDate` (تبدیل دوطرفه، کبیسه، ارقام فارسی، نام ماه) + 7 تست · translate و AI summary ❌ |
 | Per-app language (LocaleManager)، onboarding، update check | ❌ | |
@@ -187,3 +187,20 @@ gradle :app:testDebugUnitTest   (پس از افزودن تست‌های characte
 | انتقال `AppStrings.kt` به `values`/`values-fa` | ❌ | |
 | استخراج Gradle modules | ❌ | |
 | GeckoView feasibility spike (فقط ADR) | ❌ | |
+
+---
+
+## Wave X0 — Reality audit & baseline (Part 2)
+
+| مورد | وضعیت | شاهد |
+|---|---|---|
+| Clean build + test | ✅ | `:app:testDebugUnitTest :app:lintDebug :app:assembleDebug` → BUILD SUCCESSFUL · ۲۷۸ تست · ۰ failure · lint ۰ error · APK debug 21.1MB |
+| `docs/GAP_REGISTER.md` | ✅ | تمام موارد Part 1 + §3 seed list + اعداد + parity scorecard |
+| `docs/COMPLETENESS.md` | ✅ | ۱۷ بخش × ۱۰ دروازه · هیچ بخشی Complete نیست |
+| `docs/perf/baseline-2026-12-05.json` | ✅ | سنجه‌های CI قطعی + pending-device |
+| `docs/perf/run-on-device.md` | ✅ | اسکریپت owner برای cold start/jank/RAM/battery/APK |
+| §3 seed list re-verified | ✅ | ۲۹ ردیف در Gap Register §C |
+| Release build | ❌ (blocked) | `my-upload-key.jks` secret CI؛ محلی fail |
+| Behavior change | none | X0 = فقط audit/docs |
+
+**نتیجه:** X0 کامل شد (بدون تغییر رفتار). X1 شروع نشده — منتظر تأیید owner.

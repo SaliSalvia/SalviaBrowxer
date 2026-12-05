@@ -444,12 +444,14 @@ fun WebViewContainer(
                     )
                 }
 
+                val siteEffective = viewModel.siteSettingsFor(tab.url).resolve(settings, tab.isDesktopMode)
                 WebViewConfigurator.configure(
                     webView = targetWebView,
                     isIncognito = tab.isIncognito,
-                    desktopMode = tab.isDesktopMode,
-                    javaScriptEnabled = settings.javaScriptEnabled,
+                    desktopMode = siteEffective.desktopMode,
+                    javaScriptEnabled = siteEffective.javaScriptEnabled,
                     blockThirdPartyCookiesIncognito = settings.blockThirdPartyCookiesIncognito,
+                    textZoomPercent = siteEffective.textZoomPercent,
                 )
             },
         )
@@ -814,13 +816,15 @@ private fun createConfiguredWebView(
     return WebView(context).apply {
         val hostWebView = this
         // AndroidX MULTI_PROFILE must be applied before any WebView API is touched.
+        val siteEffective = viewModel.siteSettingsFor(tab.url).resolve(settings, tab.isDesktopMode)
         val privateProfileReady =
             WebViewConfigurator.configure(
                 webView = this,
                 isIncognito = tab.isIncognito,
-                desktopMode = tab.isDesktopMode,
-                javaScriptEnabled = settings.javaScriptEnabled,
+                desktopMode = siteEffective.desktopMode,
+                javaScriptEnabled = siteEffective.javaScriptEnabled,
                 blockThirdPartyCookiesIncognito = settings.blockThirdPartyCookiesIncognito,
+                textZoomPercent = siteEffective.textZoomPercent,
             )
         if (tab.isIncognito && !privateProfileReady) {
             viewModel.onIncognitoIsolationUnavailable()
@@ -977,7 +981,8 @@ private fun createConfiguredWebView(
                     val url = request?.url?.toString() ?: return false
                     if (url.startsWith("http://") || url.startsWith("https://")) {
                         val pageHost = runCatching { Uri.parse(view?.url.orEmpty()).host }.getOrNull()
-                        if (AdBlockerEngine.shouldBlockAdRedirect(url, pageHost, settings.adBlockEnabled)) {
+                        val effectiveAdBlock = viewModel.siteSettingsFor(view?.url ?: tab.url).resolve(settings, tab.isDesktopMode).adBlockEnabled
+                        if (AdBlockerEngine.shouldBlockAdRedirect(url, pageHost, effectiveAdBlock)) {
                             viewModel.incrementBlockedAd(tabId)
                             return true // Block off-domain ad redirect cleanly like Aloha
                         }
@@ -1259,13 +1264,15 @@ private fun createPopupWebView(
 ): WebView {
     val parentHost = runCatching { Uri.parse(tab.url).host }.getOrNull()
     return WebView(context).apply {
+        val siteEffective = viewModel.siteSettingsFor(tab.url).resolve(settings, tab.isDesktopMode)
         val privateProfileReady =
             WebViewConfigurator.configure(
                 webView = this,
                 isIncognito = tab.isIncognito,
-                desktopMode = tab.isDesktopMode,
-                javaScriptEnabled = settings.javaScriptEnabled,
+                desktopMode = siteEffective.desktopMode,
+                javaScriptEnabled = siteEffective.javaScriptEnabled,
                 blockThirdPartyCookiesIncognito = settings.blockThirdPartyCookiesIncognito,
+                textZoomPercent = siteEffective.textZoomPercent,
             )
         if (tab.isIncognito && !privateProfileReady) {
             viewModel.onIncognitoIsolationUnavailable()
@@ -1277,7 +1284,8 @@ private fun createPopupWebView(
                     request: WebResourceRequest?,
                 ): Boolean {
                     val url = request?.url?.toString() ?: return false
-                    if (AdBlockerEngine.shouldBlockAdRedirect(url, parentHost, settings.adBlockEnabled)) {
+                    val effectiveAdBlock = viewModel.siteSettingsFor(parentHost ?: tab.url).resolve(settings, tab.isDesktopMode).adBlockEnabled
+                    if (AdBlockerEngine.shouldBlockAdRedirect(url, parentHost, effectiveAdBlock)) {
                         viewModel.incrementBlockedAd(tab.id)
                         onClosePopup()
                         return true

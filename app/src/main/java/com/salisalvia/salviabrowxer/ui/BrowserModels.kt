@@ -171,5 +171,6 @@ enum class ActiveSheet {
     DOWNLOADS,
     SETTINGS,
     SITE_INFO,
+    PER_SITE_SETTINGS,
     FIND_IN_PAGE,
 }
