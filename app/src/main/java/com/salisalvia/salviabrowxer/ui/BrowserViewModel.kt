@@ -1673,13 +1673,7 @@ class BrowserViewModel(
 
     fun toggleBookmarkActiveTab() {
         val tab = getCurrentTab()
-        if (tab.isIncognito) {
-            _statusToast.value =
-                getApplication<Application>().getString(
-                    com.salisalvia.salviabrowxer.R.string.incognito_bookmark_blocked,
-                )
-            return
-        }
+        if (rejectIncognitoBookmark(tab)) return
         if (tab.isStartPage || tab.url.isBlank()) return
         val exists = bookmarks.value.any { it.url == tab.url }
         viewModelScope.launch(Dispatchers.IO) {
@@ -1698,9 +1692,20 @@ class BrowserViewModel(
         url: String,
         pinned: Boolean,
     ) {
+        if (rejectIncognitoBookmark(getCurrentTab())) return
         viewModelScope.launch(Dispatchers.IO) {
             repository.addBookmark(title, normalizeInputToUrl(url), pinned = pinned)
         }
+    }
+
+    /** Shows the blocked message and returns true when [tab] must not save bookmarks. */
+    private fun rejectIncognitoBookmark(tab: BrowserTab): Boolean {
+        if (tab.canBookmark) return false
+        _statusToast.value =
+            getApplication<Application>().getString(
+                com.salisalvia.salviabrowxer.R.string.incognito_bookmark_blocked,
+            )
+        return true
     }
 
     fun removeBookmark(id: Long) {

@@ -55,6 +55,18 @@ class MediaRequestHeaderPolicyTest {
     }
 
     @Test
+    fun `diagnostic referer keeps only scheme host port and path`() {
+        val summary =
+            MediaRequestHeaderPolicy.safeSummary(
+                mapOf("Referer" to "https://cdn.example.test:8443/clip/seg-1.m4s?token=secret#frag"),
+            )
+
+        assertTrue(summary.contains("referer: https://cdn.example.test:8443/clip/seg-1.m4s"))
+        assertFalse(summary.contains("token"))
+        assertFalse(summary.contains("frag"))
+    }
+
+    @Test
     fun `control characters oversized values and non origin values are dropped`() {
         val safe =
             MediaRequestHeaderPolicy.sanitize(

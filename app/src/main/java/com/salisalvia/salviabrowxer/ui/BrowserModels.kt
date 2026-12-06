@@ -147,6 +147,10 @@ data class BrowserTab(
     val hasMainMedia: Boolean
         get() = detectedMedia.isNotEmpty()
 
+    /** Private tabs never write bookmarks; the ViewModel refuses the action. */
+    val canBookmark: Boolean
+        get() = !isIncognito
+
     val totalBlockedOnTab: Int
         get() = blockedAdsCount + blockedTrackersCount
 }

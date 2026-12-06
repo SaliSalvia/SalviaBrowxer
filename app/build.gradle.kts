@@ -29,8 +29,8 @@ android {
         applicationId = "com.salisalvia.salviabrowxer"
         minSdk = 24
         targetSdk = 36
-        versionCode = 2
-        versionName = "2.0.0"
+        versionCode = 3
+        versionName = "2.0.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -160,6 +160,8 @@ dependencies {
     androidTestImplementation(libs.androidx.runner)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
     debugImplementation(libs.androidx.compose.ui.tooling)
+    // LeakCanary (P1): memory-leak detection in debug builds only. No-op in release.
+    debugImplementation("com.squareup.leakcanary:leakcanary-android:2.14")
     "ksp"(libs.androidx.room.compiler)
     // "ksp"(libs.moshi.kotlin.codegen)
 }

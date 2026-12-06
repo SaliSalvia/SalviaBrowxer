@@ -1,7 +1,9 @@
 package com.salisalvia.salviabrowxer.engine
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RangeResponseParserTest {
@@ -43,6 +45,30 @@ class RangeResponseParserTest {
         assertNull(RangeResponseParser.parse("bytes 0-0/"))
         assertNull(RangeResponseParser.parse("0-0/1536000"))
         assertNull(RangeResponseParser.parse("bytes abc-def/ghi"))
+    }
+
+    @Test
+    fun `exact range matching requires the requested span and a consistent total`() {
+        assertTrue(RangeResponseParser.isExactRange("bytes 384000-767999/1536000", 384000, 767999))
+        assertTrue(RangeResponseParser.isExactRange(" bytes 0-0/1 ", 0, 0))
+        assertFalse(RangeResponseParser.isExactRange("bytes 384000-767999/1536000", 384000, 767998))
+        assertFalse(RangeResponseParser.isExactRange("bytes 384001-767999/1536000", 384000, 767999))
+        assertFalse(RangeResponseParser.isExactRange("bytes 0-999/1000", 0, 998))
+        assertFalse(RangeResponseParser.isExactRange("bytes 0-99/*", 0, 99))
+        assertFalse(RangeResponseParser.isExactRange("bytes 0-99/50", 0, 99))
+        assertFalse(RangeResponseParser.isExactRange(null, 0, 99))
+    }
+
+    @Test
+    fun `resume matching requires the staged offset and a sane total`() {
+        assertTrue(RangeResponseParser.resumesFrom("bytes 500-999/1000", 500))
+        assertTrue(RangeResponseParser.resumesFrom("bytes 500-999/1000", 500, 1000))
+        assertFalse(RangeResponseParser.resumesFrom("bytes 500-999/1000", 499))
+        assertFalse(RangeResponseParser.resumesFrom("bytes 500-999/1000", 500, 1024))
+        assertFalse(RangeResponseParser.resumesFrom("bytes 500-999/1000", 501))
+        assertFalse(RangeResponseParser.resumesFrom("bytes 100-99/1000", 100))
+        assertFalse(RangeResponseParser.resumesFrom("bytes 500-999/*", 500))
+        assertFalse(RangeResponseParser.resumesFrom(null, 500))
     }
 
     @Test

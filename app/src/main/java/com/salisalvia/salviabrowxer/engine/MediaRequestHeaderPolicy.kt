@@ -128,6 +128,10 @@ object MediaRequestHeaderPolicy {
         injectedHeaderCount: Int,
     ): Boolean = injectedHeaderCount > 0 && responseCode in setOf(400, 403, 406, 415)
 
+    /** Strips query/fragment from a Referer so short-lived tokens are not logged. */
+    private fun redactReferer(value: String): String =
+        value.substringBefore('?').substringBefore('#')
+
     /** Diagnostic-only output preserves the former safe Referer/User-Agent summary; these are not replayed. */
     fun safeSummary(headers: Map<String, String>): String {
         val summary = linkedMapOf<String, String>()
@@ -140,7 +144,11 @@ object MediaRequestHeaderPolicy {
                 normalizedValue.length <= 1024 &&
                 normalizedValue.none { it.code < 0x20 || it.code == 0x7f }
             ) {
-                summary[normalizedName] = normalizedValue
+                // Diagnostics must never echo secrets carried in a query string/fragment
+                // (e.g. short-lived media tokens). Keep only scheme+host+path for Referer.
+                val safeValue =
+                    if (normalizedName == "referer") redactReferer(normalizedValue) else normalizedValue
+                if (safeValue.isNotEmpty()) summary[normalizedName] = safeValue
             }
         }
         return summary.entries.joinToString(" • ") { (name, value) -> "$name: $value" }

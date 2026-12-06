@@ -132,10 +132,9 @@ abstract class BrowserDatabase : RoomDatabase() {
                             BrowserDatabase::class.java,
                             "salvia_browser_db",
                         ).addMigrations(*ALL_MIGRATIONS)
-                        // Version 1 predates the migration history; rebuilding it is the only safe
-                        // path. Explicit migrations above always win for every later version.
-                        .fallbackToDestructiveMigrationFrom(1)
-                        .fallbackToDestructiveMigrationOnDowngrade()
+                        // No destructive fallback: versions 2..8 all have explicit migrations
+                        // and version 1 never shipped. A schema mismatch fails loudly instead of
+                        // silently wiping user data.
                         .addCallback(
                             object : Callback() {
                                 override fun onCreate(db: SupportSQLiteDatabase) {

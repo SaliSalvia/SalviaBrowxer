@@ -38,4 +38,31 @@ object RangeResponseParser {
         val total = match.groupValues[3].toLongOrNull() ?: return null
         return SatisfiedByteRange(start, end, total)
     }
+
+    /** True when [header] covers exactly the inclusive span [start]..[end]. */
+    fun isExactRange(
+        header: String?,
+        start: Long,
+        end: Long,
+    ): Boolean {
+        val range = parse(header) ?: return false
+        return range.start == start && range.end == end && range.totalBytes > end
+    }
+
+    /**
+     * True when [header] resumes exactly at [existingBytes]: the satisfied range starts
+     * there and, when [knownTotalBytes] is positive, agrees with it. Anything else is a
+     * misaligned or partial response and must not be appended to the staged file.
+     */
+    fun resumesFrom(
+        header: String?,
+        existingBytes: Long,
+        knownTotalBytes: Long = 0L,
+    ): Boolean {
+        val range = parse(header) ?: return false
+        return range.start == existingBytes &&
+            range.end >= range.start &&
+            range.totalBytes > range.end &&
+            (knownTotalBytes <= 0L || range.totalBytes == knownTotalBytes)
+    }
 }

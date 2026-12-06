@@ -672,12 +672,16 @@ class MediaDownloadManager(
 
             executeWithProfileCookies(request, sessionCookieManager, allowGlobalCookieFallback).use { response ->
                 val append = existingBytes > 0L && response.code == 206
-                if (existingBytes > 0L && response.code == 206) {
-                    val contentRange = response.header("Content-Range").orEmpty()
-                    if (!contentRange.startsWith("bytes $existingBytes-", ignoreCase = true)) {
-                        throw NonRetryableDownloadException("Unexpected resume Content-Range")
-                    }
-                } else if (!response.isSuccessful) {
+                if (append &&
+                    !RangeResponseParser.resumesFrom(
+                        response.header("Content-Range"),
+                        existingBytes,
+                        knownTotalBytes,
+                    )
+                ) {
+                    throw NonRetryableDownloadException("Unexpected resume Content-Range")
+                }
+                if (!append && !response.isSuccessful) {
                     throw HttpStatusException(response.code)
                 }
                 if (!append) reporter.reset(0L)
@@ -1268,10 +1272,15 @@ class MediaDownloadManager(
                 if (response.isSuccessful) throw NonRetryableDownloadException("HLS byte-range request was not honored")
                 throw HttpStatusException(response.code)
             }
-            val expected = "bytes " + range.offset + "-" + (range.offset + range.length - 1L)
-            if (!response.header("Content-Range").orEmpty().startsWith(expected)) {
-                throw NonRetryableDownloadException("Unexpected HLS Content-Range")
-            }
+            // The satisfied range must cover exactly the requested bytes; a loose match
+            // let a longer or shorter range masquerade as this segment.
+            val exact =
+                RangeResponseParser.isExactRange(
+                    response.header("Content-Range"),
+                    range.offset,
+                    range.offset + range.length - 1L,
+                )
+            if (!exact) throw NonRetryableDownloadException("Unexpected HLS Content-Range")
         }
     }
 
@@ -1503,10 +1512,10 @@ class MediaDownloadManager(
                     .build()
             executeWithProfileCookies(req, sessionCookieManager, allowGlobalCookieFallback).use { resp ->
                 if (resp.code != 206) return@use -1L to false
-                val match =
-                    Regex("^bytes\\s+0-0/(\\d+)$", RegexOption.IGNORE_CASE)
-                        .matchEntire(resp.header("Content-Range").orEmpty()) ?: return@use -1L to false
-                val total = match.groupValues[1].toLongOrNull() ?: return@use -1L to false
+                val parsedRange =
+                    RangeResponseParser.parse(resp.header("Content-Range")) ?: return@use -1L to false
+                if (parsedRange.start != 0L || parsedRange.end != 0L) return@use -1L to false
+                val total = parsedRange.totalBytes
                 val bodySize = resp.body?.let { readCapped(it, 1024L).size } ?: return@use -1L to false
                 if (bodySize != 1) return@use -1L to false
                 total to (total > 0L)
@@ -1757,7 +1766,7 @@ class MediaDownloadManager(
                 }
                 val append =
                     existing > 0L && resp.code == 206 &&
-                        resp.header("Content-Range").orEmpty().startsWith("bytes $existing-", ignoreCase = true)
+                        RangeResponseParser.resumesFrom(resp.header("Content-Range"), existing)
                 if (!append && !resp.isSuccessful) throw HttpStatusException(resp.code)
                 if (!append && resp.code == 206) throw NonRetryableDownloadException("Unexpected partial response")
                 val body = resp.body ?: throw IOException("Empty response body")
