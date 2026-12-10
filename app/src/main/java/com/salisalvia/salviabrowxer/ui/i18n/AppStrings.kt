@@ -349,7 +349,12 @@ data class AppStrings(
         } else {
             when (ext.id) {
                 "ext_dark_reader_pro" -> if (isPersian) "Dark Reader Pro (حالت شب هوشمند)" else "Dark Reader Pro (Smart Night Mode)"
-                "ext_ublock_script_shield" -> if (isPersian) "uBlock Script Shield (محافظ پاپ‌آپ و ضد تبلیغ)" else "uBlock Script Shield (Popup & Ad Shield)"
+                "ext_ublock_script_shield" ->
+                    if (isPersian) {
+                        "uBlock Script Shield (محافظ پاپ‌آپ و ضد تبلیغ)"
+                    } else {
+                        "uBlock Script Shield (Popup & Ad Shield)"
+                    }
                 "ext_video_ad_skipper" -> if (isPersian) "Video Ad Auto-Skipper (رد خودکار تبلیغ ویدیویی)" else "Video Ad Auto-Skipper"
                 "ext_force_copy" -> if (isPersian) "Force Copy & Context Menu (آزادسازی کپی متن)" else "Force Copy & Context Menu"
                 "ext_video_speed" -> if (isPersian) "Video Speed Controller (کنترلر سرعت پخش)" else "Video Speed Controller"
@@ -570,7 +575,9 @@ val EnglishStrings =
         rescanMediaDesc = "Rescan media",
         closeDesc = "Close",
         noMediaTitle = "No main video detected on this page yet",
-        noMediaBody = "Start playing the video on the page; the floating bubble lights up as soon as MP4, HLS, or DASH streams are captured while short ad clips are filtered out.",
+        noMediaBody =
+            "Start playing the video on the page; the floating bubble lights up as soon as " +
+                "MP4, HLS, or DASH streams are captured while short ad clips are filtered out.",
         deepRescanButton = "Deep Rescan Page",
         mainVideoBadge = "Main Page Video",
         selectQualityLabel = "Select Download Quality:",
@@ -579,7 +586,9 @@ val EnglishStrings =
         downloadWithQualityFormat = "Download (%s)",
         unknownSize = "Unknown",
         qualitiesCountFormat = "%d qualities",
-        mseReferenceNotice = "This player exposes a browser-managed MSE/blob reference, not a direct media URL. Download is unavailable for this item.",
+        mseReferenceNotice =
+            "This player exposes a browser-managed MSE/blob reference, not a direct media URL. " +
+                "Download is unavailable for this item.",
         liveMediaReferenceNotice = "A live media reference was detected. Live-stream capture is not supported by this download path yet.",
         unavailableMediaSourceNotice = "A downloadable HTTP(S) media source could not be verified for this item.",
         extensionsTitle = "Extensions (Add-ons)",
@@ -745,7 +754,9 @@ val EnglishStrings =
                 externalAppOpen = "Open",
                 externalAppFailed = "No app can open this link",
                 toastLinkCopied = "Link copied",
-                extAllSitesWarning = "This script will run on every website you visit and can read and change their content, including signed-in pages. Only install code you trust, or restrict the match pattern.",
+                extAllSitesWarning =
+                    "This script will run on every website you visit and can read and change their content, " +
+                        "including signed-in pages. Only install code you trust, or restrict the match pattern.",
                 toastNotificationsDenied = "Notifications are off: download progress will only show inside the app",
                 toastOpenFileFailed = "No app can open this file",
                 toastPopupBlocked = "Popup blocked: a direct user gesture is required.",
@@ -782,7 +793,7 @@ val EnglishStrings =
                 toastBookmarksExported = "Bookmarks exported",
                 toastLibraryIoFailed = "Could not read or write that file",
                 webPermissionTitle = "Website permission request",
-                webPermissionBodyFormat = "%1$s access is requested by %2$s. Continue only if you trust this site.",
+                webPermissionBodyFormat = "%1\$s access is requested by %2\$s. Continue only if you trust this site.",
                 webPermissionCamera = "Camera",
                 webPermissionMicrophone = "Microphone",
                 webPermissionCameraMicrophone = "Camera and microphone",
@@ -867,7 +878,9 @@ val PersianStrings =
         rescanMediaDesc = "اسکن مجدد مدیا",
         closeDesc = "بستن",
         noMediaTitle = "هنوز ویدیوی اصلی در این صفحه شناسایی نشده است",
-        noMediaBody = "پخش ویدیو را در صفحه شروع کنید؛ حباب دانلود به محض تشخیص استریم (MP4 / HLS / DASH) روشن می‌شود و کلیپ‌های تبلیغاتی کوتاه نادیده گرفته می‌شوند.",
+        noMediaBody =
+            "پخش ویدیو را در صفحه شروع کنید؛ حباب دانلود به محض تشخیص استریم (MP4 / HLS / DASH) " +
+                "روشن می‌شود و کلیپ‌های تبلیغاتی کوتاه نادیده گرفته می‌شوند.",
         deepRescanButton = "اسکن عمیق مجدد صفحه",
         mainVideoBadge = "ویدیو اصلی صفحه",
         selectQualityLabel = "انتخاب کیفیت دانلود:",
@@ -876,7 +889,9 @@ val PersianStrings =
         downloadWithQualityFormat = "دانلود (%s)",
         unknownSize = "نامشخص",
         qualitiesCountFormat = "%d کیفیت",
-        mseReferenceNotice = "این پخش‌کننده فقط یک ارجاع داخلی MSE/Blob ارائه کرده و نشانی مستقیم فایل در دسترس نیست؛ دانلود این مورد ممکن نیست.",
+        mseReferenceNotice =
+            "این پخش‌کننده فقط یک ارجاع داخلی MSE/Blob ارائه کرده و نشانی مستقیم فایل در دسترس نیست؛ " +
+                "دانلود این مورد ممکن نیست.",
         liveMediaReferenceNotice = "ارجاع به جریان زنده شناسایی شد؛ دریافت جریان زنده در مسیر دانلود فعلی پشتیبانی نمی‌شود.",
         unavailableMediaSourceNotice = "نشانی قابل‌تأیید HTTP(S) برای دانلود این مدیا در دسترس نیست.",
         extensionsTitle = "افزونه‌ها (Add-ons)",
@@ -1042,7 +1057,10 @@ val PersianStrings =
                 externalAppOpen = "باز کردن",
                 externalAppFailed = "هیچ برنامه‌ای قادر به باز کردن این پیوند نیست",
                 toastLinkCopied = "پیوند کپی شد",
-                extAllSitesWarning = "این اسکریپت روی همه وب‌سایت‌هایی که باز می‌کنید اجرا می‌شود و می‌تواند محتوای آن‌ها (حتی صفحات واردشده به حساب) را بخواند و تغییر دهد. فقط کدی را نصب کنید که به آن اعتماد دارید، یا الگوی تطبیق را محدود کنید.",
+                extAllSitesWarning =
+                    "این اسکریپت روی همه وب‌سایت‌هایی که باز می‌کنید اجرا می‌شود و می‌تواند محتوای آن‌ها " +
+                        "(حتی صفحات واردشده به حساب) را بخواند و تغییر دهد. فقط کدی را نصب کنید که به آن اعتماد دارید، " +
+                        "یا الگوی تطبیق را محدود کنید.",
                 toastNotificationsDenied = "اعلان‌ها خاموش است؛ پیشرفت دانلود فقط داخل برنامه نمایش داده می‌شود",
                 toastOpenFileFailed = "هیچ برنامه‌ای قادر به باز کردن این فایل نیست",
                 toastPopupBlocked = "پنجره پاپ‌آپ مسدود شد: نیاز به اقدام مستقیم کاربر است.",
@@ -1079,7 +1097,7 @@ val PersianStrings =
                 toastBookmarksExported = "نشانک‌ها برون‌ریزی شدند",
                 toastLibraryIoFailed = "خواندن یا نوشتن این فایل ممکن نشد",
                 webPermissionTitle = "درخواست دسترسی وب‌سایت",
-                webPermissionBodyFormat = "وب‌سایت %2$s درخواست دسترسی به %1$s را دارد. فقط در صورت اعتماد به این وب‌سایت ادامه دهید.",
+                webPermissionBodyFormat = "وب‌سایت %2\$s درخواست دسترسی به %1\$s را دارد. فقط در صورت اعتماد به این وب‌سایت ادامه دهید.",
                 webPermissionCamera = "دوربین",
                 webPermissionMicrophone = "میکروفون",
                 webPermissionCameraMicrophone = "دوربین و میکروفون",
