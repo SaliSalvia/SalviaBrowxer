@@ -1,10 +1,12 @@
 package com.salisalvia.salviabrowxer
 
 import android.Manifest
+import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -171,6 +173,17 @@ fun SalviaBrowserApp(viewModel: BrowserViewModel) {
     val isBookmarked = !activeTab.isStartPage && bookmarks.any { it.url == activeTab.url }
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
+
+    // Incognito hardening: keep screenshots/recents from capturing private content when enabled.
+    val hasIncognitoTabs = tabs.any { it.isIncognito }
+    LaunchedEffect(hasIncognitoTabs, settings.incognitoSecureScreen) {
+        val window = (context as? Activity)?.window ?: return@LaunchedEffect
+        if (hasIncognitoTabs && settings.incognitoSecureScreen) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        } else {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        }
+    }
 
     // Local-only omnibox candidates: the current profile's tabs, bookmarks and history.
     // Incognito tabs are only offered to incognito omniboxes so the private session never leaks.

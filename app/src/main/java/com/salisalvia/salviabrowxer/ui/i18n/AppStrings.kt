@@ -81,6 +81,7 @@ data class AppStrings(
     val blockedCountFormat: String,
     val tabActiveLabel: String,
     val tabHibernatedLabel: String,
+    val tabRecentlyClosedTitle: String,
     // Media Downloader Sheet
     val mediaDetectorTitle: String,
     val mediaDetectorSubtitle: String,
@@ -292,10 +293,15 @@ data class AppStrings(
     val startProtectionActive: String get() = extra.startProtectionActive
     val bookmarksEmptyTitle: String get() = extra.bookmarksEmptyTitle
     val bookmarksEmptySubtitle: String get() = extra.bookmarksEmptySubtitle
+    val bookmarksSearchPlaceholder: String get() = extra.bookmarksSearchPlaceholder
+    val bookmarksFolderBackAction: String get() = extra.bookmarksFolderBackAction
+    val bookmarksFolderItemsFormat: String get() = extra.bookmarksFolderItemsFormat
+
     // Wave 2 — omnibox suggestions
     val omniboxHistoryDesc: String get() = extra.omniboxHistoryDesc
     val omniboxBookmarkDesc: String get() = extra.omniboxBookmarkDesc
     val omniboxOpenTabDesc: String get() = extra.omniboxOpenTabDesc
+
     // Wave 5 — library wiring (history search/grouping, bookmark import/export)
     val historySearchPlaceholder: String get() = extra.historySearchPlaceholder
     val historyTodayLabel: String get() = extra.historyTodayLabel
@@ -455,6 +461,9 @@ data class AppStringsExtra(
     val startProtectionActive: String,
     val bookmarksEmptyTitle: String,
     val bookmarksEmptySubtitle: String,
+    val bookmarksSearchPlaceholder: String,
+    val bookmarksFolderBackAction: String,
+    val bookmarksFolderItemsFormat: String,
     // Wave 2 — omnibox suggestions
     val omniboxHistoryDesc: String,
     val omniboxBookmarkDesc: String,
@@ -539,6 +548,7 @@ val EnglishStrings =
         blockedCountFormat = "%d blocked",
         tabActiveLabel = "Active",
         tabHibernatedLabel = "Low RAM",
+        tabRecentlyClosedTitle = "Recently closed",
         mediaDetectorTitle = "Smart Video & Media Detector",
         mediaDetectorSubtitle = "Auto-filters pre-roll ads • Main page video prioritized",
         rescanMediaDesc = "Rescan media",
@@ -741,6 +751,9 @@ val EnglishStrings =
                 startProtectionActive = "Active",
                 bookmarksEmptyTitle = "No bookmarks yet",
                 bookmarksEmptySubtitle = "Bookmark important pages to keep them close.",
+                bookmarksSearchPlaceholder = "Search bookmarks",
+                bookmarksFolderBackAction = "Back",
+                bookmarksFolderItemsFormat = "%d items",
                 omniboxHistoryDesc = "From history",
                 omniboxBookmarkDesc = "Bookmark",
                 omniboxOpenTabDesc = "Open tab",
@@ -824,6 +837,7 @@ val PersianStrings =
         blockedCountFormat = "%d مسدود",
         tabActiveLabel = "فعال",
         tabHibernatedLabel = "کم‌مصرف",
+        tabRecentlyClosedTitle = "به‌تازگی بسته‌شده",
         mediaDetectorTitle = "تشخیص هوشمند ویدیو و مدیا",
         mediaDetectorSubtitle = "فیلتر خودکار کلیپ‌های تبلیغاتی پیش از ویدیو • اولویت با ویدیو اصلی",
         rescanMediaDesc = "اسکن مجدد مدیا",
@@ -1026,6 +1040,9 @@ val PersianStrings =
                 startProtectionActive = "فعال",
                 bookmarksEmptyTitle = "هنوز نشانکی نداری",
                 bookmarksEmptySubtitle = "صفحه‌های مهم را نشانک کن تا همیشه دم دست باشند.",
+                bookmarksSearchPlaceholder = "جست‌وجو در نشانک‌ها",
+                bookmarksFolderBackAction = "بازگشت",
+                bookmarksFolderItemsFormat = "%d مورد",
                 omniboxHistoryDesc = "از تاریخچه",
                 omniboxBookmarkDesc = "نشانک",
                 omniboxOpenTabDesc = "تب باز",

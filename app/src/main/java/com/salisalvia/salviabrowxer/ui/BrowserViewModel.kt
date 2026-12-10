@@ -27,17 +27,17 @@ import com.salisalvia.salviabrowxer.data.local.TabSessionEntity
 import com.salisalvia.salviabrowxer.data.local.ThemePreference
 import com.salisalvia.salviabrowxer.engine.AdBlockerEngine
 import com.salisalvia.salviabrowxer.engine.BlockCategory
-import com.salisalvia.salviabrowxer.engine.BookmarkIo
-import com.salisalvia.salviabrowxer.engine.BookmarkNode
-import com.salisalvia.salviabrowxer.engine.FlatBookmark
 import com.salisalvia.salviabrowxer.engine.BlockDecision
 import com.salisalvia.salviabrowxer.engine.BlockedStatsAccumulator
+import com.salisalvia.salviabrowxer.engine.BookmarkIo
+import com.salisalvia.salviabrowxer.engine.BookmarkNode
 import com.salisalvia.salviabrowxer.engine.BridgeGuard
 import com.salisalvia.salviabrowxer.engine.BrowserScripts
 import com.salisalvia.salviabrowxer.engine.CookieBannerEngine
 import com.salisalvia.salviabrowxer.engine.DirectDownloadRequestPolicy
 import com.salisalvia.salviabrowxer.engine.DownloadRuntime
 import com.salisalvia.salviabrowxer.engine.ExtensionEngine
+import com.salisalvia.salviabrowxer.engine.FlatBookmark
 import com.salisalvia.salviabrowxer.engine.HttpsUpgradePolicy
 import com.salisalvia.salviabrowxer.engine.MediaRequestHeaderPolicy
 import com.salisalvia.salviabrowxer.engine.MediaRequestHeaderStore
@@ -936,7 +936,7 @@ class BrowserViewModel(
         }
 
         // Only save history in Normal tabs (strictly skipped in Incognito!)
-        if (tab != null && !tab.isIncognito) {
+        if (tab != null && tab.canRecordHistory) {
             viewModelScope.launch(Dispatchers.IO) {
                 repository.recordHistory(resolvedTitle, url)
             }

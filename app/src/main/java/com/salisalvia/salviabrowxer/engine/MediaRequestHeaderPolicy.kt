@@ -129,8 +129,7 @@ object MediaRequestHeaderPolicy {
     ): Boolean = injectedHeaderCount > 0 && responseCode in setOf(400, 403, 406, 415)
 
     /** Strips query/fragment from a Referer so short-lived tokens are not logged. */
-    private fun redactReferer(value: String): String =
-        value.substringBefore('?').substringBefore('#')
+    private fun redactReferer(value: String): String = value.substringBefore('?').substringBefore('#')
 
     /** Diagnostic-only output preserves the former safe Referer/User-Agent summary; these are not replayed. */
     fun safeSummary(headers: Map<String, String>): String {

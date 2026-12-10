@@ -238,7 +238,7 @@ fun TabSwitcherScreen(
                             .padding(horizontal = 16.dp, vertical = 8.dp),
                 ) {
                     Text(
-                        text = "Recently closed",
+                        text = s.tabRecentlyClosedTitle,
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
