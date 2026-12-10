@@ -176,7 +176,8 @@ jobs:
           exit 1
 
       - name: Build Signed Release APK (if secrets configured)
-        if: ${{ github.event_name == 'push' && env.HAS_RELEASE_SIGNING == 'true' }}
+        # Internal PRs are eligible for the same signed candidate as pushes; fork PRs are not.
+        if: ${{ env.HAS_RELEASE_SIGNING == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
         env:
           RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
