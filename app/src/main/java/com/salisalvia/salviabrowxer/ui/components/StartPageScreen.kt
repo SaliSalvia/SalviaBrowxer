@@ -58,6 +58,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -114,7 +115,21 @@ fun StartPageScreen(
     val searchSurface = if (isDark) SalviaTokens.Colors.Surface2 else MaterialTheme.colorScheme.surfaceVariant
 
     var searchText by rememberSaveable { mutableStateOf("") }
+    var pendingSearchNavigation by remember { mutableStateOf<String?>(null) }
     var entrancePlayed by rememberSaveable { mutableStateOf(false) }
+
+    // Let Compose finish the focus-loss/layout frame before replacing this screen with WebView.
+    // Navigating synchronously from the BasicTextField IME/click callback can detach its focused
+    // LayoutNode while the focus and press animations are still being applied.
+    LaunchedEffect(pendingSearchNavigation) {
+        val destination = pendingSearchNavigation ?: return@LaunchedEffect
+        runAfterNextComposeFrame {
+            if (pendingSearchNavigation == destination) {
+                pendingSearchNavigation = null
+                onNavigate(destination)
+            }
+        }
+    }
     var entranceStage by rememberSaveable { mutableIntStateOf(if (reduceMotion) 9 else 0) }
     val speedDialItems =
         remember(bookmarks) {
@@ -237,11 +252,15 @@ fun StartPageScreen(
                     textColor = primaryText,
                     hintColor = secondaryText,
                     onSubmit = {
-                        if (searchText.isNotBlank()) {
-                            focusManager.clearFocus()
-                            onNavigate(searchText)
+                        val destination = searchText.trim()
+                        if (destination.isNotEmpty() && pendingSearchNavigation == null) {
+                            // Clear focus now, but defer the screen transition until the next
+                            // Compose frame has committed the focus change.
+                            focusManager.clearFocus(force = true)
+                            pendingSearchNavigation = destination
                         }
                     },
+                    isSubmitting = pendingSearchNavigation != null,
                 )
             }
         }
@@ -399,6 +418,12 @@ fun StartPageScreen(
     }
 }
 
+/** Executes navigation only after Compose has had a frame to apply pending focus/layout changes. */
+internal suspend fun runAfterNextComposeFrame(action: () -> Unit) {
+    withFrameNanos { }
+    action()
+}
+
 @Composable
 private fun StartEntrance(
     visible: Boolean,
@@ -457,6 +482,7 @@ private fun StartSearchField(
     textColor: Color,
     hintColor: Color,
     onSubmit: () -> Unit,
+    isSubmitting: Boolean,
 ) {
     val s = LocalAppStrings.current
     var focused by remember { mutableStateOf(false) }
@@ -506,7 +532,11 @@ private fun StartSearchField(
                     }
                     inner()
                 }
-                IconButton(onClick = onSubmit, modifier = Modifier.size(48.dp)) {
+                IconButton(
+                    onClick = onSubmit,
+                    enabled = !isSubmitting,
+                    modifier = Modifier.size(48.dp).testTag("start_page_search_submit"),
+                ) {
                     Box(
                         modifier =
                             Modifier
