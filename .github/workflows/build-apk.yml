@@ -101,7 +101,7 @@ jobs:
       - name: Run tests, static analysis, Android Lint, R8 and debug build
         run: |
           set -o pipefail
-          ./gradlew --continue \
+          ./gradlew --continue --no-daemon --console=plain \
             :app:testDebugUnitTest \
             :app:detekt \
             :app:ktlintCheck \
@@ -110,8 +110,9 @@ jobs:
             :app:lintDebug \
             :app:assembleDebug \
             :app:minifyReleaseWithR8 \
-            :app:dependencyInsight --dependency androidx.activity:activity-compose --configuration debugRuntimeClasspath \
-            --no-daemon --console=plain 2>&1 | tee gradle-quality.log
+            :app:dependencyInsight \
+            --dependency=androidx.activity:activity-compose \
+            --configuration=debugRuntimeClasspath 2>&1 | tee gradle-quality.log
 
       - name: Report compiler and test failures
         if: failure()
