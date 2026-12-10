@@ -311,6 +311,14 @@ data class AppStrings(
     val toastBookmarksImportedFormat: String get() = extra.toastBookmarksImportedFormat
     val toastBookmarksExported: String get() = extra.toastBookmarksExported
     val toastLibraryIoFailed: String get() = extra.toastLibraryIoFailed
+    val webPermissionTitle: String get() = extra.webPermissionTitle
+    val webPermissionBodyFormat: String get() = extra.webPermissionBodyFormat
+    val webPermissionCamera: String get() = extra.webPermissionCamera
+    val webPermissionMicrophone: String get() = extra.webPermissionMicrophone
+    val webPermissionCameraMicrophone: String get() = extra.webPermissionCameraMicrophone
+    val webPermissionLocation: String get() = extra.webPermissionLocation
+    val webPermissionAllow: String get() = extra.webPermissionAllow
+    val webPermissionDeny: String get() = extra.webPermissionDeny
 
     fun devToolsTabLabel(tab: DevToolsTab): String =
         when (tab) {
@@ -477,6 +485,14 @@ data class AppStringsExtra(
     val toastBookmarksImportedFormat: String,
     val toastBookmarksExported: String,
     val toastLibraryIoFailed: String,
+    val webPermissionTitle: String,
+    val webPermissionBodyFormat: String,
+    val webPermissionCamera: String,
+    val webPermissionMicrophone: String,
+    val webPermissionCameraMicrophone: String,
+    val webPermissionLocation: String,
+    val webPermissionAllow: String,
+    val webPermissionDeny: String,
 )
 
 val EnglishStrings =
@@ -765,6 +781,14 @@ val EnglishStrings =
                 toastBookmarksImportedFormat = "%d bookmarks imported",
                 toastBookmarksExported = "Bookmarks exported",
                 toastLibraryIoFailed = "Could not read or write that file",
+                webPermissionTitle = "Website permission request",
+                webPermissionBodyFormat = "%1$s access is requested by %2$s. Continue only if you trust this site.",
+                webPermissionCamera = "Camera",
+                webPermissionMicrophone = "Microphone",
+                webPermissionCameraMicrophone = "Camera and microphone",
+                webPermissionLocation = "Location",
+                webPermissionAllow = "Allow",
+                webPermissionDeny = "Deny",
             ),
     )
 
@@ -1054,6 +1078,14 @@ val PersianStrings =
                 toastBookmarksImportedFormat = "%d نشانک درون‌ریزی شد",
                 toastBookmarksExported = "نشانک‌ها برون‌ریزی شدند",
                 toastLibraryIoFailed = "خواندن یا نوشتن این فایل ممکن نشد",
+                webPermissionTitle = "درخواست دسترسی وب‌سایت",
+                webPermissionBodyFormat = "وب‌سایت %2$s درخواست دسترسی به %1$s را دارد. فقط در صورت اعتماد به این وب‌سایت ادامه دهید.",
+                webPermissionCamera = "دوربین",
+                webPermissionMicrophone = "میکروفون",
+                webPermissionCameraMicrophone = "دوربین و میکروفون",
+                webPermissionLocation = "موقعیت مکانی",
+                webPermissionAllow = "اجازه دادن",
+                webPermissionDeny = "رد کردن",
             ),
     )
 
