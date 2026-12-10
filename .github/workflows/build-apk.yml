@@ -2,9 +2,9 @@ name: Build SalviaBrowxer APK
 
 on:
   push:
-    # Feature branches build too: the release-hygiene gates (lint, tests) are only useful if a
-    # branch gets a verdict before it is merged.
-    branches: [ main, master, 'freebuff/**', 'integration/**', 'fix/**', 'feature/**', 'feat/**' ]
+    # Long-lived integration branches are checked on push. Pull requests from any branch
+    # into main/master receive the same release-hygiene gates without duplicate push builds.
+    branches: [ main, master, 'freebuff/**', 'integration/**' ]
     tags: [ 'v*' ]
   pull_request:
     branches: [ main, master ]
