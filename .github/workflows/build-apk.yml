@@ -214,11 +214,17 @@ jobs:
 
       - name: Verify signed Release APK for version tags
         if: startsWith(github.ref, 'refs/tags/v')
-        run: test -s dist/SalviaBrowxer-release.apk
+        run: |
+          set -euo pipefail
+          RELEASE_APK="dist/SalviaBrowxer-release.apk"
+          APKSIGNER="$ANDROID_HOME/build-tools/36.1.0/apksigner"
+          test -s "$RELEASE_APK"
+          test -x "$APKSIGNER"
+          "$APKSIGNER" verify --verbose --print-certs "$RELEASE_APK"
 
       - name: Publish GitHub Release on Tag
         if: ${{ startsWith(github.ref, 'refs/tags/v') && env.HAS_RELEASE_SIGNING == 'true' }}
         uses: softprops/action-gh-release@v3
         with:
-          files: dist/*.apk
+          files: dist/SalviaBrowxer-release.apk
           generate_release_notes: true
