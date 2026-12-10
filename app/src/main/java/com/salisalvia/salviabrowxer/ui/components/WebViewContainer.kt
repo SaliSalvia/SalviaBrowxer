@@ -174,7 +174,10 @@ private class WebViewUiCallbackBridge {
         if (handler == null) callback.onReceiveValue(null) else handler(callback)
     }
 
-    fun onSslWarning(url: String, handler: SslErrorHandler) {
+    fun onSslWarning(
+        url: String,
+        handler: SslErrorHandler,
+    ) {
         val callback = handlers?.onSslWarning
         if (callback == null) handler.cancel() else callback(url, handler)
     }
@@ -189,7 +192,10 @@ private class WebViewUiCallbackBridge {
         if (callback == null) pending.result.cancel() else callback(pending)
     }
 
-    fun onRequestWebPermission(request: PermissionRequest, currentUrl: String?) {
+    fun onRequestWebPermission(
+        request: PermissionRequest,
+        currentUrl: String?,
+    ) {
         val callback = handlers?.onRequestWebPermission
         if (callback == null) request.deny() else callback(request, currentUrl)
     }
@@ -211,7 +217,10 @@ private class WebViewUiCallbackBridge {
         handlers?.onCancelGeolocation?.invoke()
     }
 
-    fun onEnterFullscreen(view: View, callback: WebChromeClient.CustomViewCallback) {
+    fun onEnterFullscreen(
+        view: View,
+        callback: WebChromeClient.CustomViewCallback,
+    ) {
         val handler = handlers?.onEnterFullscreen
         if (handler == null) callback.onCustomViewHidden() else handler(view, callback)
     }
@@ -220,7 +229,10 @@ private class WebViewUiCallbackBridge {
         handlers?.onExitFullscreen?.invoke()
     }
 
-    fun onExternalIntent(intent: Intent, label: String) {
+    fun onExternalIntent(
+        intent: Intent,
+        label: String,
+    ) {
         handlers?.onExternalIntent?.invoke(intent, label)
     }
 
@@ -228,22 +240,31 @@ private class WebViewUiCallbackBridge {
         handlers?.onPageContextMenu?.invoke(target)
     }
 
-    fun onOpenPopup(message: Message, isUserGesture: Boolean, openerUrl: String?): Boolean =
-        handlers?.onOpenPopup?.invoke(message, isUserGesture, openerUrl) ?: false
+    fun onOpenPopup(
+        message: Message,
+        isUserGesture: Boolean,
+        openerUrl: String?,
+    ): Boolean = handlers?.onOpenPopup?.invoke(message, isUserGesture, openerUrl) ?: false
 }
 
 private object WebViewUiCallbackBridgeRegistry {
     private val bridges = WeakHashMap<WebView, WebViewUiCallbackBridge>()
 
     @Synchronized
-    fun attach(webView: WebView, handlers: WebViewUiHandlers): WebViewUiCallbackBridge {
+    fun attach(
+        webView: WebView,
+        handlers: WebViewUiHandlers,
+    ): WebViewUiCallbackBridge {
         val bridge = bridges.getOrPut(webView) { WebViewUiCallbackBridge() }
         bridge.update(handlers)
         return bridge
     }
 
     @Synchronized
-    fun update(webView: WebView, handlers: WebViewUiHandlers) {
+    fun update(
+        webView: WebView,
+        handlers: WebViewUiHandlers,
+    ) {
         val bridge = bridges.getOrPut(webView) { WebViewUiCallbackBridge() }
         bridge.update(handlers)
     }
@@ -252,7 +273,6 @@ private object WebViewUiCallbackBridgeRegistry {
     fun clear(webView: WebView) {
         bridges[webView]?.clear()
     }
-
 }
 
 @Composable
@@ -1126,7 +1146,13 @@ private fun createConfiguredWebView(
                     val url = request?.url?.toString() ?: return false
                     if (url.startsWith("http://") || url.startsWith("https://")) {
                         val pageHost = runCatching { Uri.parse(view?.url.orEmpty()).host }.getOrNull()
-                        if (AdBlockerEngine.shouldBlockAdRedirect(url, pageHost, viewModel.settings.value.adBlockEnabled)) {
+                        if (
+                        AdBlockerEngine.shouldBlockAdRedirect(
+                            url,
+                            pageHost,
+                            viewModel.settings.value.adBlockEnabled,
+                        )
+                    ) {
                             viewModel.incrementBlockedAd(tabId)
                             return true // Block off-domain ad redirect cleanly like Aloha
                         }
@@ -1151,8 +1177,10 @@ private fun createConfiguredWebView(
                             runCatching { candidate.resolveActivity(pm) != null }.getOrDefault(false)
                         }
                     when (decision) {
-                        is ExternalIntentPolicy.Decision.LoadInBrowser -> view?.let { viewModel.loadUrlWithPrivacy(it, decision.url) }
-                        is ExternalIntentPolicy.Decision.LaunchExternal -> uiBridge.onExternalIntent(decision.intent, decision.targetLabel)
+                        is ExternalIntentPolicy.Decision.LoadInBrowser ->
+                            view?.let { viewModel.loadUrlWithPrivacy(it, decision.url) }
+                        is ExternalIntentPolicy.Decision.LaunchExternal ->
+                            uiBridge.onExternalIntent(decision.intent, decision.targetLabel)
                         ExternalIntentPolicy.Decision.Block -> Unit
                     }
                     return true
@@ -1311,7 +1339,16 @@ private fun createConfiguredWebView(
                     result: JsPromptResult?,
                 ): Boolean {
                     if (result == null) return false
-                    uiBridge.onRequestJsDialog(PendingJsDialog("prompt", url.orEmpty(), message.orEmpty(), defaultValue.orEmpty(), result, result))
+                    uiBridge.onRequestJsDialog(
+                        PendingJsDialog(
+                            kind = "prompt",
+                            origin = url.orEmpty(),
+                            message = message.orEmpty(),
+                            defaultValue = defaultValue.orEmpty(),
+                            result = result,
+                            promptResult = result,
+                        ),
+                    )
                     return true
                 }
 
@@ -1429,7 +1466,13 @@ private fun createPopupWebView(
                         runCatching {
                             Uri.parse(currentOpenerUrl.ifBlank { parentUrl }).host
                         }.getOrNull() ?: initialParentHost
-                    if (AdBlockerEngine.shouldBlockAdRedirect(url, parentHost, viewModel.settings.value.adBlockEnabled)) {
+                    if (
+                        AdBlockerEngine.shouldBlockAdRedirect(
+                            url,
+                            parentHost,
+                            viewModel.settings.value.adBlockEnabled,
+                        )
+                    ) {
                         viewModel.incrementBlockedAd(tab.id)
                         onClosePopup()
                         return true
