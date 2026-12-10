@@ -69,11 +69,17 @@ jobs:
       - name: Install required Android SDK packages
         run: |
           yes | sdkmanager --licenses > /dev/null || true
-          sdkmanager --install "platform-tools" "platforms;android-36.1" "build-tools;36.1.0"
+          # The project compiles against API 37 and targets API 36. API 37.0 is
+          # published by sdkmanager under the versioned folder android-37.0.
+          sdkmanager --install "platform-tools" "platforms;android-37.0" "platforms;android-36.1" "build-tools;36.1.0"
+          # Keep the canonical android-37 path available for tools that still resolve
+          # compileSdk 37 by the major-only hash string.
+          if [ -d "$SDK/platforms/android-37.0" ] && [ ! -e "$SDK/platforms/android-37" ]; then
+            ln -s android-37.0 "$SDK/platforms/android-37"
+          fi
           sdkmanager --list_installed
 
-      # The committed wrapper pins Gradle 9.3.1 together with its distribution
-      # checksum, so CI runs ./gradlew instead of installing a Gradle version.
+      # The committed wrapper pins Gradle 9.9.3 and verifies its distribution checksum.
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
 
@@ -157,6 +163,12 @@ jobs:
           cp app/build/outputs/apk/debug/app-debug.apk dist/SalviaBrowxer-debug.apk
           ls -lh dist
 
+      - name: Require signing secrets for version tags
+        if: ${{ startsWith(github.ref, 'refs/tags/v') && env.HAS_RELEASE_SIGNING != 'true' }}
+        run: |
+          echo "::error::Version tags require configured release signing secrets; refusing to publish a debug APK as a release."
+          exit 1
+
       - name: Build Signed Release APK (if secrets configured)
         if: ${{ github.event_name == 'push' && env.HAS_RELEASE_SIGNING == 'true' }}
         env:
@@ -180,6 +192,15 @@ jobs:
             echo "OK: $apk ($(stat -c%s "$apk") bytes)"
           done
 
+      - name: Upload Release Mapping
+        if: always() && hashFiles('app/build/outputs/mapping/release/mapping.txt') != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: SalviaBrowxer-release-mapping
+          path: app/build/outputs/mapping/release/mapping.txt
+          if-no-files-found: warn
+          retention-days: 90
+
       - name: Upload APK Artifact
         # Always publish whatever APKs were built, so a failing later step does
         # not throw away an installable build.
@@ -188,12 +209,22 @@ jobs:
         with:
           name: SalviaBrowxer-APK
           path: dist/*.apk
-          if-no-files-found: error
+          if-no-files-found: warn
           retention-days: 30
 
-      - name: Publish GitHub Release on Tag
+      - name: Verify signed Release APK for version tags
         if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          set -euo pipefail
+          RELEASE_APK="dist/SalviaBrowxer-release.apk"
+          APKSIGNER="$ANDROID_HOME/build-tools/36.1.0/apksigner"
+          test -s "$RELEASE_APK"
+          test -x "$APKSIGNER"
+          "$APKSIGNER" verify --verbose --print-certs "$RELEASE_APK"
+
+      - name: Publish GitHub Release on Tag
+        if: ${{ startsWith(github.ref, 'refs/tags/v') && env.HAS_RELEASE_SIGNING == 'true' }}
         uses: softprops/action-gh-release@v3
         with:
-          files: dist/*.apk
+          files: dist/SalviaBrowxer-release.apk
           generate_release_notes: true
