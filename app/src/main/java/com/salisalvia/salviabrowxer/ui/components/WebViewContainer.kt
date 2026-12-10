@@ -244,7 +244,8 @@ private class WebViewUiCallbackBridge {
         message: Message,
         isUserGesture: Boolean,
         openerUrl: String?,
-    ): Boolean = handlers?.onOpenPopup?.invoke(message, isUserGesture, openerUrl) ?: false
+    ): Boolean =
+        handlers?.onOpenPopup?.invoke(message, isUserGesture, openerUrl) ?: false
 }
 
 private object WebViewUiCallbackBridgeRegistry {
