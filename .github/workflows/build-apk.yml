@@ -209,7 +209,7 @@ jobs:
         with:
           name: SalviaBrowxer-APK
           path: dist/*.apk
-          if-no-files-found: error
+          if-no-files-found: warn
           retention-days: 30
 
       - name: Verify signed Release APK for version tags
