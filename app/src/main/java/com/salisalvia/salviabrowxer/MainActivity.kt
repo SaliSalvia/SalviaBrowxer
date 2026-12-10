@@ -87,6 +87,14 @@ class MainActivity : ComponentActivity() {
         handleIncomingIntent(intent)
     }
 
+    override fun onDestroy() {
+        // Compose disposal clears Activity-bound WebView callbacks first. The retained
+        // ViewModel then snapshots and destroys WebViews so no instance keeps this Activity.
+        val recreating = isChangingConfigurations
+        super.onDestroy()
+        if (recreating) viewModel.releaseWebViewsForActivityRecreation()
+    }
+
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
         viewModel.onTrimMemory(level)
