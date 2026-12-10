@@ -4,7 +4,7 @@ on:
   push:
     # Feature branches build too: the release-hygiene gates (lint, tests) are only useful if a
     # branch gets a verdict before it is merged.
-    branches: [ main, master, 'freebuff/**', 'integration/**' ]
+    branches: [ main, master, 'freebuff/**', 'integration/**', 'fix/**', 'feature/**', 'feat/**' ]
     tags: [ 'v*' ]
   pull_request:
     branches: [ main, master ]
@@ -144,6 +144,17 @@ jobs:
           path: |
             app/build/reports/kover/reportDebug.xml
             app/build/reports/kover/htmlDebug
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Upload static analysis reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # upload-artifact v7
+        with:
+          name: SalviaBrowxer-quality-reports
+          path: |
+            app/build/reports/detekt/
+            app/build/reports/ktlint/
           if-no-files-found: warn
           retention-days: 30
 
