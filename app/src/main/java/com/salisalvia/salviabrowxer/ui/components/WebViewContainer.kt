@@ -38,6 +38,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import android.widget.Toast
+import androidx.annotation.StringRes
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -92,6 +93,8 @@ import androidx.core.content.ContextCompat
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
+import java.util.Locale
+import java.util.WeakHashMap
 import com.salisalvia.salviabrowxer.R
 import com.salisalvia.salviabrowxer.data.local.BrowserSettings
 import com.salisalvia.salviabrowxer.engine.AdBlockerEngine
@@ -128,7 +131,7 @@ private data class PendingJsDialog(
 private data class PendingWebPermission(
     val tabId: String,
     val origin: String,
-    val descriptionResId: Int,
+    @StringRes val descriptionResId: Int,
     val androidPermissions: List<String>,
     val resources: List<String> = emptyList(),
     val permissionRequest: PermissionRequest? = null,
@@ -136,6 +139,119 @@ private data class PendingWebPermission(
     val onGrant: (Set<String>) -> Unit,
     val onDeny: () -> Unit,
 )
+
+private data class WebViewUiHandlers(
+    val onShowFileChooser: (ValueCallback<Array<Uri>>) -> Unit,
+    val onSslWarning: (String, SslErrorHandler) -> Unit,
+    val onRequestHttpAuth: (PendingHttpAuth) -> Unit,
+    val onRequestJsDialog: (PendingJsDialog) -> Unit,
+    val onRequestWebPermission: (PermissionRequest, String?) -> Unit,
+    val onRequestGeolocation: (String, String?, GeolocationPermissions.Callback) -> Unit,
+    val onCancelWebPermission: (PermissionRequest) -> Unit,
+    val onCancelGeolocation: () -> Unit,
+    val onEnterFullscreen: (View, WebChromeClient.CustomViewCallback) -> Unit,
+    val onExitFullscreen: () -> Unit,
+    val onExternalIntent: (Intent, String) -> Unit,
+    val onPageContextMenu: (PageContextTarget) -> Unit,
+    val onOpenPopup: (Message, Boolean, String?) -> Boolean,
+)
+
+private class WebViewUiCallbackBridge {
+    @Volatile
+    private var handlers: WebViewUiHandlers? = null
+
+    fun update(value: WebViewUiHandlers) {
+        handlers = value
+    }
+
+    fun clear() {
+        handlers = null
+    }
+
+    fun onShowFileChooser(callback: ValueCallback<Array<Uri>>) {
+        val handler = handlers?.onShowFileChooser
+        if (handler == null) callback.onReceiveValue(null) else handler(callback)
+    }
+
+    fun onSslWarning(url: String, handler: SslErrorHandler) {
+        val callback = handlers?.onSslWarning
+        if (callback == null) handler.cancel() else callback(url, handler)
+    }
+
+    fun onRequestHttpAuth(pending: PendingHttpAuth) {
+        val callback = handlers?.onRequestHttpAuth
+        if (callback == null) pending.handler.cancel() else callback(pending)
+    }
+
+    fun onRequestJsDialog(pending: PendingJsDialog) {
+        val callback = handlers?.onRequestJsDialog
+        if (callback == null) pending.result.cancel() else callback(pending)
+    }
+
+    fun onRequestWebPermission(request: PermissionRequest, currentUrl: String?) {
+        val callback = handlers?.onRequestWebPermission
+        if (callback == null) request.deny() else callback(request, currentUrl)
+    }
+
+    fun onRequestGeolocation(
+        origin: String,
+        currentUrl: String?,
+        callback: GeolocationPermissions.Callback,
+    ) {
+        val handler = handlers?.onRequestGeolocation
+        if (handler == null) callback.invoke(origin, false, false) else handler(origin, currentUrl, callback)
+    }
+
+    fun onCancelWebPermission(request: PermissionRequest) {
+        handlers?.onCancelWebPermission?.invoke(request)
+    }
+
+    fun onCancelGeolocation() {
+        handlers?.onCancelGeolocation?.invoke()
+    }
+
+    fun onEnterFullscreen(view: View, callback: WebChromeClient.CustomViewCallback) {
+        val handler = handlers?.onEnterFullscreen
+        if (handler == null) callback.onCustomViewHidden() else handler(view, callback)
+    }
+
+    fun onExitFullscreen() {
+        handlers?.onExitFullscreen?.invoke()
+    }
+
+    fun onExternalIntent(intent: Intent, label: String) {
+        handlers?.onExternalIntent?.invoke(intent, label)
+    }
+
+    fun onPageContextMenu(target: PageContextTarget) {
+        handlers?.onPageContextMenu?.invoke(target)
+    }
+
+    fun onOpenPopup(message: Message, isUserGesture: Boolean, openerUrl: String?): Boolean =
+        handlers?.onOpenPopup?.invoke(message, isUserGesture, openerUrl) ?: false
+}
+
+private object WebViewUiCallbackBridgeRegistry {
+    private val bridges = WeakHashMap<WebView, WebViewUiCallbackBridge>()
+
+    @Synchronized
+    fun attach(webView: WebView, handlers: WebViewUiHandlers): WebViewUiCallbackBridge {
+        val bridge = bridges.getOrPut(webView) { WebViewUiCallbackBridge() }
+        bridge.update(handlers)
+        return bridge
+    }
+
+    @Synchronized
+    fun update(webView: WebView, handlers: WebViewUiHandlers) {
+        val bridge = bridges.getOrPut(webView) { WebViewUiCallbackBridge() }
+        bridge.update(handlers)
+    }
+
+    @Synchronized
+    fun clear(webView: WebView) {
+        bridges[webView]?.clear()
+    }
+}
 
 @Composable
 fun WebViewContainer(
@@ -218,9 +334,23 @@ fun WebViewContainer(
 
     DisposableEffect(tab.id) {
         onDispose {
-            dismissPopup()
+            pendingFileCallback?.onReceiveValue(null)
+            pendingFileCallback = null
+            sslWarning?.handler?.cancel()
+            sslWarning = null
+            pendingHttpAuth?.handler?.cancel()
+            pendingHttpAuth = null
+            pendingJsDialog?.result?.cancel()
+            pendingJsDialog = null
             pendingWebPermission?.onDeny?.invoke()
             pendingWebPermission = null
+            fullscreenCallback?.onCustomViewHidden()
+            fullscreenCallback = null
+            fullscreenView = null
+            pendingExternalIntent = null
+            pageContextTarget = null
+            dismissPopup()
+            viewModel.getWebView(tab.id)?.let(WebViewUiCallbackBridgeRegistry::clear)
         }
     }
 
@@ -618,13 +748,20 @@ fun WebViewContainer(
                     pending.onDeny()
                     pendingWebPermission = null
                 },
-                title = { Text(stringResource(R.string.web_permission_title)) },
+                title = { Text(s.webPermissionTitle) },
                 text = {
                     Text(
                         String.format(
-                            stringResource(R.string.web_permission_body_format),
-                            stringResource(pending.descriptionResId),
-                            pending.origin,
+                            Locale.ROOT,
+                            s.webPermissionBodyFormat,
+                            when (pending.descriptionResId) {
+                                R.string.web_permission_camera -> s.webPermissionCamera
+                                R.string.web_permission_microphone -> s.webPermissionMicrophone
+                                R.string.web_permission_camera_microphone -> s.webPermissionCameraMicrophone
+                                R.string.web_permission_location -> s.webPermissionLocation
+                                else -> error("Unsupported web permission label resource")
+                            },
+                            "\u2068${pending.origin}\u2069",
                         ),
                     )
                 },
@@ -634,7 +771,7 @@ fun WebViewContainer(
                             permissionLauncher.launch(pending.androidPermissions.toTypedArray())
                         },
                     ) {
-                        Text(stringResource(R.string.web_permission_allow))
+                        Text(s.webPermissionAllow)
                     }
                 },
                 dismissButton = {
@@ -644,7 +781,7 @@ fun WebViewContainer(
                             pendingWebPermission = null
                         },
                     ) {
-                        Text(stringResource(R.string.web_permission_deny))
+                        Text(s.webPermissionDeny)
                     }
                 },
             )
