@@ -327,6 +327,7 @@ fun WebViewContainer(
                 popup.onPause()
                 popup.stopLoading()
                 popup.loadUrl("about:blank")
+                (popup.parent as? ViewGroup)?.removeView(popup)
                 popup.removeAllViews()
                 popup.destroy()
             }
@@ -336,6 +337,9 @@ fun WebViewContainer(
 
     DisposableEffect(tab.id) {
         onDispose {
+            // Detach the callback bridge first so teardown callbacks cannot mutate
+            // state owned by a composition that is already being disposed.
+            viewModel.getWebView(tab.id)?.let(WebViewUiCallbackBridgeRegistry::clear)
             pendingFileCallback?.onReceiveValue(null)
             pendingFileCallback = null
             sslWarning?.handler?.cancel()
@@ -352,7 +356,6 @@ fun WebViewContainer(
             pendingExternalIntent = null
             pageContextTarget = null
             dismissPopup()
-            viewModel.getWebView(tab.id)?.let(WebViewUiCallbackBridgeRegistry::clear)
         }
     }
 
