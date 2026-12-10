@@ -2,6 +2,7 @@ package com.salisalvia.salviabrowxer.ui.components
 
 import androidx.compose.runtime.MonotonicFrameClock
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -10,6 +11,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class StartPageNavigationFrameTest {
+    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun `navigation callback waits for the next compose frame`() = runTest {
         val frameClock = ManualFrameClock()
