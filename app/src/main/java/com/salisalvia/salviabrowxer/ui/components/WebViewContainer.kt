@@ -367,7 +367,6 @@ fun WebViewContainer(
             pendingFileCallback = null
         }
 
-
     val uiHandlers =
         WebViewUiHandlers(
             onShowFileChooser = { callback ->
