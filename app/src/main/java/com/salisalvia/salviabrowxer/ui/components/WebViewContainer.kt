@@ -231,7 +231,7 @@ private class WebViewUiCallbackBridge {
         handlers?.onOpenPopup?.invoke(message, isUserGesture, openerUrl) ?: false
 }
 
-private object WebViewUiCallbackBridgeRegistry {
+internal object WebViewUiCallbackBridgeRegistry {
     private val bridges = WeakHashMap<WebView, WebViewUiCallbackBridge>()
 
     @Synchronized
@@ -250,6 +250,16 @@ private object WebViewUiCallbackBridgeRegistry {
     @Synchronized
     fun clear(webView: WebView) {
         bridges[webView]?.clear()
+    }
+
+    /**
+     * Permanently removes a bridge when its WebView is destroyed and can never be reused.
+     * [clear] is intentionally non-destructive because a hibernated-but-live WebView keeps
+     * the same bridge instance in its clients and will receive updated handlers when resumed.
+     */
+    @Synchronized
+    fun dispose(webView: WebView) {
+        bridges.remove(webView)?.clear()
     }
 }
 
