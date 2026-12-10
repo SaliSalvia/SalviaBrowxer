@@ -106,6 +106,7 @@ import com.salisalvia.salviabrowxer.engine.WebPermissionPolicy
 import com.salisalvia.salviabrowxer.engine.WebViewConfigurator
 import com.salisalvia.salviabrowxer.ui.BrowserTab
 import com.salisalvia.salviabrowxer.ui.BrowserViewModel
+import com.salisalvia.salviabrowxer.ui.WebViewCallbackDisposer
 import com.salisalvia.salviabrowxer.ui.i18n.LocalAppStrings
 
 private data class PendingSslWarning(
@@ -252,19 +253,6 @@ private object WebViewUiCallbackBridgeRegistry {
         bridges[webView]?.clear()
     }
 
-    /**
-     * Permanently removes a bridge when its WebView is destroyed and can never be reused.
-     * [clear] is intentionally non-destructive because a hibernated-but-live WebView keeps
-     * the same bridge instance in its clients and will receive updated handlers when resumed.
-     */
-    @Synchronized
-    fun dispose(webView: WebView) {
-        bridges.remove(webView)?.clear()
-    }
-}
-
-internal fun disposeWebViewUiCallbackBridge(webView: WebView) {
-    WebViewUiCallbackBridgeRegistry.dispose(webView)
 }
 
 @Composable
@@ -971,6 +959,7 @@ private fun createConfiguredWebView(
     return WebView(context).apply {
         val hostWebView = this
         val uiBridge = WebViewUiCallbackBridgeRegistry.attach(this, uiHandlers)
+        WebViewCallbackDisposer.register(this) { uiBridge.clear() }
         // AndroidX MULTI_PROFILE must be applied before any WebView API is touched.
         val privateProfileReady =
             WebViewConfigurator.configure(
