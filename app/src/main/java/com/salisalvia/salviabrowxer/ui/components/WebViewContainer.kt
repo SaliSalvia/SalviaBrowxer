@@ -231,7 +231,7 @@ private class WebViewUiCallbackBridge {
         handlers?.onOpenPopup?.invoke(message, isUserGesture, openerUrl) ?: false
 }
 
-internal object WebViewUiCallbackBridgeRegistry {
+private object WebViewUiCallbackBridgeRegistry {
     private val bridges = WeakHashMap<WebView, WebViewUiCallbackBridge>()
 
     @Synchronized
@@ -261,6 +261,10 @@ internal object WebViewUiCallbackBridgeRegistry {
     fun dispose(webView: WebView) {
         bridges.remove(webView)?.clear()
     }
+}
+
+internal fun disposeWebViewUiCallbackBridge(webView: WebView) {
+    WebViewUiCallbackBridgeRegistry.dispose(webView)
 }
 
 @Composable
