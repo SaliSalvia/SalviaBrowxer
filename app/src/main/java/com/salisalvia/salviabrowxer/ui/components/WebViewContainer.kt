@@ -38,9 +38,9 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import android.widget.Toast
-import androidx.annotation.StringRes
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -93,8 +93,6 @@ import androidx.core.content.ContextCompat
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
-import java.util.Locale
-import java.util.WeakHashMap
 import com.salisalvia.salviabrowxer.R
 import com.salisalvia.salviabrowxer.data.local.BrowserSettings
 import com.salisalvia.salviabrowxer.engine.AdBlockerEngine
@@ -108,6 +106,8 @@ import com.salisalvia.salviabrowxer.ui.BrowserTab
 import com.salisalvia.salviabrowxer.ui.BrowserViewModel
 import com.salisalvia.salviabrowxer.ui.WebViewCallbackDisposer
 import com.salisalvia.salviabrowxer.ui.i18n.LocalAppStrings
+import java.util.Locale
+import java.util.WeakHashMap
 
 private data class PendingSslWarning(
     val url: String,
