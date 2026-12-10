@@ -13,13 +13,15 @@ import org.junit.Test
 class StartPageNavigationFrameTest {
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
-    fun `navigation callback waits for the next compose frame`() = runTest {
+    fun `navigation callback waits for the next compose frame`() =
+        runTest {
         val frameClock = ManualFrameClock()
         var navigated = false
 
-        val navigation = launch(frameClock) {
-            runAfterNextComposeFrame { navigated = true }
-        }
+        val navigation =
+            launch(frameClock) {
+                runAfterNextComposeFrame { navigated = true }
+            }
 
         runCurrent()
         assertFalse("Navigation must not run in the input callback frame", navigated)
