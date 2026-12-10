@@ -15,22 +15,22 @@ class StartPageNavigationFrameTest {
     @Test
     fun `navigation callback waits for the next compose frame`() =
         runTest {
-        val frameClock = ManualFrameClock()
-        var navigated = false
+            val frameClock = ManualFrameClock()
+            var navigated = false
 
-        val navigation =
-            launch(frameClock) {
-                runAfterNextComposeFrame { navigated = true }
-            }
+            val navigation =
+                launch(frameClock) {
+                    runAfterNextComposeFrame { navigated = true }
+                }
 
-        runCurrent()
-        assertFalse("Navigation must not run in the input callback frame", navigated)
+            runCurrent()
+            assertFalse("Navigation must not run in the input callback frame", navigated)
 
-        frameClock.sendFrame()
-        navigation.join()
+            frameClock.sendFrame()
+            navigation.join()
 
-        assertTrue("Navigation should run after the next Compose frame", navigated)
-    }
+            assertTrue("Navigation should run after the next Compose frame", navigated)
+        }
 
     private class ManualFrameClock : MonotonicFrameClock {
         private val nextFrame = CompletableDeferred<Long>()
