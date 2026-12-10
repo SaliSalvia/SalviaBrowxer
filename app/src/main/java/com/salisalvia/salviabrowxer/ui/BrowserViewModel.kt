@@ -50,6 +50,7 @@ import com.salisalvia.salviabrowxer.engine.SitePermissionStore
 import com.salisalvia.salviabrowxer.engine.TabRetentionPolicy
 import com.salisalvia.salviabrowxer.engine.UrlInputNormalizer
 import com.salisalvia.salviabrowxer.engine.WebViewConfigurator
+import com.salisalvia.salviabrowxer.ui.components.WebViewUiCallbackBridgeRegistry
 import com.salisalvia.salviabrowxer.ui.i18n.AppStrings
 import com.salisalvia.salviabrowxer.ui.i18n.stringsFor
 import kotlinx.coroutines.Dispatchers
@@ -306,6 +307,7 @@ class BrowserViewModel(
 
     private fun hibernateWebView(tabId: String) {
         val wv = webViews.remove(tabId) ?: return
+        WebViewUiCallbackBridgeRegistry.dispose(wv)
         runCatching {
             val bundle = Bundle()
             if (wv.saveState(bundle) != null) {
@@ -596,6 +598,7 @@ class BrowserViewModel(
 
     private fun destroyWebView(tabId: String) {
         webViews.remove(tabId)?.apply {
+            WebViewUiCallbackBridgeRegistry.dispose(this)
             onPause()
             stopLoading()
             loadUrl("about:blank")
@@ -688,6 +691,7 @@ class BrowserViewModel(
         crashed: Boolean,
     ) {
         if (webViews[tabId] === view) webViews.remove(tabId)
+        WebViewUiCallbackBridgeRegistry.dispose(view)
         runCatching {
             (view.parent as? android.view.ViewGroup)?.removeView(view)
             view.destroy()
