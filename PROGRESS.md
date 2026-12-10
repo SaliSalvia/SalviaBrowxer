@@ -1,6 +1,6 @@
 # SalviaBrowxer — وضعیت پیشرفت (Progress)
 
-**آخرین به‌روزرسانی:** 2026-12-05 (اتصال UI: dropdown omnibox، گروه‌بندی/جست‌وجوی تاریخچه، import/export نشانک با SAF)
+**آخرین به‌روزرسانی:** 2026-12-09 (آماده‌سازی ریلیز 2.0.2: بیلد release با R8، lint بدون خطا، رفع رشتهٔ سخت‌کدشده در تب‌ها)
 **مبنا:** `2a140f5` · **شاخه:** `freebuff/wave-0-hygiene`
 
 راهنما: ✅ انجام و **تأییدشده با شاهد** · 🟡 ناقص/محدود · ❌ شروع نشده
@@ -28,7 +28,21 @@
 | به‌روزرسانی OkHttp و Compose BOM | ❌ | PR جدا؛ ارتقای major بدون تأیید رفتار و تست دستگاه پذیرفته نیست |
 | Characterization tests | 🟡 | موجود: `TabRetentionPolicyTest`، `MseNetworkAttributionPolicyTest`، `DirectDownloadRequestPolicyTest`، `DownloadRecoveryPolicyTest`، `WebPermissionPolicyTest`، `BrowserEnginesTest` (OAuth redirect). **افزوده:** `HistoryRetentionCharacterizationTest` (سقف ۳۰۰ + ترتیب newest-first) و `UserAgentCharacterizationTest` (بدون `; wv)` و بدون `Version/4.0`). شکاف باقی: گارد Incognito→History/Bookmark فقط در کد است و تست ندارد |
 
-### آخرین اجرای محلی (2026-12-04)
+### آخرین اجرای محلی (2026-12-09، نسخه 2.0.2 / versionCode 4)
+
+```text
+./gradlew :app:assembleDebug :app:testDebugUnitTest :app:detekt :app:ktlintCheck
+  → BUILD SUCCESSFUL (exit 0)
+
+KEYSTORE_PATH=<keystore موقت تست> ./gradlew :app:assembleRelease :app:lintDebug
+  → BUILD SUCCESSFUL in 5m 15s (exit 0)
+  → app/build/outputs/apk/release/app-release.apk (3,589,995 bytes، R8 فعال)
+  → lint severity="Error" count = 0 · warnings = 88
+```
+
+> یادداشت: keystore واقعی upload در محیط محلی نبود؛ برای بررسی مسیر release یک keystore موقت در `/tmp` ساخته شد و در مخزن قرار نگرفت. امضای ریلیز واقعی در CI با secretها انجام می‌شود.
+
+### اجرای پیشین (2026-12-04)
 
 ```text
 ./gradlew --version
@@ -125,8 +139,8 @@ gradle :app:testDebugUnitTest   (پس از افزودن تست‌های characte
 
 | مورد | وضعیت | شاهد |
 |---|---|---|
-| پوشه‌های Bookmark (tree) | ✅ | `BookmarkEntity.parentId/isFolder`; `BookmarkDao.getRootBookmarks/getBookmarksInFolder`; `BrowserRepository.createBookmarkFolder()`; migration v7→v8; compile+tests green |
-| Bookmark import/export (Netscape/JSON) | 🟡 | `BookmarkIo` (export/parse Netscape با پوشه، JSON lossless، HTML escaping، `buildTree` برای ردیف‌های Room) + 10 تست؛ دکمه‌های import/export در `BookmarksSheet` با SAF (`CreateDocument`/`OpenDocument`) و درون‌ریزی سلسله‌مراتبی پوشه‌ها · جست‌وجوی بوکمارک ❌ |
+| پوشه‌های Bookmark (tree) | ✅ | `BookmarkEntity.parentId/isFolder`; `BookmarkDao.getRootBookmarks/getBookmarksInFolder`; `BrowserRepository.createBookmarkFolder()`; migration v7→v8؛ `BookmarkFolders` (childrenOf/folderPath/bookmarkCount بدون نوع Android) + 6 تست؛ `BookmarksSheet` پوشه‌ها را نشان می‌دهد، با کلیک باز می‌شوند، breadcrumb و دکمهٔ بازگشت دارند |
+| Bookmark import/export (Netscape/JSON) | 🟡 | `BookmarkIo` (export/parse Netscape با پوشه، JSON lossless، HTML escaping، `buildTree` برای ردیف‌های Room) + 10 تست؛ دکمه‌های import/export در `BookmarksSheet` با SAF (`CreateDocument`/`OpenDocument`) و درون‌ریزی سلسله‌مراتبی پوشه‌ها؛ فیلد جست‌وجو در `BookmarksSheet` (testTag `bookmarks_search_field`، فیلتر روی عنوان/URL) |
 | History: گروه‌بندی روز، حذف بازه‌ای، جست‌وجو | ✅ | `HistoryGrouping` (گروه‌بندی روزانهٔ timezone-aware، Today/Yesterday، جست‌وجو، topHosts، range) + 8 تست؛ `HistorySheet` اکنون با فیلد جست‌وجو (testTag `history_search_field`) و سرفصل‌های روز (امروز/دیروز/تاریخ) نمایش می‌دهد · حذف بازه‌ای در UI ❌ |
 | Reading list + offline pages (`saveWebArchive`) | ❌ | |
 | Downloads UI کامل (filter/search/rename/open-with/SAF) | 🟡 | بابل و رکوردها موجود |

@@ -26,6 +26,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Bookmark
@@ -37,6 +38,7 @@ import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.FileUpload
+import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.OpenInNew
@@ -86,6 +88,7 @@ import com.salisalvia.salviabrowxer.data.local.HistoryEntity
 import com.salisalvia.salviabrowxer.data.local.SearchEngine
 import com.salisalvia.salviabrowxer.data.local.StartupBehavior
 import com.salisalvia.salviabrowxer.data.local.ThemePreference
+import com.salisalvia.salviabrowxer.engine.BookmarkFolders
 import com.salisalvia.salviabrowxer.engine.HistoryGrouping
 import com.salisalvia.salviabrowxer.ui.BrowserTab
 import com.salisalvia.salviabrowxer.ui.i18n.LocalAppStrings
@@ -310,6 +313,7 @@ fun DownloadsSheet(
     }
 }
 
+@Suppress("CyclomaticComplexMethod", "FunctionNaming", "LongMethod")
 @Composable
 fun BookmarksSheet(
     bookmarks: List<BookmarkEntity>,
@@ -320,9 +324,36 @@ fun BookmarksSheet(
     onImportBookmarks: () -> Unit = {},
     onDismiss: () -> Unit,
 ) {
-    BackHandler(onBack = onDismiss)
     val s = LocalAppStrings.current
     var showAddDialog by remember { mutableStateOf(false) }
+    var query by remember { mutableStateOf("") }
+    var folderId by remember { mutableStateOf<Long?>(null) }
+    val path = remember(bookmarks, folderId) { BookmarkFolders.folderPath(bookmarks, folderId) }
+    // Search is pure and offline: it filters the loaded list only and always covers every folder.
+    val searchResults =
+        remember(bookmarks, query) {
+            val trimmed = query.trim()
+            if (trimmed.isEmpty()) {
+                emptyList()
+            } else {
+                bookmarks.filter {
+                    !it.isFolder &&
+                        (
+                            it.title.contains(trimmed, ignoreCase = true) ||
+                                it.url.contains(trimmed, ignoreCase = true)
+                        )
+                }
+            }
+        }
+    val isSearching = query.trim().isNotEmpty()
+    val visibleItems = if (isSearching) searchResults else BookmarkFolders.childrenOf(bookmarks, folderId)
+    BackHandler {
+        if (folderId != null) {
+            folderId = path.getOrNull(path.size - 2)?.id
+        } else {
+            onDismiss()
+        }
+    }
 
     FullSheetScaffold(
         title = String.format(s.bookmarksTitleFormat, bookmarks.size),
@@ -349,39 +380,125 @@ fun BookmarksSheet(
                 subtitle = s.bookmarksEmptySubtitle,
             )
         } else {
-            LazyColumn(
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.fillMaxSize(),
-            ) {
-                items(bookmarks, key = { it.id }) { bm ->
-                    Box(
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .then(glassCardModifier(cornerRadius = 16.dp))
-                                .clickable {
-                                    onOpenUrl(bm.url)
-                                    onDismiss()
-                                },
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(bm.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(
-                                    bm.url,
-                                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
+            Column(modifier = Modifier.fillMaxSize()) {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    singleLine = true,
+                    label = { Text(s.bookmarksSearchPlaceholder) },
+                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                    trailingIcon = {
+                        if (query.isNotEmpty()) {
+                            IconButton(onClick = { query = "" }) {
+                                Icon(Icons.Default.Close, contentDescription = s.clearUrlDesc)
                             }
-                            IconButton(onClick = { onDeleteBookmark(bm.id) }) {
-                                Icon(Icons.Default.Delete, contentDescription = s.removeBookmarkDesc)
+                        }
+                    },
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 8.dp)
+                            .testTag("bookmarks_search_field"),
+                )
+
+                if (path.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        IconButton(onClick = { folderId = path.getOrNull(path.size - 2)?.id }) {
+                            Icon(
+                                Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = s.bookmarksFolderBackAction,
+                            )
+                        }
+                        Text(
+                            text = path.joinToString(" / ") { it.title },
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+
+                if (visibleItems.isEmpty()) {
+                    EmptyStateBox(
+                        icon = Icons.Default.Bookmark,
+                        title = s.bookmarksEmptyTitle,
+                        subtitle = s.bookmarksEmptySubtitle,
+                    )
+                } else {
+                    LazyColumn(
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.fillMaxSize(),
+                    ) {
+                        items(visibleItems, key = { it.id }) { bm ->
+                            Box(
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .then(glassCardModifier(cornerRadius = 16.dp))
+                                        .clickable {
+                                            if (bm.isFolder) {
+                                                query = ""
+                                                folderId = bm.id
+                                            } else {
+                                                onOpenUrl(bm.url)
+                                                onDismiss()
+                                            }
+                                        },
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    if (bm.isFolder) {
+                                        Icon(
+                                            Icons.Default.Folder,
+                                            contentDescription = null,
+                                            tint = ElectricCyan,
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                        Spacer(modifier = Modifier.width(10.dp))
+                                    }
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            bm.title,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            text =
+                                                if (bm.isFolder) {
+                                                    String.format(
+                                                        s.bookmarksFolderItemsFormat,
+                                                        BookmarkFolders.bookmarkCount(bookmarks, bm.id),
+                                                    )
+                                                } else {
+                                                    bm.url
+                                                },
+                                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily),
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    if (bm.isFolder) {
+                                        Text(
+                                            "\u203a",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    } else {
+                                        IconButton(onClick = { onDeleteBookmark(bm.id) }) {
+                                            Icon(Icons.Default.Delete, contentDescription = s.removeBookmarkDesc)
+                                        }
+                                    }
+                                }
                             }
                         }
                     }

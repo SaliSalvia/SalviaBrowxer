@@ -634,6 +634,7 @@ class MediaDownloadManager(
      * Single-connection transfer with automatic resume when the server supports ranges, and a
      * clean restart otherwise. Retries transient failures with exponential backoff.
      */
+    @Suppress("LongMethod", "CyclomaticComplexMethod", "ThrowsCount")
     private suspend fun downloadSingleStream(
         downloadId: Long,
         fileName: String,
@@ -2016,8 +2017,8 @@ class MediaDownloadManager(
         val ext =
             when {
                 quality.isHls || quality.isDash -> {
-                    if (quality.mimeType.startsWith("audio/") || quality.resolutionHeight == 0 &&
-                        quality.label.contains("audio", ignoreCase = true)
+                    if (quality.mimeType.startsWith("audio/") ||
+                        (quality.resolutionHeight == 0 && quality.label.contains("audio", ignoreCase = true))
                     ) {
                         "m4a"
                     } else {
