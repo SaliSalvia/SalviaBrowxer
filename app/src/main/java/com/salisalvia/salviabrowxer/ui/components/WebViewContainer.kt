@@ -132,6 +132,7 @@ private data class PendingWebPermission(
     val androidPermissions: List<String>,
     val resources: List<String> = emptyList(),
     val permissionRequest: PermissionRequest? = null,
+    val isGeolocation: Boolean = false,
     val onGrant: (Set<String>) -> Unit,
     val onDeny: () -> Unit,
 )
@@ -145,6 +146,10 @@ fun WebViewContainer(
 ) {
     val s = LocalAppStrings.current
     val context = LocalContext.current
+    val cameraPermissionLabel = stringResource(R.string.web_permission_camera)
+    val microphonePermissionLabel = stringResource(R.string.web_permission_microphone)
+    val cameraAndMicrophonePermissionLabel = stringResource(R.string.web_permission_camera_microphone)
+    val locationPermissionLabel = stringResource(R.string.web_permission_location)
     var pendingFileCallback by remember { mutableStateOf<ValueCallback<Array<Uri>>?>(null) }
     var sslWarning by remember { mutableStateOf<PendingSslWarning?>(null) }
     var fullscreenView by remember { mutableStateOf<View?>(null) }
@@ -318,15 +323,15 @@ fun WebViewContainer(
                                     when {
                                         resources.contains(WebPermissionPolicy.CAMERA_RESOURCE) &&
                                             resources.contains(WebPermissionPolicy.MICROPHONE_RESOURCE) -> {
-                                            context.getString(R.string.web_permission_camera_microphone)
+                                            cameraAndMicrophonePermissionLabel
                                         }
 
                                         resources.contains(WebPermissionPolicy.CAMERA_RESOURCE) -> {
-                                            context.getString(R.string.web_permission_camera)
+                                            cameraPermissionLabel
                                         }
 
                                         else -> {
-                                            context.getString(R.string.web_permission_microphone)
+                                            microphonePermissionLabel
                                         }
                                     }
                                 showPermissionPrompt(
@@ -363,8 +368,9 @@ fun WebViewContainer(
                                     PendingWebPermission(
                                         tabId = tab.id,
                                         origin = origin,
-                                        description = context.getString(R.string.web_permission_location),
+                                        description = locationPermissionLabel,
                                         androidPermissions = WebPermissionPolicy.locationAndroidPermissions,
+                                        isGeolocation = true,
                                         onGrant = {
                                             if (!tab.isIncognito) sitePermissions.rememberGrant(origin, listOf("GEOLOCATION"))
                                             callback.invoke(origin, true, true)
@@ -384,7 +390,7 @@ fun WebViewContainer(
                         onCancelGeolocation = {
                             val pending = pendingWebPermission
                             if (pending?.tabId == tab.id && pending.permissionRequest == null &&
-                                pending.description == context.getString(R.string.web_permission_location)
+                                pending.isGeolocation
                             ) {
                                 pending.onDeny()
                                 pendingWebPermission = null
