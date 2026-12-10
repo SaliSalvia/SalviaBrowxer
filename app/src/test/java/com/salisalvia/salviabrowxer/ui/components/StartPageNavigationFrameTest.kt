@@ -35,8 +35,7 @@ class StartPageNavigationFrameTest {
     private class ManualFrameClock : MonotonicFrameClock {
         private val nextFrame = CompletableDeferred<Long>()
 
-        override suspend fun <R> withFrameNanos(onFrame: (Long) -> R): R =
-            onFrame(nextFrame.await())
+        override suspend fun <R> withFrameNanos(onFrame: (Long) -> R): R = onFrame(nextFrame.await())
 
         fun sendFrame() {
             check(nextFrame.complete(1L)) { "The frame has already been delivered" }
