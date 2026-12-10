@@ -11,12 +11,19 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: salviabrowxer-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build:
     name: Test & Build APK
     runs-on: ubuntu-latest
+    timeout-minutes: 50
+    permissions:
+      contents: read
 
     # `secrets` cannot be referenced inside `if:` expressions, so the presence
     # check is computed once here and gated on the resulting env flag below.
@@ -25,12 +32,12 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # Robolectric runs the unit tests against Android SDK 36, whose sandbox
       # requires a Java 21 runtime. Gradle and AGP 9 also run fine on 21.
       - name: Set up JDK 21
-        uses: actions/setup-java@v6
+        uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
         with:
           distribution: 'temurin'
           java-version: '21'
@@ -69,19 +76,13 @@ jobs:
       - name: Install required Android SDK packages
         run: |
           yes | sdkmanager --licenses > /dev/null || true
-          # Compose 1.13.1 requires Android API 37.1 at compile time. API 37.1 is
-          # published by sdkmanager under the versioned folder android-37.1.
+          # compileSdk is explicitly API 37.1, so install that exact SDK package.
           sdkmanager --install "platform-tools" "platforms;android-37.1" "platforms;android-36.1" "build-tools;36.1.0"
-          # Keep the canonical android-37 path available for tools that still resolve
-          # compileSdk 37 by the major-only hash string.
-          if [ -d "$SDK/platforms/android-37.1" ] && [ ! -e "$SDK/platforms/android-37" ]; then
-            ln -s android-37.1 "$SDK/platforms/android-37"
-          fi
           sdkmanager --list_installed
 
       # The committed wrapper pins Gradle 9.9.3 and verifies its distribution checksum.
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v6
+        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
 
       - name: Verify Gradle wrapper
         run: ./gradlew --version
@@ -94,19 +95,28 @@ jobs:
             keytool -genkey -v -keystore debug.keystore -storepass android \
               -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 \
               -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+            echo "::notice::This run uses an ephemeral debug signing key. Uninstall a previous debug-signed APK before installing this artifact as an update."
           fi
 
-      - name: Run Unit Tests
+      - name: Run tests, static analysis, Android Lint, R8 and debug build
         run: |
           set -o pipefail
-          ./gradlew :app:testDebugUnitTest --no-daemon --console=plain 2>&1 | tee gradle-test.log
+          ./gradlew --continue \
+            :app:testDebugUnitTest \
+            :app:detekt \
+            :app:ktlintCheck \
+            :app:koverXmlReportDebug \
+            :app:koverHtmlReportDebug \
+            :app:lintDebug \
+            :app:assembleDebug \
+            :app:minifyReleaseWithR8 \
+            :app:dependencyInsight --dependency androidx.activity:activity-compose --configuration debugRuntimeClasspath \
+            --no-daemon --console=plain 2>&1 | tee gradle-quality.log
 
-      - name: Report compile errors and test failures
-        # Surfaces Kotlin compiler errors and failing tests as annotations on the run, so they
-        # are visible without downloading the full log.
+      - name: Report compiler and test failures
         if: failure()
         run: |
-          grep -E '^e: ' gradle-test.log | head -10 | while IFS= read -r line; do
+          grep -E '^e: ' gradle-quality.log | head -10 | while IFS= read -r line; do
             echo "::error::${line}"
           done || true
           python3 - <<'PY' || true
@@ -121,26 +131,13 @@ jobs:
                       print(f"::warning::{case.get('classname')}.{case.get('name')}: {msg}")
                       shown += 1
           PY
-          grep -E 'What went wrong|FAILED|> ' gradle-test.log | head -10 | while IFS= read -r line; do
+          grep -E 'What went wrong|BUILD FAILED|FAILED|Lint found|error:' gradle-quality.log | tail -20 | while IFS= read -r line; do
             echo "::notice::${line}"
           done || true
 
-      # detekt and ktlint run against committed baselines: the findings that already
-      # existed are recorded in `config/detekt/baseline.xml` and
-      # `config/ktlint/baseline.xml`, so only new findings fail this step.
-      - name: Run detekt (baseline)
-        run: ./gradlew :app:detekt --no-daemon --console=plain
-
-      - name: Run ktlint (baseline)
-        run: ./gradlew :app:ktlintCheck --no-daemon --console=plain
-
-      # Coverage is reported, not enforced: there is no coverage threshold.
-      - name: Build coverage report (Kover)
-        run: ./gradlew :app:koverXmlReportDebug :app:koverHtmlReportDebug --no-daemon --console=plain
-
       - name: Upload coverage report
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # upload-artifact v7
         with:
           name: SalviaBrowxer-coverage
           path: |
@@ -149,18 +146,15 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
 
-      # Real quality gate: lint errors (API-level misuse, manifest problems, resource issues)
-      # fail the build instead of only appearing in a report nobody opens.
-      - name: Run Android Lint
-        run: ./gradlew :app:lintDebug --no-daemon --console=plain
-
-      - name: Build Debug APK
-        run: ./gradlew :app:assembleDebug --no-daemon --console=plain
-
       - name: Prepare APK artifact
+        if: always()
         run: |
           mkdir -p dist
-          cp app/build/outputs/apk/debug/app-debug.apk dist/SalviaBrowxer-debug.apk
+          if [ -s app/build/outputs/apk/debug/app-debug.apk ]; then
+            cp app/build/outputs/apk/debug/app-debug.apk dist/SalviaBrowxer-debug.apk
+          else
+            echo "::warning::Debug APK was not produced by the Gradle task graph."
+          fi
           ls -lh dist
 
       - name: Require signing secrets for version tags
@@ -185,16 +179,20 @@ jobs:
           ls -lh dist
 
       - name: Verify APK artifacts
+        if: success()
         run: |
-          set -e
-          for apk in dist/*.apk; do
+          set -euo pipefail
+          shopt -s nullglob
+          apks=(dist/*.apk)
+          test "${#apks[@]}" -gt 0
+          for apk in "${apks[@]}"; do
             test -s "$apk"
             echo "OK: $apk ($(stat -c%s "$apk") bytes)"
           done
 
       - name: Upload Release Mapping
         if: always() && hashFiles('app/build/outputs/mapping/release/mapping.txt') != ''
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # upload-artifact v7
         with:
           name: SalviaBrowxer-release-mapping
           path: app/build/outputs/mapping/release/mapping.txt
@@ -222,9 +220,23 @@ jobs:
           test -x "$APKSIGNER"
           "$APKSIGNER" verify --verbose --print-certs "$RELEASE_APK"
 
-      - name: Publish GitHub Release on Tag
-        if: ${{ startsWith(github.ref, 'refs/tags/v') && env.HAS_RELEASE_SIGNING == 'true' }}
-        uses: softprops/action-gh-release@v3
+
+  publish-release:
+    name: Publish signed GitHub Release
+    if: startsWith(github.ref, 'refs/tags/v') && needs.build.result == 'success'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download verified APK artifacts
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # download-artifact v7
+        with:
+          name: SalviaBrowxer-APK
+          path: dist
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
         with:
           files: dist/SalviaBrowxer-release.apk
           generate_release_notes: true
