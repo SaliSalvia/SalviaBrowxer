@@ -50,7 +50,6 @@ import com.salisalvia.salviabrowxer.engine.SitePermissionStore
 import com.salisalvia.salviabrowxer.engine.TabRetentionPolicy
 import com.salisalvia.salviabrowxer.engine.UrlInputNormalizer
 import com.salisalvia.salviabrowxer.engine.WebViewConfigurator
-import com.salisalvia.salviabrowxer.ui.WebViewCallbackDisposer
 import com.salisalvia.salviabrowxer.ui.i18n.AppStrings
 import com.salisalvia.salviabrowxer.ui.i18n.stringsFor
 import kotlinx.coroutines.Dispatchers
