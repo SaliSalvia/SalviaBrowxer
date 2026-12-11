@@ -4,12 +4,12 @@ coreKtx = "1.18.0"
 junit = "4.13.2"
 junitVersion = "1.3.0"
 espressoCore = "3.7.0"
-lifecycleRuntimeKtx = "2.8.7"
-lifecycleViewmodelCompose = "2.8.7"
-lifecycleRuntimeCompose = "2.8.7"
-activityCompose = "1.10.1"
+lifecycleRuntimeKtx = "2.11.1"
+lifecycleViewmodelCompose = "2.11.1"
+lifecycleRuntimeCompose = "2.11.1"
+activityCompose = "1.13.0"
 kotlin = "2.4.21"
-composeBom = "2024.09.00"
+composeBom = "2026.12.00"
 googleDevtoolsKsp = "2.3.14"
 navigationCompose = "2.10.2"
 roomRuntime = "2.8.5"
@@ -31,6 +31,7 @@ cameraView = "1.7.0"
 cameraCore = "1.7.0"
 loggingInterceptor = "5.5.1"
 okhttp = "5.5.1"
+leakcanary = "2.14"
 moshiKotlin = "1.15.2"
 moshiKotlinCodegen = "1.15.2"
 datastorePreferences = "1.3.0"
@@ -86,6 +87,8 @@ androidx-camera-view = { group = "androidx.camera", name = "camera-view", versio
 androidx-camera-core = { group = "androidx.camera", name = "camera-core", version.ref = "cameraCore" }
 logging-interceptor = { group = "com.squareup.okhttp3", name = "logging-interceptor", version.ref = "loggingInterceptor" }
 okhttp = { group = "com.squareup.okhttp3", name = "okhttp", version.ref = "okhttp" }
+mockwebserver = { group = "com.squareup.okhttp3", name = "mockwebserver", version.ref = "okhttp" }
+leakcanary-android = { group = "com.squareup.leakcanary", name = "leakcanary-android", version.ref = "leakcanary" }
 moshi-kotlin = { group = "com.squareup.moshi", name = "moshi-kotlin", version.ref = "moshiKotlin" }
 moshi-kotlin-codegen = { group = "com.squareup.moshi", name = "moshi-kotlin-codegen", version.ref = "moshiKotlinCodegen" }
 androidx-datastore-preferences = { group = "androidx.datastore", name = "datastore-preferences", version.ref = "datastorePreferences" }

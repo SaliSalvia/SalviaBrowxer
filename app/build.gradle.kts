@@ -23,14 +23,19 @@ val cloudAiUrlBuildConfigValue = '"' + cloudAiUrl + '"'
 
 android {
     namespace = "com.salisalvia.salviabrowxer"
-    compileSdk { version = release(37) }
+    compileSdk {
+        version =
+            release(37) {
+                minorApiLevel = 1
+            }
+    }
 
     defaultConfig {
         applicationId = "com.salisalvia.salviabrowxer"
         minSdk = 24
         targetSdk = 36
-        versionCode = 6
-        versionName = "2.0.7"
+        versionCode = 7
+        versionName = "2.0.8"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -149,7 +154,7 @@ dependencies {
     testImplementation(libs.androidx.core)
     testImplementation(libs.androidx.junit)
     testImplementation(libs.junit)
-    testImplementation("com.squareup.okhttp3:mockwebserver:5.5.1")
+    testImplementation(libs.mockwebserver)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.robolectric)
     testImplementation(libs.androidx.work.testing)
@@ -161,7 +166,7 @@ dependencies {
     debugImplementation(libs.androidx.compose.ui.test.manifest)
     debugImplementation(libs.androidx.compose.ui.tooling)
     // LeakCanary (P1): memory-leak detection in debug builds only. No-op in release.
-    debugImplementation("com.squareup.leakcanary:leakcanary-android:2.14")
+    debugImplementation(libs.leakcanary.android)
     "ksp"(libs.androidx.room.compiler)
     // "ksp"(libs.moshi.kotlin.codegen)
 }

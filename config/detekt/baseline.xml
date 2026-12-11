@@ -1028,5 +1028,10 @@
     <ID>UseRequire:BookmarkIo.kt$BookmarkIo.MiniJson.Reader$throw IllegalArgumentException("Truncated \\u escape")</ID>
     <ID>UseRequire:BookmarkIo.kt$BookmarkIo.MiniJson.Reader$throw IllegalArgumentException("Unexpected '$ch'")</ID>
     <ID>UseRequire:BookmarkIo.kt$BookmarkIo.MiniJson.Reader$throw IllegalArgumentException("Unexpected end of JSON")</ID>
+      <ID>LongParameterList:WebViewContainer.kt$private fun createPopupWebView( context: android.content.Context, tab: BrowserTab, settings: BrowserSettings, parentUrl: String, viewModel: BrowserViewModel, onTitleChanged: (String) -&gt; Unit, onClosePopup: () -&gt; Unit, onExternalIntent: (Intent, String) -&gt; Unit, ): WebView</ID>
+      <ID>LongMethod:WebViewContainer.kt$@SuppressLint("JavascriptInterface") private fun createConfiguredWebView( context: android.content.Context, tab: BrowserTab, settings: BrowserSettings, viewModel: BrowserViewModel, uiHandlers: WebViewUiHandlers, ): WebView</ID>
+      <ID>CyclomaticComplexMethod:WebViewContainer.kt$@SuppressLint("JavascriptInterface") private fun createConfiguredWebView( context: android.content.Context, tab: BrowserTab, settings: BrowserSettings, viewModel: BrowserViewModel, uiHandlers: WebViewUiHandlers, ): WebView</ID>
+      <ID>NestedBlockDepth:WebViewContainer.kt$@SuppressLint("JavascriptInterface") private fun createConfiguredWebView( context: android.content.Context, tab: BrowserTab, settings: BrowserSettings, viewModel: BrowserViewModel, uiHandlers: WebViewUiHandlers, ): WebView</ID>
+      <ID>TooManyFunctions:WebViewContainer.kt$WebViewUiCallbackBridge</ID>
   </CurrentIssues>
 </SmellBaseline>

@@ -6,6 +6,7 @@ import android.content.ComponentCallbacks2
 import android.content.Context
 import android.net.Uri
 import android.os.Bundle
+import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.WebView
 import androidx.lifecycle.AndroidViewModel
@@ -239,6 +240,15 @@ class BrowserViewModel(
 
     fun getWebView(tabId: String): WebView? = webViews[tabId]
 
+    /**
+     * WebViews are cached in this ViewModel across Activity recreation. Release every live
+     * instance while the old Activity is being destroyed so no WebView retains its Activity
+     * Context; the saved state is restored by the next WebViewContainer composition.
+     */
+    fun releaseWebViewsForActivityRecreation() {
+        webViews.keys.toList().forEach(::hibernateWebView)
+    }
+
     fun onIncognitoIsolationUnavailable() {
         _statusToast.value =
             getApplication<Application>().getString(
@@ -296,6 +306,7 @@ class BrowserViewModel(
 
     private fun hibernateWebView(tabId: String) {
         val wv = webViews.remove(tabId) ?: return
+        WebViewCallbackDisposer.dispose(wv)
         runCatching {
             val bundle = Bundle()
             if (wv.saveState(bundle) != null) {
@@ -303,6 +314,7 @@ class BrowserViewModel(
             }
             wv.onPause()
             wv.stopLoading()
+            (wv.parent as? ViewGroup)?.removeView(wv)
             wv.removeAllViews()
             wv.destroy()
         }
@@ -585,10 +597,12 @@ class BrowserViewModel(
 
     private fun destroyWebView(tabId: String) {
         webViews.remove(tabId)?.apply {
+            WebViewCallbackDisposer.dispose(this)
             onPause()
             stopLoading()
             loadUrl("about:blank")
             clearHistory()
+            (parent as? ViewGroup)?.removeView(this)
             removeAllViews()
             destroy()
         }
@@ -676,6 +690,7 @@ class BrowserViewModel(
         crashed: Boolean,
     ) {
         if (webViews[tabId] === view) webViews.remove(tabId)
+        WebViewCallbackDisposer.dispose(view)
         runCatching {
             (view.parent as? android.view.ViewGroup)?.removeView(view)
             view.destroy()
