@@ -376,7 +376,9 @@ data class AppStrings(
                     if (isPersian) "JSON Formatter Pro (نمایشگر زیبای JSON)" else "JSON Formatter Pro"
                 }
 
-                else -> ext.name
+                else -> {
+                    ext.name
+                }
             }
         }
 
