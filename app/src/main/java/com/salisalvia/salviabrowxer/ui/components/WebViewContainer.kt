@@ -530,16 +530,18 @@ fun WebViewContainer(
                     val currentTab = viewModel.tabs.value.firstOrNull { it.id == tab.id } ?: tab
                     val popup =
                         createPopupWebView(
-                            context = context,
-                            tab = currentTab,
-                            settings = viewModel.settings.value,
-                            parentUrl = openerUrl.orEmpty(),
-                            viewModel = viewModel,
-                            onTitleChanged = { title -> popupTitle = title },
-                            onClosePopup = dismissPopup,
-                            onExternalIntent = { intent, label ->
-                                pendingExternalIntent = intent to label
-                            },
+                            PopupWebViewConfig(
+                                context = context,
+                                tab = currentTab,
+                                settings = viewModel.settings.value,
+                                parentUrl = openerUrl.orEmpty(),
+                                viewModel = viewModel,
+                                onTitleChanged = { title -> popupTitle = title },
+                                onClosePopup = dismissPopup,
+                                onExternalIntent = { intent, label ->
+                                    pendingExternalIntent = intent to label
+                                },
+                            ),
                         )
                     dismissPopup()
                     popupWebView = popup
@@ -1432,16 +1434,26 @@ private fun createConfiguredWebView(
     }
 }
 
-private fun createPopupWebView(
-    context: android.content.Context,
-    tab: BrowserTab,
-    settings: BrowserSettings,
-    parentUrl: String,
-    viewModel: BrowserViewModel,
-    onTitleChanged: (String) -> Unit,
-    onClosePopup: () -> Unit,
-    onExternalIntent: (Intent, String) -> Unit,
-): WebView {
+private data class PopupWebViewConfig(
+    val context: android.content.Context,
+    val tab: BrowserTab,
+    val settings: BrowserSettings,
+    val parentUrl: String,
+    val viewModel: BrowserViewModel,
+    val onTitleChanged: (String) -> Unit,
+    val onClosePopup: () -> Unit,
+    val onExternalIntent: (Intent, String) -> Unit,
+)
+
+private fun createPopupWebView(config: PopupWebViewConfig): WebView {
+    val context = config.context
+    val tab = config.tab
+    val settings = config.settings
+    val parentUrl = config.parentUrl
+    val viewModel = config.viewModel
+    val onTitleChanged = config.onTitleChanged
+    val onClosePopup = config.onClosePopup
+    val onExternalIntent = config.onExternalIntent
     val initialParentHost = runCatching { Uri.parse(parentUrl).host }.getOrNull()
     return WebView(context).apply {
         val privateProfileReady =
