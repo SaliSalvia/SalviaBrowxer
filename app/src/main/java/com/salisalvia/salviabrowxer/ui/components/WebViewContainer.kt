@@ -244,8 +244,9 @@ private class WebViewUiCallbackBridge {
         message: Message,
         isUserGesture: Boolean,
         openerUrl: String?,
-    ): Boolean =
-        handlers?.onOpenPopup?.invoke(message, isUserGesture, openerUrl) ?: false
+    ): Boolean {
+        return handlers?.onOpenPopup?.invoke(message, isUserGesture, openerUrl) ?: false
+    }
 }
 
 private object WebViewUiCallbackBridgeRegistry {
@@ -1150,12 +1151,12 @@ private fun createConfiguredWebView(
                     if (url.startsWith("http://") || url.startsWith("https://")) {
                         val pageHost = runCatching { Uri.parse(view?.url.orEmpty()).host }.getOrNull()
                         if (
-                        AdBlockerEngine.shouldBlockAdRedirect(
-                            url,
-                            pageHost,
-                            viewModel.settings.value.adBlockEnabled,
-                        )
-                    ) {
+                            AdBlockerEngine.shouldBlockAdRedirect(
+                                url,
+                                pageHost,
+                                viewModel.settings.value.adBlockEnabled,
+                            )
+                        ) {
                             viewModel.incrementBlockedAd(tabId)
                             return true // Block off-domain ad redirect cleanly like Aloha
                         }
@@ -1180,11 +1181,17 @@ private fun createConfiguredWebView(
                             runCatching { candidate.resolveActivity(pm) != null }.getOrDefault(false)
                         }
                     when (decision) {
-                        is ExternalIntentPolicy.Decision.LoadInBrowser ->
+                        is ExternalIntentPolicy.Decision.LoadInBrowser -> {
                             view?.let { viewModel.loadUrlWithPrivacy(it, decision.url) }
-                        is ExternalIntentPolicy.Decision.LaunchExternal ->
+                        }
+
+                        is ExternalIntentPolicy.Decision.LaunchExternal -> {
                             uiBridge.onExternalIntent(decision.intent, decision.targetLabel)
-                        ExternalIntentPolicy.Decision.Block -> Unit
+                        }
+
+                        ExternalIntentPolicy.Decision.Block -> {
+                            Unit
+                        }
                     }
                     return true
                 }
