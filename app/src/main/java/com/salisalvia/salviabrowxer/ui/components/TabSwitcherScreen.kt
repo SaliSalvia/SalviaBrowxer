@@ -100,12 +100,13 @@ fun TabSwitcherScreen(
     recentlyClosedTabs: List<com.salisalvia.salviabrowxer.data.local.RecentlyClosedTabEntity> = emptyList(),
     onReopenRecentlyClosed: (com.salisalvia.salviabrowxer.data.local.RecentlyClosedTabEntity) -> Unit = {},
     onTogglePinTab: (String) -> Unit = {},
+    incognitoAvailable: Boolean = true,
 ) {
     BackHandler(onBack = onDismiss)
     val s = LocalAppStrings.current
     val activeTab = tabs.firstOrNull { it.id == activeTabId }
-    var showIncognitoOnly by remember(activeTab?.isIncognito) {
-        mutableStateOf(activeTab?.isIncognito == true)
+    var showIncognitoOnly by remember(activeTab?.isIncognito, incognitoAvailable) {
+        mutableStateOf(incognitoAvailable && activeTab?.isIncognito == true)
     }
 
     val normalTabs = remember(tabs) { tabs.filterNot { it.isIncognito } }
@@ -144,21 +145,23 @@ fun TabSwitcherScreen(
             }
 
             // Salvia segmented filter — local state and original test tags are preserved.
-            SalviaSegmented(
-                labels =
-                    listOf(
-                        String.format(s.normalTabsSegmentFormat, normalTabs.size),
-                        String.format(s.incognitoTabsSegmentFormat, incognitoTabs.size),
-                    ),
-                selectedIndex = if (showIncognitoOnly) 1 else 0,
-                onSelect = { showIncognitoOnly = it == 1 },
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp),
-                icons = listOf(Icons.Default.Language, Icons.Default.VisibilityOff),
-                itemTestTags = listOf("segment_normal_tabs", "segment_incognito_tabs"),
-            )
+            if (incognitoAvailable) {
+                SalviaSegmented(
+                    labels =
+                        listOf(
+                            String.format(s.normalTabsSegmentFormat, normalTabs.size),
+                            String.format(s.incognitoTabsSegmentFormat, incognitoTabs.size),
+                        ),
+                    selectedIndex = if (showIncognitoOnly) 1 else 0,
+                    onSelect = { showIncognitoOnly = it == 1 },
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp),
+                    icons = listOf(Icons.Default.Language, Icons.Default.VisibilityOff),
+                    itemTestTags = listOf("segment_normal_tabs", "segment_incognito_tabs"),
+                )
+            }
 
             Spacer(modifier = Modifier.height(12.dp))
 
@@ -305,17 +308,20 @@ fun TabSwitcherScreen(
                             Text(s.newTabButton, fontWeight = FontWeight.Bold)
                         }
 
-                        OutlinedButton(
-                            onClick = { onNewTab(true) },
-                            modifier =
-                                Modifier
-                                    .weight(1f)
-                                    .height(48.dp)
-                                    .testTag("new_incognito_tab_button"),
-                        ) {
-                            Icon(Icons.Default.VisibilityOff, contentDescription = null, tint = StealthViolet)
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(s.incognitoButton, color = StealthViolet)
+                        // Hidden when this device cannot isolate a private profile.
+                        if (incognitoAvailable) {
+                            OutlinedButton(
+                                onClick = { onNewTab(true) },
+                                modifier =
+                                    Modifier
+                                        .weight(1f)
+                                        .height(48.dp)
+                                        .testTag("new_incognito_tab_button"),
+                            ) {
+                                Icon(Icons.Default.VisibilityOff, contentDescription = null, tint = StealthViolet)
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(s.incognitoButton, color = StealthViolet)
+                            }
                         }
 
                         if (incognitoTabs.isNotEmpty()) {

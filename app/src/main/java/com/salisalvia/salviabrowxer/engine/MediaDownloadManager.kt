@@ -2016,8 +2016,8 @@ class MediaDownloadManager(
         val ext =
             when {
                 quality.isHls || quality.isDash -> {
-                    if (quality.mimeType.startsWith("audio/") || quality.resolutionHeight == 0 &&
-                        quality.label.contains("audio", ignoreCase = true)
+                    if (quality.mimeType.startsWith("audio/") ||
+                        (quality.resolutionHeight == 0 && quality.label.contains("audio", ignoreCase = true))
                     ) {
                         "m4a"
                     } else {

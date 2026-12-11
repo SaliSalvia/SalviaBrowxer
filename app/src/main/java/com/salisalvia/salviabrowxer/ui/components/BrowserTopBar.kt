@@ -131,6 +131,7 @@ fun BrowserTopBar(
     onCloseFind: () -> Unit,
     onSharePage: () -> Unit = {},
     onToggleReaderMode: () -> Unit = {},
+    incognitoAvailable: Boolean = true,
 ) {
     val s = LocalAppStrings.current
     val reduceMotion = rememberReduceMotion()
@@ -522,6 +523,7 @@ fun BrowserTopBar(
             onCreateIncognitoTab = onCreateIncognitoTab,
             onSharePage = onSharePage,
             onToggleReaderMode = onToggleReaderMode,
+            incognitoAvailable = incognitoAvailable,
         )
     }
 }
@@ -544,6 +546,7 @@ private fun BrowserMenuSheet(
     onCreateIncognitoTab: () -> Unit,
     onSharePage: () -> Unit,
     onToggleReaderMode: () -> Unit,
+    incognitoAvailable: Boolean,
 ) {
     val s = LocalAppStrings.current
     val reduceMotion = rememberReduceMotion()
@@ -673,11 +676,13 @@ private fun BrowserMenuSheet(
                     border = BorderStroke(1.dp, SalviaTokens.Colors.HairlineSoft),
                 ) {
                     Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
-                        BrowserMenuRow(
-                            icon = Icons.Default.VisibilityOff,
-                            title = s.menuNewIncognitoTab,
-                            onClick = { perform(onCreateIncognitoTab) },
-                        )
+                        if (incognitoAvailable) {
+                            BrowserMenuRow(
+                                icon = Icons.Default.VisibilityOff,
+                                title = s.menuNewIncognitoTab,
+                                onClick = { perform(onCreateIncognitoTab) },
+                            )
+                        }
                         if (!tab.isStartPage) {
                             BrowserMenuRow(
                                 icon = if (isBookmarked) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,

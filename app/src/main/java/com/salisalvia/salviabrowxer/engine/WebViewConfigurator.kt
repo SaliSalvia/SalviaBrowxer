@@ -34,6 +34,12 @@ object WebViewConfigurator {
     @Volatile
     private var cachedMobileUa: String? = null
 
+    /** True only when this WebView is bound to the dedicated private profile. */
+    fun isIsolatedPrivateTab(webView: WebView?): Boolean {
+        if (webView == null) return false
+        return synchronized(lastAppliedConfigs) { isolatedIncognitoWebViews[webView] == true }
+    }
+
     fun supportsIsolatedIncognitoProfiles(): Boolean =
         runCatching {
             WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)

@@ -62,6 +62,9 @@ data class AppStrings(
     val quickDownloads: String,
     val quickDevTools: String,
     val incognitoTabButton: String,
+    val incognitoUnavailableTitle: String,
+    val incognitoUnavailableMessage: String,
+    val incognitoUnavailableDismiss: String,
     val searchIconDesc: String,
     // Floating Download Bubble
     val downloadBubbleDesc: String,
@@ -522,6 +525,13 @@ val EnglishStrings =
         quickDownloads = "Downloads",
         quickDevTools = "DevTools",
         incognitoTabButton = "Incognito Tab",
+        incognitoUnavailableTitle = "Private mode is not available",
+        incognitoUnavailableMessage =
+            "A private tab needs its own WebView profile. This device cannot create one. " +
+                "A private tab would keep cookies and site data in the normal profile, so the " +
+                "browser does not open it. Update Android System WebView and try again. " +
+                "Normal browsing is not affected.",
+        incognitoUnavailableDismiss = "OK",
         searchIconDesc = "Search",
         downloadBubbleDesc = "Floating media detector & download bubble",
         tabManagerTitleFormat = "Tabs (%d)",
@@ -807,6 +817,13 @@ val PersianStrings =
         quickDownloads = "دانلودها",
         quickDevTools = "DevTools",
         incognitoTabButton = "تب ناشناس",
+        incognitoUnavailableTitle = "حالت ناشناس در دسترس نیست",
+        incognitoUnavailableMessage =
+            "تب ناشناس به پروفایل جداگانه WebView نیاز دارد و این دستگاه نمی‌تواند آن را بسازد. " +
+                "اگر تب ناشناس باز شود، کوکی‌ها و داده‌های سایت در پروفایل عادی می‌مانند؛ به همین دلیل " +
+                "مرورگر آن را باز نمی‌کند. Android System WebView را به‌روزرسانی کنید و دوباره تلاش کنید. " +
+                "مرور عادی تحت تأثیر نیست.",
+        incognitoUnavailableDismiss = "باشه",
         searchIconDesc = "جستجو",
         downloadBubbleDesc = "حباب شناور تشخیص و دانلود مدیا",
         tabManagerTitleFormat = "مدیریت تب‌ها (%d)",

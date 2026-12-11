@@ -102,6 +102,7 @@ fun StartPageScreen(
     onNavigate: (String) -> Unit,
     onOpenSheet: (ActiveSheet) -> Unit,
     onNewIncognitoTab: () -> Unit,
+    canOpenIncognito: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
     val s = LocalAppStrings.current
@@ -206,12 +207,14 @@ fun StartPageScreen(
                             color = secondaryText,
                         )
                     }
-                    StartHeaderAction(
-                        icon = Icons.Default.VisibilityOff,
-                        contentDescription = s.incognitoTabButton,
-                        onClick = onNewIncognitoTab,
-                        testTag = "start_incognito_button",
-                    )
+                    if (canOpenIncognito) {
+                        StartHeaderAction(
+                            icon = Icons.Default.VisibilityOff,
+                            contentDescription = s.incognitoTabButton,
+                            onClick = onNewIncognitoTab,
+                            testTag = "start_incognito_button",
+                        )
+                    }
                 }
             }
         }
@@ -278,14 +281,16 @@ fun StartPageScreen(
                         onClick = { onOpenSheet(ActiveSheet.DEVTOOLS) },
                     )
                 }
-                StartEntrance(entranceStage >= 7, reduceMotion, Modifier.weight(1f)) {
-                    StartQuickTool(
-                        label = s.incognitoTabButton,
-                        icon = Icons.Default.VisibilityOff,
-                        accent = SalviaTokens.Colors.Rose,
-                        testTag = "start_incognito_tile",
-                        onClick = onNewIncognitoTab,
-                    )
+                if (canOpenIncognito) {
+                    StartEntrance(entranceStage >= 7, reduceMotion, Modifier.weight(1f)) {
+                        StartQuickTool(
+                            label = s.incognitoTabButton,
+                            icon = Icons.Default.VisibilityOff,
+                            accent = SalviaTokens.Colors.Rose,
+                            testTag = "start_incognito_tile",
+                            onClick = onNewIncognitoTab,
+                        )
+                    }
                 }
             }
         }

@@ -17,6 +17,8 @@
     <string name="incognito_isolation_unavailable">This WebView could not attach an isolated private profile. It may share cookies or website storage with normal tabs; do not sign in or enter sensitive data in this session.</string>
     <string name="incognito_profile_cleared">The isolated private browsing profile was deleted. WebView may finish removing its data asynchronously.</string>
     <string name="incognito_cleanup_failed">Private profile cleanup could not be confirmed. Close all private tabs and retry before using sensitive sites.</string>
+    <string name="incognito_unavailable_page_title">Private mode is off on this device</string>
+    <string name="incognito_unavailable_page_body">This WebView cannot create a separate private profile. A private page would save cookies and site data in the normal profile, so the browser blocks it. Update Android System WebView and try again. Normal browsing is not affected.</string>
     <string name="incognito_bookmark_blocked">Bookmarks are not saved from private tabs.</string>
     <string name="download_notification_channel">Downloads</string>
     <string name="download_notification_title">SalviaBrowxer download</string>

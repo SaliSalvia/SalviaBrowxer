@@ -24,9 +24,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -146,6 +149,9 @@ fun SalviaBrowserApp(viewModel: BrowserViewModel) {
     val customAdRules by viewModel.customAdRules.collectAsStateWithLifecycle()
     val toastMessage by viewModel.statusToast.collectAsStateWithLifecycle()
     val findQuery by viewModel.findInPageQuery.collectAsStateWithLifecycle()
+    val incognitoUnavailable by viewModel.incognitoUnavailableNotice.collectAsStateWithLifecycle()
+    // When WebView cannot isolate private data, private-tab entries are hidden, not dead.
+    val incognitoAvailable = remember { viewModel.isIncognitoAvailable }
 
     val activeTab = tabs.firstOrNull { it.id == activeTabId } ?: tabs.first()
     var hadIncognitoTabs by remember { mutableStateOf(tabs.any { it.isIncognito }) }
@@ -325,6 +331,7 @@ fun SalviaBrowserApp(viewModel: BrowserViewModel) {
                                     }
                                 },
                                 onToggleReaderMode = { viewModel.toggleReaderMode(isDarkTheme) },
+                                incognitoAvailable = incognitoAvailable,
                             )
                         },
                         bottomBar = {
@@ -356,6 +363,7 @@ fun SalviaBrowserApp(viewModel: BrowserViewModel) {
                                         onNavigate = { viewModel.navigateActiveTab(it) },
                                         onOpenSheet = { viewModel.openSheet(it) },
                                         onNewIncognitoTab = { viewModel.createNewTab(isIncognito = true) },
+                                        canOpenIncognito = incognitoAvailable,
                                         modifier =
                                             Modifier
                                                 .fillMaxWidth()
@@ -413,6 +421,7 @@ fun SalviaBrowserApp(viewModel: BrowserViewModel) {
                                 recentlyClosedTabs = viewModel.recentlyClosedTabs.collectAsStateWithLifecycle().value,
                                 onReopenRecentlyClosed = { viewModel.reopenRecentlyClosedTab(it) },
                                 onTogglePinTab = { viewModel.togglePinTab(it) },
+                                incognitoAvailable = incognitoAvailable,
                             )
                         }
 
@@ -537,6 +546,20 @@ fun SalviaBrowserApp(viewModel: BrowserViewModel) {
                             Unit
                         }
                     }
+                }
+
+                // Clear, blocking explanation: this device cannot isolate private data.
+                if (incognitoUnavailable) {
+                    AlertDialog(
+                        onDismissRequest = { viewModel.dismissIncognitoUnavailableNotice() },
+                        title = { Text(appStrings.incognitoUnavailableTitle) },
+                        text = { Text(appStrings.incognitoUnavailableMessage) },
+                        confirmButton = {
+                            TextButton(onClick = { viewModel.dismissIncognitoUnavailableNotice() }) {
+                                Text(appStrings.incognitoUnavailableDismiss)
+                            }
+                        },
+                    )
                 }
             }
         }

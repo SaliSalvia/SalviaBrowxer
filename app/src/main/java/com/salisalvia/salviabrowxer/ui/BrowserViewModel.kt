@@ -39,6 +39,7 @@ import com.salisalvia.salviabrowxer.engine.DirectDownloadRequestPolicy
 import com.salisalvia.salviabrowxer.engine.DownloadRuntime
 import com.salisalvia.salviabrowxer.engine.ExtensionEngine
 import com.salisalvia.salviabrowxer.engine.HttpsUpgradePolicy
+import com.salisalvia.salviabrowxer.engine.IncognitoPolicy
 import com.salisalvia.salviabrowxer.engine.MediaRequestHeaderPolicy
 import com.salisalvia.salviabrowxer.engine.MediaRequestHeaderStore
 import com.salisalvia.salviabrowxer.engine.MediaSnifferEngine
@@ -116,6 +117,10 @@ class BrowserViewModel(
 
     private val _statusToast = MutableStateFlow<String?>(null)
     val statusToast: StateFlow<String?> = _statusToast.asStateFlow()
+
+    /** Shows the blocking notice when this device cannot isolate a private profile. */
+    private val _incognitoUnavailableNotice = MutableStateFlow(false)
+    val incognitoUnavailableNotice: StateFlow<Boolean> = _incognitoUnavailableNotice.asStateFlow()
 
     private val _findInPageQuery = MutableStateFlow("")
     val findInPageQuery: StateFlow<String> = _findInPageQuery.asStateFlow()
@@ -226,6 +231,12 @@ class BrowserViewModel(
     private fun cookieManagerForTab(tab: BrowserTab): CookieManager? =
         WebViewConfigurator.cookieManagerForTab(webViews[tab.id], tab.isIncognito)
 
+    /**
+     * False when the installed WebView cannot isolate a private profile. The UI then hides
+     * every private-tab entry point, so a tap never ends in a blocked, dead action.
+     */
+    val isIncognitoAvailable: Boolean = WebViewConfigurator.supportsIsolatedIncognitoProfiles()
+
     fun getCurrentTab(): BrowserTab = _tabs.value.firstOrNull { it.id == _activeTabId.value } ?: _tabs.value.first()
 
     fun registerWebView(
@@ -240,11 +251,23 @@ class BrowserViewModel(
     fun getWebView(tabId: String): WebView? = webViews[tabId]
 
     fun onIncognitoIsolationUnavailable() {
+        _incognitoUnavailableNotice.value = true
         _statusToast.value =
             getApplication<Application>().getString(
                 com.salisalvia.salviabrowxer.R.string.incognito_isolation_unavailable,
             )
     }
+
+    fun dismissIncognitoUnavailableNotice() {
+        _incognitoUnavailableNotice.value = false
+    }
+
+    /** True when the tab is private and this WebView cannot isolate its profile. */
+    fun isPrivateProfileMissing(tab: BrowserTab): Boolean =
+        IncognitoPolicy.mustBlockPrivateLoad(
+            tab.isIncognito,
+            WebViewConfigurator.supportsIsolatedIncognitoProfiles(),
+        )
 
     fun onPopupBlocked() {
         _statusToast.value = s().toastPopupBlocked
@@ -376,6 +399,16 @@ class BrowserViewModel(
         isIncognito: Boolean = false,
         initialUrl: String? = null,
     ) {
+        // Fail closed: without an isolated profile a private tab would share the normal
+        // cookie jar, so it is not created at all. The user sees a clear explanation.
+        if (IncognitoPolicy.mustBlockPrivateLoad(
+                isIncognito,
+                WebViewConfigurator.supportsIsolatedIncognitoProfiles(),
+            )
+        ) {
+            _incognitoUnavailableNotice.value = true
+            return
+        }
         if (isIncognito) {
             incognitoSessionGeneration += 1L
             incognitoCleanupJob?.cancel()
@@ -620,6 +653,14 @@ class BrowserViewModel(
         webView: WebView,
         url: String,
     ) {
+        // Second gate: even a WebView that slipped past tab creation never fetches a
+        // private page in the normal profile.
+        val ownerTabId = webViews.entries.firstOrNull { it.value === webView }?.key
+        val isPrivateTab = ownerTabId != null && _tabs.value.any { it.id == ownerTabId && it.isIncognito }
+        if (isPrivateTab && !WebViewConfigurator.isIsolatedPrivateTab(webView)) {
+            _incognitoUnavailableNotice.value = true
+            return
+        }
         val headers = privacyRequestHeaders()
         if (headers.isEmpty()) webView.loadUrl(url) else webView.loadUrl(url, headers)
     }

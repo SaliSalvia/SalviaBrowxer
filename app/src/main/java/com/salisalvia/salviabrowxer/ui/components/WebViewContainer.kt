@@ -426,7 +426,16 @@ fun WebViewContainer(
                         val savedBundle = viewModel.consumeSavedTabState(tab.id)
                         viewModel.registerWebView(tab.id, created)
                         val restored = savedBundle != null && created.restoreState(savedBundle) != null
-                        if (!restored && tab.url.isNotBlank()) {
+                        if (!restored && tab.isIncognito && !WebViewConfigurator.isIsolatedPrivateTab(created)) {
+                            // No safe network isolation: show a local notice, never fetch the page.
+                            created.loadDataWithBaseURL(
+                                null,
+                                privateBlockedPage(context),
+                                "text/html",
+                                "utf-8",
+                                null,
+                            )
+                        } else if (!restored && tab.url.isNotBlank()) {
                             viewModel.loadUrlWithPrivacy(created, tab.url)
                         }
                     }
@@ -502,6 +511,7 @@ fun WebViewContainer(
                     viewModel.downloadGenericUrl(url, "", null)
                 },
                 onDismiss = { pageContextTarget = null },
+                canOpenInIncognito = viewModel.isIncognitoAvailable,
             )
         }
 
@@ -788,6 +798,22 @@ fun WebViewContainer(
             )
         }
     }
+}
+
+/** Local page shown when private mode cannot be isolated. It makes no network request. */
+private fun privateBlockedPage(context: android.content.Context): String {
+    val title = context.getString(R.string.incognito_unavailable_page_title)
+    val body = context.getString(R.string.incognito_unavailable_page_body)
+    return listOf(
+        "<!doctype html>",
+        "<html><head><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">",
+        "<style>",
+        "body{font-family:sans-serif;padding:24px;background:#0E0822;color:#EDE9FE;line-height:1.6}",
+        "h1{font-size:20px;margin:0 0 12px}",
+        "p{font-size:15px;margin:0}",
+        "</style></head>",
+        "<body><h1>$title</h1><p>$body</p></body></html>",
+    ).joinToString("\n")
 }
 
 @SuppressLint("JavascriptInterface")

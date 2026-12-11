@@ -122,6 +122,7 @@ fun PageContextMenuDialog(
     onShare: (String) -> Unit,
     onDownload: (String) -> Unit,
     onDismiss: () -> Unit,
+    canOpenInIncognito: Boolean = true,
 ) {
     val s = LocalAppStrings.current
     val link = target.linkUrl
@@ -144,13 +145,17 @@ fun PageContextMenuDialog(
                     if (!isIncognito) {
                         MenuAction(s.ctxOpenInNewTab) { onOpenInNewTab(link) }
                     }
-                    MenuAction(s.ctxOpenInIncognitoTab) { onOpenInIncognitoTab(link) }
+                    if (canOpenInIncognito) {
+                        MenuAction(s.ctxOpenInIncognitoTab) { onOpenInIncognitoTab(link) }
+                    }
                     MenuAction(s.ctxCopyLink) { onCopy(link) }
                     MenuAction(s.ctxShareLink) { onShare(link) }
                     MenuAction(s.ctxDownloadLink) { onDownload(link) }
                 }
                 if (image != null) {
-                    MenuAction(s.ctxOpenImage) { if (isIncognito) onOpenInIncognitoTab(image) else onOpenInNewTab(image) }
+                    MenuAction(s.ctxOpenImage) {
+                        if (isIncognito || !canOpenInIncognito) onOpenInNewTab(image) else onOpenInIncognitoTab(image)
+                    }
                     MenuAction(s.ctxDownloadImage) { onDownload(image) }
                     MenuAction(s.ctxCopyImageLink) { onCopy(image) }
                 }
