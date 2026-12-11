@@ -793,7 +793,9 @@ val EnglishStrings =
                 toastBookmarksExported = "Bookmarks exported",
                 toastLibraryIoFailed = "Could not read or write that file",
                 webPermissionTitle = "Website permission request",
-                webPermissionBodyFormat = "%1\$s access is requested by %2\$s. Continue only if you trust this site.",
+                webPermissionBodyFormat =
+                    "%1\$s access is requested by %2\$s. " +
+                        "Continue only if you trust this site.",
                 webPermissionCamera = "Camera",
                 webPermissionMicrophone = "Microphone",
                 webPermissionCameraMicrophone = "Camera and microphone",
@@ -1097,7 +1099,9 @@ val PersianStrings =
                 toastBookmarksExported = "نشانک‌ها برون‌ریزی شدند",
                 toastLibraryIoFailed = "خواندن یا نوشتن این فایل ممکن نشد",
                 webPermissionTitle = "درخواست دسترسی وب‌سایت",
-                webPermissionBodyFormat = "وب‌سایت %2\$s درخواست دسترسی به %1\$s را دارد. فقط در صورت اعتماد به این وب‌سایت ادامه دهید.",
+                webPermissionBodyFormat =
+                    "وب‌سایت %2\$s درخواست دسترسی به %1\$s را دارد." +
+                        " فقط در صورت اعتماد به این وب‌سایت ادامه دهید.",
                 webPermissionCamera = "دوربین",
                 webPermissionMicrophone = "میکروفون",
                 webPermissionCameraMicrophone = "دوربین و میکروفون",
