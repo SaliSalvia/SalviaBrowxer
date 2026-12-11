@@ -4,8 +4,8 @@
         <error line="147" column="5" source="standard:function-naming" />
     </file>
     <file name="src/main/java/com/salisalvia/salviabrowxer/SalviaApplication.kt">
-        <error line="41" column="36" source="standard:chain-method-continuation" />
-        <error line="50" column="32" source="standard:chain-method-continuation" />
+        <error line="59" column="36" source="standard:chain-method-continuation" />
+        <error line="68" column="32" source="standard:chain-method-continuation" />
     </file>
     <file name="src/main/java/com/salisalvia/salviabrowxer/data/local/BrowserDatabase.kt">
         <error line="121" column="21" source="standard:property-naming" />

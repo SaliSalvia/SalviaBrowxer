@@ -50,6 +50,13 @@
 -keep class com.salisalvia.salviabrowxer.engine.DownloadUidtJobService { *; }
 -keep class com.salisalvia.salviabrowxer.engine.DownloadActionReceiver { *; }
 
+# Compose draws through ViewLayerContainer.dispatchGetDisplayList, and R8 used to strip that
+# method in release builds. Without it Compose fails with
+# `IllegalStateException: LayoutNode should be attached to an owner` (b/425120571).
+-keepclassmembers class androidx.compose.ui.graphics.layer.view.ViewLayerContainer {
+    protected void dispatchGetDisplayList();
+}
+
 # OkHttp optional TLS providers.
 -dontwarn org.conscrypt.**
 -dontwarn org.bouncycastle.**

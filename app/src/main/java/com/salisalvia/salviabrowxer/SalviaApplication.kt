@@ -3,6 +3,8 @@ package com.salisalvia.salviabrowxer
 import android.app.Application
 import android.os.Build
 import android.os.StrictMode
+import androidx.compose.ui.ComposeUiFlags
+import androidx.compose.ui.ExperimentalComposeUiApi
 import com.salisalvia.salviabrowxer.engine.CrashLogStore
 import com.salisalvia.salviabrowxer.engine.DownloadLifecycle
 import java.io.File
@@ -15,10 +17,26 @@ import java.io.File
 class SalviaApplication : Application() {
     override fun onCreate() {
         val processStartedAt = System.currentTimeMillis()
+        // Must run before the first Compose view is created.
+        applyComposeUiWorkarounds()
         super.onCreate()
         installCrashLogger()
         if (BuildConfig.DEBUG) enableStrictMode()
         DownloadLifecycle.bootstrap(this, processStartedAt)
+    }
+
+    /**
+     * Compose searches focus beyond the current bounds when an embedded view is added or removed
+     * and the window is resized (for example when the keyboard closes). With this flag on, that
+     * search can place a detached layout node and the process dies with
+     * `IllegalStateException: LayoutNode should be attached to an owner` (b/469958424). Turning it
+     * off uses the older, stable focus path; no behaviour change was seen in apps that did this.
+     */
+    @OptIn(ExperimentalComposeUiApi::class)
+    internal companion object {
+        fun applyComposeUiWorkarounds() {
+            ComposeUiFlags.isBypassUnfocusableComposeViewEnabled = false
+        }
     }
 
     /**
