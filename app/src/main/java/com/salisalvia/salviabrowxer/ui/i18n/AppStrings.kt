@@ -348,17 +348,34 @@ data class AppStrings(
             ext.name
         } else {
             when (ext.id) {
-                "ext_dark_reader_pro" -> if (isPersian) "Dark Reader Pro (حالت شب هوشمند)" else "Dark Reader Pro (Smart Night Mode)"
-                "ext_ublock_script_shield" ->
+                "ext_dark_reader_pro" -> {
+                    if (isPersian) "Dark Reader Pro (حالت شب هوشمند)" else "Dark Reader Pro (Smart Night Mode)"
+                }
+
+                "ext_ublock_script_shield" -> {
                     if (isPersian) {
                         "uBlock Script Shield (محافظ پاپ‌آپ و ضد تبلیغ)"
                     } else {
                         "uBlock Script Shield (Popup & Ad Shield)"
                     }
-                "ext_video_ad_skipper" -> if (isPersian) "Video Ad Auto-Skipper (رد خودکار تبلیغ ویدیویی)" else "Video Ad Auto-Skipper"
-                "ext_force_copy" -> if (isPersian) "Force Copy & Context Menu (آزادسازی کپی متن)" else "Force Copy & Context Menu"
-                "ext_video_speed" -> if (isPersian) "Video Speed Controller (کنترلر سرعت پخش)" else "Video Speed Controller"
-                "ext_json_prettifier" -> if (isPersian) "JSON Formatter Pro (نمایشگر زیبای JSON)" else "JSON Formatter Pro"
+                }
+
+                "ext_video_ad_skipper" -> {
+                    if (isPersian) "Video Ad Auto-Skipper (رد خودکار تبلیغ ویدیویی)" else "Video Ad Auto-Skipper"
+                }
+
+                "ext_force_copy" -> {
+                    if (isPersian) "Force Copy & Context Menu (آزادسازی کپی متن)" else "Force Copy & Context Menu"
+                }
+
+                "ext_video_speed" -> {
+                    if (isPersian) "Video Speed Controller (کنترلر سرعت پخش)" else "Video Speed Controller"
+                }
+
+                "ext_json_prettifier" -> {
+                    if (isPersian) "JSON Formatter Pro (نمایشگر زیبای JSON)" else "JSON Formatter Pro"
+                }
+
                 else -> ext.name
             }
         }
