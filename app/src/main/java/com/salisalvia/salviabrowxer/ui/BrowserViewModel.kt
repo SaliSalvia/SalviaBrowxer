@@ -27,17 +27,17 @@ import com.salisalvia.salviabrowxer.data.local.TabSessionEntity
 import com.salisalvia.salviabrowxer.data.local.ThemePreference
 import com.salisalvia.salviabrowxer.engine.AdBlockerEngine
 import com.salisalvia.salviabrowxer.engine.BlockCategory
-import com.salisalvia.salviabrowxer.engine.BookmarkIo
-import com.salisalvia.salviabrowxer.engine.BookmarkNode
-import com.salisalvia.salviabrowxer.engine.FlatBookmark
 import com.salisalvia.salviabrowxer.engine.BlockDecision
 import com.salisalvia.salviabrowxer.engine.BlockedStatsAccumulator
+import com.salisalvia.salviabrowxer.engine.BookmarkIo
+import com.salisalvia.salviabrowxer.engine.BookmarkNode
 import com.salisalvia.salviabrowxer.engine.BridgeGuard
 import com.salisalvia.salviabrowxer.engine.BrowserScripts
 import com.salisalvia.salviabrowxer.engine.CookieBannerEngine
 import com.salisalvia.salviabrowxer.engine.DirectDownloadRequestPolicy
 import com.salisalvia.salviabrowxer.engine.DownloadRuntime
 import com.salisalvia.salviabrowxer.engine.ExtensionEngine
+import com.salisalvia.salviabrowxer.engine.FlatBookmark
 import com.salisalvia.salviabrowxer.engine.HttpsUpgradePolicy
 import com.salisalvia.salviabrowxer.engine.IncognitoPolicy
 import com.salisalvia.salviabrowxer.engine.MediaRequestHeaderPolicy
@@ -250,6 +250,15 @@ class BrowserViewModel(
 
     fun getWebView(tabId: String): WebView? = webViews[tabId]
 
+    /**
+     * WebViews are cached in this ViewModel across Activity recreation. Release every live
+     * instance while the old Activity is being destroyed so no WebView, and no UI callback it
+     * holds, keeps the old Activity. The next WebViewContainer composition restores the state.
+     */
+    fun releaseWebViewsForActivityRecreation() {
+        webViews.keys.toList().forEach(::hibernateWebView)
+    }
+
     fun onIncognitoIsolationUnavailable() {
         _incognitoUnavailableNotice.value = true
         _statusToast.value =
@@ -319,6 +328,7 @@ class BrowserViewModel(
 
     private fun hibernateWebView(tabId: String) {
         val wv = webViews.remove(tabId) ?: return
+        WebViewCallbackDisposer.dispose(wv)
         runCatching {
             val bundle = Bundle()
             if (wv.saveState(bundle) != null) {
@@ -326,6 +336,7 @@ class BrowserViewModel(
             }
             wv.onPause()
             wv.stopLoading()
+            (wv.parent as? android.view.ViewGroup)?.removeView(wv)
             wv.removeAllViews()
             wv.destroy()
         }
@@ -618,10 +629,12 @@ class BrowserViewModel(
 
     private fun destroyWebView(tabId: String) {
         webViews.remove(tabId)?.apply {
+            WebViewCallbackDisposer.dispose(this)
             onPause()
             stopLoading()
             loadUrl("about:blank")
             clearHistory()
+            (parent as? android.view.ViewGroup)?.removeView(this)
             removeAllViews()
             destroy()
         }
@@ -717,6 +730,7 @@ class BrowserViewModel(
         crashed: Boolean,
     ) {
         if (webViews[tabId] === view) webViews.remove(tabId)
+        WebViewCallbackDisposer.dispose(view)
         runCatching {
             (view.parent as? android.view.ViewGroup)?.removeView(view)
             view.destroy()

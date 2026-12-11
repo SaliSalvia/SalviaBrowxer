@@ -103,38 +103,14 @@ import com.salisalvia.salviabrowxer.engine.WebPermissionPolicy
 import com.salisalvia.salviabrowxer.engine.WebViewConfigurator
 import com.salisalvia.salviabrowxer.ui.BrowserTab
 import com.salisalvia.salviabrowxer.ui.BrowserViewModel
+import com.salisalvia.salviabrowxer.ui.PendingHttpAuth
+import com.salisalvia.salviabrowxer.ui.PendingJsDialog
+import com.salisalvia.salviabrowxer.ui.PendingSslWarning
+import com.salisalvia.salviabrowxer.ui.PendingWebPermission
+import com.salisalvia.salviabrowxer.ui.WebViewCallbackDisposer
+import com.salisalvia.salviabrowxer.ui.WebViewUiCallbackBridgeRegistry
+import com.salisalvia.salviabrowxer.ui.WebViewUiHandlers
 import com.salisalvia.salviabrowxer.ui.i18n.LocalAppStrings
-
-private data class PendingSslWarning(
-    val url: String,
-    val handler: SslErrorHandler,
-)
-
-private data class PendingHttpAuth(
-    val host: String,
-    val realm: String?,
-    val handler: HttpAuthHandler,
-)
-
-private data class PendingJsDialog(
-    val kind: String,
-    val origin: String,
-    val message: String,
-    val defaultValue: String,
-    val result: JsResult,
-    val promptResult: JsPromptResult? = null,
-)
-
-private data class PendingWebPermission(
-    val tabId: String,
-    val origin: String,
-    val description: String,
-    val androidPermissions: List<String>,
-    val resources: List<String> = emptyList(),
-    val permissionRequest: PermissionRequest? = null,
-    val onGrant: (Set<String>) -> Unit,
-    val onDeny: () -> Unit,
-)
 
 @Composable
 fun WebViewContainer(
@@ -208,6 +184,7 @@ fun WebViewContainer(
                 popup.onPause()
                 popup.stopLoading()
                 popup.loadUrl("about:blank")
+                (popup.parent as? ViewGroup)?.removeView(popup)
                 popup.removeAllViews()
                 popup.destroy()
             }
@@ -217,9 +194,25 @@ fun WebViewContainer(
 
     DisposableEffect(tab.id) {
         onDispose {
-            dismissPopup()
+            // Detach the callback bridge first so teardown callbacks cannot mutate
+            // state owned by a composition that is already being disposed.
+            viewModel.getWebView(tab.id)?.let(WebViewUiCallbackBridgeRegistry::clear)
+            pendingFileCallback?.onReceiveValue(null)
+            pendingFileCallback = null
+            sslWarning?.handler?.cancel()
+            sslWarning = null
+            pendingHttpAuth?.handler?.cancel()
+            pendingHttpAuth = null
+            pendingJsDialog?.result?.cancel()
+            pendingJsDialog = null
             pendingWebPermission?.onDeny?.invoke()
             pendingWebPermission = null
+            fullscreenCallback?.onCustomViewHidden()
+            fullscreenCallback = null
+            fullscreenView = null
+            pendingExternalIntent = null
+            pageContextTarget = null
+            dismissPopup()
         }
     }
 
@@ -230,6 +223,165 @@ fun WebViewContainer(
             pendingFileCallback?.onReceiveValue(uris.toTypedArray())
             pendingFileCallback = null
         }
+
+    val uiHandlers =
+        WebViewUiHandlers(
+            onShowFileChooser = { callback ->
+                pendingFileCallback?.onReceiveValue(null)
+                pendingFileCallback = callback
+                filePickerLauncher.launch(arrayOf("*/*"))
+            },
+            onSslWarning = { url, handler ->
+                sslWarning = PendingSslWarning(url, handler)
+            },
+            onRequestHttpAuth = { pending ->
+                authUsername = ""
+                authPassword = ""
+                pendingHttpAuth?.handler?.cancel()
+                pendingHttpAuth = pending
+            },
+            onRequestJsDialog = { pending ->
+                val host = runCatching { Uri.parse(pending.origin).host }.getOrNull()
+                if (host != null && host == jsDialogsSuppressedFor) {
+                    pending.result.cancel()
+                } else {
+                    // Never stack dialogs: a newer one replaces (and cancels) the older.
+                    pendingJsDialog?.takeIf { it !== pending }?.result?.cancel()
+                    pendingJsDialog = pending
+                }
+            },
+            onRequestWebPermission = { request, currentUrl ->
+                val resources = request.resources.toList()
+                val androidPermissions = WebPermissionPolicy.androidPermissionsForCapture(resources)
+                val origin = request.origin.toString()
+                val sitePermissions = SitePermissionStore(context)
+                val rememberedGrant =
+                    !tab.isIncognito && resources.isNotEmpty() &&
+                        resources.all { sitePermissions.isGranted(origin, it) } &&
+                        androidPermissions?.all { permission ->
+                            ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
+                        } == true
+                if (
+                    androidPermissions == null ||
+                    !WebPermissionPolicy.isSameSecureOrigin(origin, currentUrl.orEmpty())
+                ) {
+                    request.deny()
+                } else if (rememberedGrant) {
+                    request.grant(resources.toTypedArray())
+                } else {
+                    val description =
+                        when {
+                            resources.contains(WebPermissionPolicy.CAMERA_RESOURCE) &&
+                                resources.contains(WebPermissionPolicy.MICROPHONE_RESOURCE) -> {
+                                context.getString(R.string.web_permission_camera_microphone)
+                            }
+
+                            resources.contains(WebPermissionPolicy.CAMERA_RESOURCE) -> {
+                                context.getString(R.string.web_permission_camera)
+                            }
+
+                            else -> {
+                                context.getString(R.string.web_permission_microphone)
+                            }
+                        }
+                    showPermissionPrompt(
+                        PendingWebPermission(
+                            tabId = tab.id,
+                            origin = origin,
+                            description = description,
+                            androidPermissions = androidPermissions,
+                            resources = resources,
+                            permissionRequest = request,
+                            onGrant = { granted ->
+                                if (!tab.isIncognito) sitePermissions.rememberGrant(origin, granted)
+                                request.grant(granted.toTypedArray())
+                            },
+                            onDeny = { request.deny() },
+                        ),
+                    )
+                }
+            },
+            onRequestGeolocation = { origin, currentUrl, callback ->
+                val sitePermissions = SitePermissionStore(context)
+                val geoPermissionsAvailable =
+                    WebPermissionPolicy.locationAndroidPermissions.any { permission ->
+                        ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
+                    }
+                if (!WebPermissionPolicy.isSameSecureOrigin(origin, currentUrl.orEmpty())) {
+                    callback.invoke(origin, false, false)
+                } else if (!tab.isIncognito && geoPermissionsAvailable &&
+                    sitePermissions.isGranted(origin, "GEOLOCATION")
+                ) {
+                    callback.invoke(origin, true, true)
+                } else {
+                    showPermissionPrompt(
+                        PendingWebPermission(
+                            tabId = tab.id,
+                            origin = origin,
+                            description = context.getString(R.string.web_permission_location),
+                            androidPermissions = WebPermissionPolicy.locationAndroidPermissions,
+                            onGrant = {
+                                if (!tab.isIncognito) sitePermissions.rememberGrant(origin, listOf("GEOLOCATION"))
+                                callback.invoke(origin, true, true)
+                            },
+                            onDeny = { callback.invoke(origin, false, false) },
+                        ),
+                    )
+                }
+            },
+            onCancelWebPermission = { request ->
+                val pending = pendingWebPermission
+                if (pending?.permissionRequest === request) {
+                    pending.onDeny()
+                    pendingWebPermission = null
+                }
+            },
+            onCancelGeolocation = {
+                val pending = pendingWebPermission
+                if (pending?.tabId == tab.id && pending.permissionRequest == null &&
+                    pending.description == context.getString(R.string.web_permission_location)
+                ) {
+                    pending.onDeny()
+                    pendingWebPermission = null
+                }
+            },
+            onEnterFullscreen = { view, cb ->
+                fullscreenView = view
+                fullscreenCallback = cb
+            },
+            onExitFullscreen = {
+                fullscreenView = null
+                fullscreenCallback?.onCustomViewHidden()
+                fullscreenCallback = null
+            },
+            onExternalIntent = { intent, label -> pendingExternalIntent = intent to label },
+            onPageContextMenu = { target -> pageContextTarget = target },
+            onOpenPopup = { resultMsg, isUserGesture, openerUrl ->
+                if (!isUserGesture) {
+                    viewModel.onPopupBlocked()
+                    false
+                } else {
+                    val currentTab = viewModel.tabs.value.firstOrNull { it.id == tab.id } ?: tab
+                    val popup =
+                        createPopupWebView(
+                            context = context,
+                            tab = currentTab,
+                            settings = viewModel.settings.value,
+                            parentUrl = openerUrl.orEmpty(),
+                            viewModel = viewModel,
+                            onTitleChanged = { t -> popupTitle = t },
+                            onClosePopup = dismissPopup,
+                            onExternalIntent = { intent, label -> pendingExternalIntent = intent to label },
+                        )
+                    dismissPopup()
+                    popupWebView = popup
+                    val transport = resultMsg.obj as? WebView.WebViewTransport
+                    transport?.webView = popup
+                    resultMsg.sendToTarget()
+                    true
+                }
+            },
+        )
 
     Box(modifier = modifier.fillMaxSize()) {
         AndroidView(
@@ -265,163 +417,16 @@ fun WebViewContainer(
             update = { swipe ->
                 swipe.isEnabled = !tab.isStartPage && settings.pullToRefreshEnabled
                 val container = swipe.getChildAt(0) as FrameLayout
+                val existingWebView = viewModel.getWebView(tab.id)
                 val targetWebView =
-                    viewModel.getWebView(tab.id) ?: createConfiguredWebView(
+                    existingWebView?.also { cached ->
+                        WebViewUiCallbackBridgeRegistry.update(cached, uiHandlers)
+                    } ?: createConfiguredWebView(
                         context = context,
                         tab = tab,
                         settings = settings,
                         viewModel = viewModel,
-                        onShowFileChooser = { callback ->
-                            pendingFileCallback?.onReceiveValue(null)
-                            pendingFileCallback = callback
-                            filePickerLauncher.launch(arrayOf("*/*"))
-                        },
-                        onSslWarning = { url, handler ->
-                            sslWarning = PendingSslWarning(url, handler)
-                        },
-                        onRequestHttpAuth = { pending ->
-                            authUsername = ""
-                            authPassword = ""
-                            pendingHttpAuth?.handler?.cancel()
-                            pendingHttpAuth = pending
-                        },
-                        onRequestJsDialog = { pending ->
-                            val host = runCatching { Uri.parse(pending.origin).host }.getOrNull()
-                            if (host != null && host == jsDialogsSuppressedFor) {
-                                pending.result.cancel()
-                            } else {
-                                // Never stack dialogs: a newer one replaces (and cancels) the older.
-                                pendingJsDialog?.takeIf { it !== pending }?.result?.cancel()
-                                pendingJsDialog = pending
-                            }
-                        },
-                        onRequestWebPermission = { request, currentUrl ->
-                            val resources = request.resources.toList()
-                            val androidPermissions = WebPermissionPolicy.androidPermissionsForCapture(resources)
-                            val origin = request.origin.toString()
-                            val sitePermissions = SitePermissionStore(context)
-                            val rememberedGrant =
-                                !tab.isIncognito && resources.isNotEmpty() &&
-                                    resources.all { sitePermissions.isGranted(origin, it) } &&
-                                    androidPermissions?.all { permission ->
-                                        ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
-                                    } == true
-                            if (
-                                androidPermissions == null ||
-                                !WebPermissionPolicy.isSameSecureOrigin(origin, currentUrl.orEmpty())
-                            ) {
-                                request.deny()
-                            } else if (rememberedGrant) {
-                                request.grant(resources.toTypedArray())
-                            } else {
-                                val description =
-                                    when {
-                                        resources.contains(WebPermissionPolicy.CAMERA_RESOURCE) &&
-                                            resources.contains(WebPermissionPolicy.MICROPHONE_RESOURCE) -> {
-                                            context.getString(R.string.web_permission_camera_microphone)
-                                        }
-
-                                        resources.contains(WebPermissionPolicy.CAMERA_RESOURCE) -> {
-                                            context.getString(R.string.web_permission_camera)
-                                        }
-
-                                        else -> {
-                                            context.getString(R.string.web_permission_microphone)
-                                        }
-                                    }
-                                showPermissionPrompt(
-                                    PendingWebPermission(
-                                        tabId = tab.id,
-                                        origin = origin,
-                                        description = description,
-                                        androidPermissions = androidPermissions,
-                                        resources = resources,
-                                        permissionRequest = request,
-                                        onGrant = { granted ->
-                                            if (!tab.isIncognito) sitePermissions.rememberGrant(origin, granted)
-                                            request.grant(granted.toTypedArray())
-                                        },
-                                        onDeny = { request.deny() },
-                                    ),
-                                )
-                            }
-                        },
-                        onRequestGeolocation = { origin, currentUrl, callback ->
-                            val sitePermissions = SitePermissionStore(context)
-                            val geoPermissionsAvailable =
-                                WebPermissionPolicy.locationAndroidPermissions.any { permission ->
-                                    ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
-                                }
-                            if (!WebPermissionPolicy.isSameSecureOrigin(origin, currentUrl.orEmpty())) {
-                                callback.invoke(origin, false, false)
-                            } else if (!tab.isIncognito && geoPermissionsAvailable &&
-                                sitePermissions.isGranted(origin, "GEOLOCATION")
-                            ) {
-                                callback.invoke(origin, true, true)
-                            } else {
-                                showPermissionPrompt(
-                                    PendingWebPermission(
-                                        tabId = tab.id,
-                                        origin = origin,
-                                        description = context.getString(R.string.web_permission_location),
-                                        androidPermissions = WebPermissionPolicy.locationAndroidPermissions,
-                                        onGrant = {
-                                            if (!tab.isIncognito) sitePermissions.rememberGrant(origin, listOf("GEOLOCATION"))
-                                            callback.invoke(origin, true, true)
-                                        },
-                                        onDeny = { callback.invoke(origin, false, false) },
-                                    ),
-                                )
-                            }
-                        },
-                        onCancelWebPermission = { request ->
-                            val pending = pendingWebPermission
-                            if (pending?.permissionRequest === request) {
-                                pending.onDeny()
-                                pendingWebPermission = null
-                            }
-                        },
-                        onCancelGeolocation = {
-                            val pending = pendingWebPermission
-                            if (pending?.tabId == tab.id && pending.permissionRequest == null &&
-                                pending.description == context.getString(R.string.web_permission_location)
-                            ) {
-                                pending.onDeny()
-                                pendingWebPermission = null
-                            }
-                        },
-                        onEnterFullscreen = { view, cb ->
-                            fullscreenView = view
-                            fullscreenCallback = cb
-                        },
-                        onExitFullscreen = {
-                            fullscreenView = null
-                            fullscreenCallback?.onCustomViewHidden()
-                            fullscreenCallback = null
-                        },
-                        onExternalIntent = { intent, label -> pendingExternalIntent = intent to label },
-                        onPageContextMenu = { target -> pageContextTarget = target },
-                        onOpenPopup = { resultMsg, isUserGesture ->
-                            if (!isUserGesture) {
-                                viewModel.onPopupBlocked()
-                            } else {
-                                val popup =
-                                    createPopupWebView(
-                                        context = context,
-                                        tab = tab,
-                                        settings = settings,
-                                        viewModel = viewModel,
-                                        onTitleChanged = { t -> popupTitle = t },
-                                        onClosePopup = dismissPopup,
-                                        onExternalIntent = { intent, label -> pendingExternalIntent = intent to label },
-                                    )
-                                dismissPopup()
-                                popupWebView = popup
-                                val transport = resultMsg.obj as? WebView.WebViewTransport
-                                transport?.webView = popup
-                                resultMsg.sendToTarget()
-                            }
-                        },
+                        uiHandlers = uiHandlers,
                     ).also { created ->
                         val savedBundle = viewModel.consumeSavedTabState(tab.id)
                         viewModel.registerWebView(tab.id, created)
@@ -822,23 +827,13 @@ private fun createConfiguredWebView(
     tab: BrowserTab,
     settings: BrowserSettings,
     viewModel: BrowserViewModel,
-    onShowFileChooser: (ValueCallback<Array<Uri>>) -> Unit,
-    onSslWarning: (String, SslErrorHandler) -> Unit,
-    onRequestHttpAuth: (PendingHttpAuth) -> Unit,
-    onRequestJsDialog: (PendingJsDialog) -> Unit,
-    onRequestWebPermission: (PermissionRequest, String?) -> Unit,
-    onRequestGeolocation: (String, String?, GeolocationPermissions.Callback) -> Unit,
-    onCancelWebPermission: (PermissionRequest) -> Unit,
-    onCancelGeolocation: () -> Unit,
-    onEnterFullscreen: (View, WebChromeClient.CustomViewCallback) -> Unit,
-    onExitFullscreen: () -> Unit,
-    onExternalIntent: (Intent, String) -> Unit,
-    onPageContextMenu: (PageContextTarget) -> Unit,
-    onOpenPopup: (Message, Boolean) -> Unit,
+    uiHandlers: WebViewUiHandlers,
 ): WebView {
     val tabId = tab.id
     return WebView(context).apply {
         val hostWebView = this
+        val uiBridge = WebViewUiCallbackBridgeRegistry.attach(this, uiHandlers)
+        WebViewCallbackDisposer.register(this) { uiBridge.clear() }
         // AndroidX MULTI_PROFILE must be applied before any WebView API is touched.
         val privateProfileReady =
             WebViewConfigurator.configure(
@@ -875,7 +870,7 @@ private fun createConfiguredWebView(
                     if (link == null) {
                         false
                     } else {
-                        onPageContextMenu(PageContextTarget(linkUrl = link, imageUrl = null))
+                        uiBridge.onPageContextMenu(PageContextTarget(linkUrl = link, imageUrl = null))
                         true
                     }
                 }
@@ -895,7 +890,7 @@ private fun createConfiguredWebView(
                     if (image == null && link == null) {
                         false
                     } else {
-                        onPageContextMenu(PageContextTarget(linkUrl = link, imageUrl = image))
+                        uiBridge.onPageContextMenu(PageContextTarget(linkUrl = link, imageUrl = image))
                         true
                     }
                 }
@@ -1029,7 +1024,7 @@ private fun createConfiguredWebView(
                         }
                     when (decision) {
                         is ExternalIntentPolicy.Decision.LoadInBrowser -> view?.let { viewModel.loadUrlWithPrivacy(it, decision.url) }
-                        is ExternalIntentPolicy.Decision.LaunchExternal -> onExternalIntent(decision.intent, decision.targetLabel)
+                        is ExternalIntentPolicy.Decision.LaunchExternal -> uiBridge.onExternalIntent(decision.intent, decision.targetLabel)
                         ExternalIntentPolicy.Decision.Block -> Unit
                     }
                     return true
@@ -1142,7 +1137,7 @@ private fun createConfiguredWebView(
                     host: String,
                     realm: String?,
                 ) {
-                    onRequestHttpAuth(PendingHttpAuth(host, realm, handler))
+                    uiBridge.onRequestHttpAuth(PendingHttpAuth(host, realm, handler))
                 }
 
                 override fun onReceivedSslError(
@@ -1151,7 +1146,7 @@ private fun createConfiguredWebView(
                     error: SslError?,
                 ) {
                     if (handler != null) {
-                        onSslWarning(error?.url ?: view?.url.orEmpty(), handler)
+                        uiBridge.onSslWarning(error?.url ?: view?.url.orEmpty(), handler)
                     }
                 }
             }
@@ -1165,7 +1160,7 @@ private fun createConfiguredWebView(
                     result: JsResult?,
                 ): Boolean {
                     if (result == null) return false
-                    onRequestJsDialog(PendingJsDialog("alert", url.orEmpty(), message.orEmpty(), "", result))
+                    uiBridge.onRequestJsDialog(PendingJsDialog("alert", url.orEmpty(), message.orEmpty(), "", result))
                     return true
                 }
 
@@ -1176,7 +1171,7 @@ private fun createConfiguredWebView(
                     result: JsResult?,
                 ): Boolean {
                     if (result == null) return false
-                    onRequestJsDialog(PendingJsDialog("confirm", url.orEmpty(), message.orEmpty(), "", result))
+                    uiBridge.onRequestJsDialog(PendingJsDialog("confirm", url.orEmpty(), message.orEmpty(), "", result))
                     return true
                 }
 
@@ -1188,7 +1183,9 @@ private fun createConfiguredWebView(
                     result: JsPromptResult?,
                 ): Boolean {
                     if (result == null) return false
-                    onRequestJsDialog(PendingJsDialog("prompt", url.orEmpty(), message.orEmpty(), defaultValue.orEmpty(), result, result))
+                    uiBridge.onRequestJsDialog(
+                        PendingJsDialog("prompt", url.orEmpty(), message.orEmpty(), defaultValue.orEmpty(), result, result),
+                    )
                     return true
                 }
 
@@ -1217,7 +1214,7 @@ private fun createConfiguredWebView(
                     fileChooserParams: FileChooserParams?,
                 ): Boolean {
                     if (filePathCallback == null) return false
-                    onShowFileChooser(filePathCallback)
+                    uiBridge.onShowFileChooser(filePathCallback)
                     return true
                 }
 
@@ -1227,11 +1224,8 @@ private fun createConfiguredWebView(
                     isUserGesture: Boolean,
                     resultMsg: Message?,
                 ): Boolean {
-                    if (resultMsg != null) {
-                        onOpenPopup(resultMsg, isUserGesture)
-                        return isUserGesture
-                    }
-                    return false
+                    if (resultMsg == null) return false
+                    return uiBridge.onOpenPopup(resultMsg, isUserGesture, view?.url)
                 }
 
                 override fun onShowCustomView(
@@ -1239,21 +1233,21 @@ private fun createConfiguredWebView(
                     callback: CustomViewCallback?,
                 ) {
                     if (view != null && callback != null) {
-                        onEnterFullscreen(view, callback)
+                        uiBridge.onEnterFullscreen(view, callback)
                     }
                 }
 
                 override fun onHideCustomView() {
-                    onExitFullscreen()
+                    uiBridge.onExitFullscreen()
                 }
 
                 override fun onPermissionRequest(request: PermissionRequest?) {
                     if (request == null) return
-                    onRequestWebPermission(request, hostWebView.url)
+                    uiBridge.onRequestWebPermission(request, hostWebView.url)
                 }
 
                 override fun onPermissionRequestCanceled(request: PermissionRequest?) {
-                    if (request != null) onCancelWebPermission(request)
+                    if (request != null) uiBridge.onCancelWebPermission(request)
                 }
 
                 override fun onGeolocationPermissionsShowPrompt(
@@ -1264,11 +1258,11 @@ private fun createConfiguredWebView(
                         callback?.invoke(origin.orEmpty(), false, false)
                         return
                     }
-                    onRequestGeolocation(origin, hostWebView.url, callback)
+                    uiBridge.onRequestGeolocation(origin, hostWebView.url, callback)
                 }
 
                 override fun onGeolocationPermissionsHidePrompt() {
-                    onCancelGeolocation()
+                    uiBridge.onCancelGeolocation()
                 }
             }
     }
@@ -1278,12 +1272,13 @@ private fun createPopupWebView(
     context: android.content.Context,
     tab: BrowserTab,
     settings: BrowserSettings,
+    parentUrl: String,
     viewModel: BrowserViewModel,
     onTitleChanged: (String) -> Unit,
     onClosePopup: () -> Unit,
     onExternalIntent: (Intent, String) -> Unit,
 ): WebView {
-    val parentHost = runCatching { Uri.parse(tab.url).host }.getOrNull()
+    val initialParentHost = runCatching { Uri.parse(parentUrl).host }.getOrNull()
     return WebView(context).apply {
         val privateProfileReady =
             WebViewConfigurator.configure(
@@ -1303,7 +1298,19 @@ private fun createPopupWebView(
                     request: WebResourceRequest?,
                 ): Boolean {
                     val url = request?.url?.toString() ?: return false
-                    if (AdBlockerEngine.shouldBlockAdRedirect(url, parentHost, settings.adBlockEnabled)) {
+                    // The opener can navigate after the popup opened: read the live tab URL.
+                    val currentOpenerUrl = viewModel.getWebView(tab.id)?.url.orEmpty()
+                    val parentHost =
+                        runCatching {
+                            Uri.parse(currentOpenerUrl.ifBlank { parentUrl }).host
+                        }.getOrNull() ?: initialParentHost
+                    if (
+                        AdBlockerEngine.shouldBlockAdRedirect(
+                            url,
+                            parentHost,
+                            viewModel.settings.value.adBlockEnabled,
+                        )
+                    ) {
                         viewModel.incrementBlockedAd(tab.id)
                         onClosePopup()
                         return true

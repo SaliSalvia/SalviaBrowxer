@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <baseline version="1.0">
     <file name="src/main/java/com/salisalvia/salviabrowxer/MainActivity.kt">
-        <error line="139" column="5" source="standard:function-naming" />
+        <error line="147" column="5" source="standard:function-naming" />
     </file>
     <file name="src/main/java/com/salisalvia/salviabrowxer/SalviaApplication.kt">
         <error line="41" column="36" source="standard:chain-method-continuation" />
@@ -22,9 +22,6 @@
         <error line="72" column="93" source="standard:if-else-wrapping" />
         <error line="72" column="98" source="standard:if-else-wrapping" />
         <error line="72" column="98" source="standard:multiline-if-else" />
-    </file>
-    <file name="src/main/java/com/salisalvia/salviabrowxer/ui/BrowserViewModel.kt">
-        <error line="3" column="1" source="standard:import-ordering" />
     </file>
     <file name="src/main/java/com/salisalvia/salviabrowxer/ui/components/BrowserBottomBar.kt">
         <error line="51" column="5" source="standard:function-naming" />
@@ -107,7 +104,7 @@
         <error line="352" column="13" source="standard:function-naming" />
     </file>
     <file name="src/main/java/com/salisalvia/salviabrowxer/ui/components/WebViewContainer.kt">
-        <error line="140" column="5" source="standard:function-naming" />
+        <error line="116" column="5" source="standard:function-naming" />
     </file>
     <file name="src/main/java/com/salisalvia/salviabrowxer/ui/i18n/AppStrings.kt">
         <error line="298" column="5" source="standard:spacing-between-declarations-with-comments" />
