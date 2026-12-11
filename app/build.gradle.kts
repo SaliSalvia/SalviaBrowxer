@@ -23,7 +23,8 @@ val cloudAiUrlBuildConfigValue = '"' + cloudAiUrl + '"'
 
 android {
     namespace = "com.salisalvia.salviabrowxer"
-    compileSdk { version = release(37) }
+    // Compose 1.13 requires the API 37.1 SDK. targetSdk stays at 36.
+    compileSdk { version = release(37) { minorApiLevel = 1 } }
 
     defaultConfig {
         applicationId = "com.salisalvia.salviabrowxer"

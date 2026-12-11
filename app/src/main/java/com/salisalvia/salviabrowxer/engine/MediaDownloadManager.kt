@@ -670,37 +670,16 @@ class MediaDownloadManager(
                         if (existingBytes > 0L) header("Range", "bytes=$existingBytes-")
                     }.build()
 
-            executeWithProfileCookies(request, sessionCookieManager, allowGlobalCookieFallback).use { response ->
-                val append = existingBytes > 0L && response.code == 206
-                if (append &&
-                    !RangeResponseParser.resumesFrom(
-                        response.header("Content-Range"),
-                        existingBytes,
-                        knownTotalBytes,
-                    )
-                ) {
-                    throw NonRetryableDownloadException("Unexpected resume Content-Range")
-                }
-                if (!append && !response.isSuccessful) {
-                    throw HttpStatusException(response.code)
-                }
-                if (!append) reporter.reset(0L)
-
-                val body = response.body ?: throw IOException("Empty download response body")
-                val responseLength = body.contentLength()
-                expectedTotal =
-                    when {
-                        knownTotalBytes > 0L -> knownTotalBytes
-                        responseLength > 0L -> (if (append) existingBytes else 0L) + responseLength
-                        else -> -1L
-                    }
-                reporter.totalBytes = expectedTotal
-                if (!append) ensureStorageFor(expectedTotal, 0L)
-
-                FileOutputStream(singleFile, append).use { output ->
-                    body.byteStream().use { input -> copyWithProgress(input, output, reporter) }
-                }
-            }
+            expectedTotal =
+                transferSingleFileBody(
+                    request = request,
+                    singleFile = singleFile,
+                    existingBytes = existingBytes,
+                    knownTotalBytes = knownTotalBytes,
+                    reporter = reporter,
+                    sessionCookieManager = sessionCookieManager,
+                    allowGlobalCookieFallback = allowGlobalCookieFallback,
+                )
             if (expectedTotal > 0L && singleFile.length() != expectedTotal) {
                 throw IOException("Incomplete download: ${singleFile.length()} of $expectedTotal bytes")
             }
@@ -714,6 +693,52 @@ class MediaDownloadManager(
         tempDir.deleteRecursively()
         completeDownload(downloadId, fileName, published, completedBytes, supportsResume = rangesUsable)
     }
+
+    /**
+     * One HTTP attempt. Appends to [singleFile] only when the server honors the byte range.
+     * Returns the expected total size, or -1 when the server did not report one.
+     */
+    private suspend fun transferSingleFileBody(
+        request: Request,
+        singleFile: File,
+        existingBytes: Long,
+        knownTotalBytes: Long,
+        reporter: ProgressReporter,
+        sessionCookieManager: CookieManager?,
+        allowGlobalCookieFallback: Boolean,
+    ): Long =
+        executeWithProfileCookies(request, sessionCookieManager, allowGlobalCookieFallback).use { response ->
+            val append = existingBytes > 0L && response.code == 206
+            if (append &&
+                !RangeResponseParser.resumesFrom(
+                    response.header("Content-Range"),
+                    existingBytes,
+                    knownTotalBytes,
+                )
+            ) {
+                throw NonRetryableDownloadException("Unexpected resume Content-Range")
+            }
+            if (!append && !response.isSuccessful) {
+                throw HttpStatusException(response.code)
+            }
+            if (!append) reporter.reset(0L)
+
+            val body = response.body ?: throw IOException("Empty download response body")
+            val responseLength = body.contentLength()
+            val expectedTotal =
+                when {
+                    knownTotalBytes > 0L -> knownTotalBytes
+                    responseLength > 0L -> (if (append) existingBytes else 0L) + responseLength
+                    else -> -1L
+                }
+            reporter.totalBytes = expectedTotal
+            if (!append) ensureStorageFor(expectedTotal, 0L)
+
+            FileOutputStream(singleFile, append).use { output ->
+                body.byteStream().use { input -> copyWithProgress(input, output, reporter) }
+            }
+            expectedTotal
+        }
 
     /**
      * Downloads HLS (.m3u8) with native AES-128 decryption (#EXT-X-KEY), #EXT-X-MAP init segment,
