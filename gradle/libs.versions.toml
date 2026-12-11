@@ -42,7 +42,7 @@ swiperefreshlayout = "1.2.0"
 credentials = "1.5.0"
 googleid = "1.2.1"
 detekt = "1.23.8"
-ktlintGradle = "14.2.0"
+ktlintGradle = "15.0.0"
 ktlint = "1.8.0"
 kover = "0.9.11"
 
