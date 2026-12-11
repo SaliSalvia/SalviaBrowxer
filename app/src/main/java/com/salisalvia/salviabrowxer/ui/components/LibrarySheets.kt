@@ -741,6 +741,7 @@ fun SettingsSheet(
     onDeleteAdRule: (Long) -> Unit,
     onClearAllBrowsingData: () -> Unit,
     onDismiss: () -> Unit,
+    incognitoAvailable: Boolean = true,
 ) {
     BackHandler(onBack = onDismiss)
     val s = LocalAppStrings.current
@@ -800,12 +801,15 @@ fun SettingsSheet(
             SettingsSwitchRow(s.settingAdBlockTitle, s.settingAdBlockSub, settings.adBlockEnabled, onToggleAdBlock)
             SettingsSwitchRow(s.settingTrackerTitle, s.settingTrackerSub, settings.trackerBlockEnabled, onToggleTrackerBlock)
             SettingsSwitchRow(s.settingHttpsTitle, s.settingHttpsSub, settings.httpsUpgradeEnabled, onToggleHttpsUpgrade)
-            SettingsSwitchRow(
-                s.settingIncognitoCookieTitle,
-                s.settingIncognitoCookieSub,
-                settings.blockThirdPartyCookiesIncognito,
-                onToggleIncognito3pCookies,
-            )
+            // Private-only settings are hidden when this device cannot isolate private data.
+            if (incognitoAvailable) {
+                SettingsSwitchRow(
+                    s.settingIncognitoCookieTitle,
+                    s.settingIncognitoCookieSub,
+                    settings.blockThirdPartyCookiesIncognito,
+                    onToggleIncognito3pCookies,
+                )
+            }
             SettingsSwitchRow(s.settingDntTitle, s.settingDntSub, settings.doNotTrackEnabled, onToggleDoNotTrack)
             SettingsSwitchRow(
                 s.settingCookieBannerTitle,

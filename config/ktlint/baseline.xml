@@ -68,10 +68,10 @@
         <error line="436" column="5" source="standard:function-naming" />
         <error line="562" column="5" source="standard:function-naming" />
         <error line="725" column="5" source="standard:function-naming" />
-        <error line="940" column="13" source="standard:function-naming" />
-        <error line="1004" column="13" source="standard:function-naming" />
-        <error line="1040" column="13" source="standard:function-naming" />
-        <error line="1049" column="13" source="standard:function-naming" />
+        <error line="944" column="13" source="standard:function-naming" />
+        <error line="1008" column="13" source="standard:function-naming" />
+        <error line="1044" column="13" source="standard:function-naming" />
+        <error line="1053" column="13" source="standard:function-naming" />
     </file>
     <file name="src/main/java/com/salisalvia/salviabrowxer/ui/components/MediaDownloaderSheet.kt">
         <error line="79" column="5" source="standard:function-naming" />

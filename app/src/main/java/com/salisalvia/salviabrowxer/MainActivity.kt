@@ -539,6 +539,7 @@ fun SalviaBrowserApp(viewModel: BrowserViewModel) {
                                 onDeleteAdRule = { viewModel.deleteAdRule(it) },
                                 onClearAllBrowsingData = { viewModel.clearAllBrowsingData() },
                                 onDismiss = { viewModel.closeSheet() },
+                                incognitoAvailable = incognitoAvailable,
                             )
                         }
 
