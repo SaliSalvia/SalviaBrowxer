@@ -157,11 +157,11 @@ emit نکرده، اگر کاربر «Open homepage» یا «Open a new tab» ا
 ۰٫۷ ثانیه لود شود اسپینر زودتر محو می‌شود و اگر سریع لود شود ۰.۷ ثانیه بی‌دلیل می‌چرخد.
 **اصلاح:** `isRefreshing = tab.isLoading` را از state تَب بخوانید (در `update`).
 
-**۲-۷. متن omnibox وسط تایپ پاک می‌شود**
-`BrowserTopBar.kt:139` از `remember(tab.id, tab.url)` استفاده می‌کند؛ هر تغییر `tab.url` (ریدایرکت
-سایت، `onPageStarted`، SPA navigation) مقدار input را ریست می‌کند، حتی اگر کاربر مشغول تایپ باشد.
-**اصلاح:** `remember(tab.id)` به‌همراه `LaunchedEffect(tab.url) { if (!isFocused) urlInput = tab.url }`
-(منطق `LaunchedEffect` فعلی همین است؛ فقط کلید `remember` باید حذف شود).
+**۲-۷. متن omnibox وسط تایپ پاک می‌شد** ✅ اصلاح شد
+`BrowserTopBar.kt` از `remember(tab.id, tab.url)` استفاده می‌کرد؛ هر تغییر `tab.url` (ریدایرکت
+سایت، `onPageStarted`، SPA navigation) مقدار input را ریست می‌کرد، حتی اگر کاربر مشغول تایپ بود.
+**اصلاح:** کلید `remember` به `tab.id` محدود شد؛ `LaunchedEffect(tab.url, isFocused)` همچنان مقدار
+را وقتی فیلد فوکوس ندارد همگام می‌کند.
 
 **۲-۸. نوشتن state در فاز layout**
 `TabSwitcherScreen.kt:383`: `onSizeChanged { cardWidthPx = it.width.toFloat() }` در حین measure/layout
@@ -222,7 +222,7 @@ origin را. هر صفحه/iframe می‌تواند `onMediaFound`/`onHookedUrl`
 |---|---|
 | `ui/ImeSafeNavigation.kt` | **جدید** — `awaitPostFrameTurn`، `isImeVisible`، `ImeSettledTracker`، `awaitImeHidden`، `rememberStartPageRetained` |
 | `MainActivity.kt` | نگه‌داشتن صفحهٔ شروع تا استقرار IME؛ ساخت WebView بعد از آن + گارد کال‌بک‌ها |
-| `ui/components/BrowserTopBar.kt` | ناوبری معوق omnibox (Go و پیشنهادها) + `clearFocus(force = true)` |
+| `ui/components/BrowserTopBar.kt` | ناوبری معوق omnibox (Go و پیشنهادها) + `clearFocus(force = true)` + جلوگیری از پاک شدن متن وسط تایپ |
 | `ui/components/StartPageScreen.kt` | حذف `withFrameNanos`، استفاده از `awaitPostFrameTurn` |
 | `app/src/test/.../ui/PostFrameNavigationTest.kt` | **جدید** — دو تست |
 | `app/src/test/.../ui/ImeSettledTrackerTest.kt` | **جدید** — سه تست |

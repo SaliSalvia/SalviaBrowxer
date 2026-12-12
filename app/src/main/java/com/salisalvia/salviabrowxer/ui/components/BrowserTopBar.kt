@@ -136,7 +136,9 @@ fun BrowserTopBar(
     val s = LocalAppStrings.current
     val reduceMotion = rememberReduceMotion()
     val focusManager = LocalFocusManager.current
-    var urlInput by remember(tab.id, tab.url) { mutableStateOf(tab.url) }
+    // Keyed by tab only: a page redirect (tab.url changes) must not wipe what the user is typing.
+    // The effect below re-syncs the field from tab.url whenever it is not focused.
+    var urlInput by remember(tab.id) { mutableStateOf(tab.url) }
     var isFocused by remember { mutableStateOf(false) }
     var menuExpanded by remember { mutableStateOf(false) }
 
