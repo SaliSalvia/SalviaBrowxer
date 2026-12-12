@@ -1,6 +1,6 @@
 # SalviaBrowxer — وضعیت پیشرفت (Progress)
 
-**آخرین به‌روزرسانی:** 2026-12-10 (آماده‌سازی تغییرات ریلیز 2.0.3؛ اعتبارسنجی بیلد محلی به‌دلیل خطای DNS انجام نشد)
+**آخرین به‌روزرسانی:** 2026-12-12 (ریلیز 2.0.10؛ اصلاحیهٔ کرش `LayoutNode should be attached to an owner` در مسیر Submit)
 **مبنا:** snapshot سورس `74acb9b97e7ec6a57d1369562cc3eabf2d8a9cb5` · **شاخهٔ منبع:** `main`
 
 راهنما: ✅ انجام و **تأییدشده با شاهد** · 🟡 ناقص/محدود · ❌ شروع نشده
@@ -21,6 +21,21 @@
 | اجرای تست و بیلد محلی | ❌ مسدود | `./gradlew :app:testDebugUnitTest --no-daemon --console=plain` شروع نشد؛ Wrapper نتوانست `services.gradle.org` را resolve کند (`UnknownHostException`). در این محیط Android SDK نیز تنظیم/نصب نشده است. هیچ ادعایی دربارهٔ تست سبز، Lint یا APK تولیدشده وجود ندارد. |
 
 **محدودیت تأیید:** تغییر فریمی، فرضیهٔ چرخه‌عمر Compose را هدف می‌گیرد؛ تا اجرای تست روی دستگاه واقعی و تکرار هر دو مسیر Search و دکمهٔ ارسال، رفع قطعی کرش تأییدشده محسوب نمی‌شود.
+
+---
+
+## بازبینی کرش 2026-12-12 — نسخهٔ 2.0.10
+
+| مورد | وضعیت | شاهد / یادداشت |
+|---|---|---|
+| ریشه‌یابی کرش `IllegalStateException: LayoutNode should be attached to an owner` هنگام Submit | 🟡 اصلاح پیاده‌سازی شد؛ تأیید دستگاه انجام نشده | استک گزارش‌شده از `ViewRootImpl.performMeasure → AndroidComposeView.onMeasure` می‌آید و هیچ فریم `View.measure`/`AndroidViewHolder` ندارد؛ یعنی گره‌ای در پاس measure کامپوز شده که owner آن جدا شده است. مسیرهای مظنون: (۱) swap سینکرون صفحهٔ شروع/WebView در کال‌بک IME، (۲) جدا شدن زیردرخت‌های مصرف‌کنندهٔ inset در پنجرهٔ انیمیشن IME. تحلیل کامل: `docs/CODE_REVIEW_FA_2026-12-12.md` |
+| حذف تأخیر ناکافی `withFrameNanos` | ✅ کد | `withFrameNanos` داخل کال‌بک همان فریم برمی‌گردد (قبل از measure/layout)، پس swap در همان تراورسال می‌نشست؛ جایگزین: `awaitPostFrameTurn()` در `ui/ImeSafeNavigation.kt` (پیام بعدی main-loop) |
+| مسیر omnibox (Go و کلیک پیشنهاد) | ✅ کد | `BrowserTopBar.kt`: `clearFocus(force = true)` فوری + ناوبری معوق با `pendingNavigation`؛ قبلاً `onNavigate` مستقیماً داخل کال‌بک IME اجرا می‌شد |
+| نگه‌داشتن صفحهٔ شروع تا استقرار IME | ✅ کد | `rememberStartPageRetained` + `awaitImeHidden` (دو فریم پیاپی پنهان، سقف ۹۰ فریم)؛ WebView فقط بعد از استقرار IME ساخته می‌شود تا نه در فریم تغییر فوکوس و نه در پنجرهٔ انیمیشن insetها چیزی detach نشود |
+| تست واحد منطق معوق‌سازی | 🟡 افزوده شده؛ اجرا نشده | `ui/PostFrameNavigationTest.kt` (۲ تست) و `ui/ImeSettledTrackerTest.kt` (۳ تست)؛ `StartPageNavigationFrameTest` حذف شد چون تابعش حذف شده است |
+| اجرای Gradle/تست محلی | ❌ مسدود | در این محیط Java، Android SDK و دسترسی به مخازن Maven موجود نیست؛ `./gradlew test` و `assembleDebug` اجرا نشده‌اند. تأیید نهایی باید در CI و روی دستگاه انجام شود |
+| نسخه | ✅ | `app/build.gradle.kts`: `versionCode=9`، `versionName=2.0.10` |
+| ریسک باقی‌مانده | 🟡 | مسیر معکوس (WebView → صفحهٔ شروع هنگام باز بودن کیبورد و فوکوس داخل صفحه) همان الگو را دارد؛ در `docs/CODE_REVIEW_FA_2026-12-12.md` بند ۱-۵ مستند شده است |
 
 ---
 

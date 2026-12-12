@@ -34,8 +34,8 @@ android {
         applicationId = "com.salisalvia.salviabrowxer"
         minSdk = 24
         targetSdk = 36
-        versionCode = 8
-        versionName = "2.0.9"
+        versionCode = 9
+        versionName = "2.0.10"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 

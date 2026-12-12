@@ -67,6 +67,7 @@ import com.salisalvia.salviabrowxer.ui.components.TabSwitcherScreen
 import com.salisalvia.salviabrowxer.ui.components.WebViewContainer
 import com.salisalvia.salviabrowxer.ui.i18n.LocalAppStrings
 import com.salisalvia.salviabrowxer.ui.i18n.stringsFor
+import com.salisalvia.salviabrowxer.ui.rememberStartPageRetained
 import com.salisalvia.salviabrowxer.ui.theme.NavaBrowserTheme
 
 class MainActivity : ComponentActivity() {
@@ -367,31 +368,47 @@ fun SalviaBrowserApp(viewModel: BrowserViewModel) {
                                     .fillMaxSize()
                                     .padding(innerPadding),
                         ) {
+                            // Never swap "start page -> WebView" in the same frame that commits the
+                            // focus loss and starts hiding the keyboard, and never detach the start
+                            // page while the IME is still animating: Compose then measures a
+                            // LayoutNode that was already detached
+                            // ("IllegalStateException: LayoutNode should be attached to an owner").
+                            // The start page therefore stays composed until the keyboard is gone,
+                            // and the WebView takes over right after.
+                            val retainStartPage = rememberStartPageRetained(activeTab.id, activeTab.isStartPage)
                             Column(modifier = Modifier.fillMaxSize()) {
-                                if (activeTab.isStartPage) {
-                                    StartPageScreen(
-                                        isIncognito = activeTab.isIncognito,
-                                        settings = settings,
-                                        bookmarks = bookmarks,
-                                        activeExtensionsCount = activeExtensionsCount,
-                                        onNavigate = { viewModel.navigateActiveTab(it) },
-                                        onOpenSheet = { viewModel.openSheet(it) },
-                                        onNewIncognitoTab = { viewModel.createNewTab(isIncognito = true) },
-                                        modifier =
-                                            Modifier
-                                                .fillMaxWidth()
-                                                .weight(1f),
-                                    )
-                                } else {
-                                    WebViewContainer(
-                                        tab = activeTab,
-                                        settings = settings,
-                                        viewModel = viewModel,
-                                        modifier =
-                                            Modifier
-                                                .fillMaxWidth()
-                                                .weight(1f),
-                                    )
+                                Box(
+                                    modifier =
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .weight(1f),
+                                ) {
+                                    if (!activeTab.isStartPage && !retainStartPage) {
+                                        WebViewContainer(
+                                            tab = activeTab,
+                                            settings = settings,
+                                            viewModel = viewModel,
+                                            modifier = Modifier.fillMaxSize(),
+                                        )
+                                    }
+                                    if (retainStartPage) {
+                                        StartPageScreen(
+                                            isIncognito = activeTab.isIncognito,
+                                            settings = settings,
+                                            bookmarks = bookmarks,
+                                            activeExtensionsCount = activeExtensionsCount,
+                                            // The retained copy only lives for the keyboard-close
+                                            // window; taps must not navigate a second time.
+                                            onNavigate = {
+                                                if (activeTab.isStartPage) viewModel.navigateActiveTab(it)
+                                            },
+                                            onOpenSheet = { if (activeTab.isStartPage) viewModel.openSheet(it) },
+                                            onNewIncognitoTab = {
+                                                if (activeTab.isStartPage) viewModel.createNewTab(isIncognito = true)
+                                            },
+                                            modifier = Modifier.fillMaxSize(),
+                                        )
+                                    }
                                 }
                             }
 

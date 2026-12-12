@@ -99,6 +99,7 @@ import com.salisalvia.salviabrowxer.engine.OmniboxSuggestionKind
 import com.salisalvia.salviabrowxer.engine.OmniboxSuggestionProvider
 import com.salisalvia.salviabrowxer.ui.ActiveSheet
 import com.salisalvia.salviabrowxer.ui.BrowserTab
+import com.salisalvia.salviabrowxer.ui.awaitPostFrameTurn
 import com.salisalvia.salviabrowxer.ui.i18n.LocalAppStrings
 import com.salisalvia.salviabrowxer.ui.theme.CosmicViolet
 import com.salisalvia.salviabrowxer.ui.theme.ElectricCyan
@@ -142,6 +143,21 @@ fun BrowserTopBar(
     LaunchedEffect(tab.url, isFocused) {
         if (!isFocused) {
             urlInput = tab.url
+        }
+    }
+
+    // Submitting must not replace the page (start page -> WebView) in the same frame that
+    // commits the focus loss and starts hiding the keyboard: Compose can then end up measuring
+    // a LayoutNode that was already detached, which crashes with
+    // "IllegalStateException: LayoutNode should be attached to an owner". The destination is
+    // therefore committed on the next main-loop turn, after the frame is fully drawn.
+    var pendingNavigation by remember(tab.id) { mutableStateOf<String?>(null) }
+    LaunchedEffect(pendingNavigation) {
+        val destination = pendingNavigation ?: return@LaunchedEffect
+        awaitPostFrameTurn()
+        if (pendingNavigation == destination) {
+            pendingNavigation = null
+            onNavigate(destination)
         }
     }
 
@@ -290,8 +306,9 @@ fun BrowserTopBar(
                                     keyboardActions =
                                         KeyboardActions(
                                             onGo = {
-                                                focusManager.clearFocus()
-                                                onNavigate(urlInput)
+                                                val destination = urlInput.trim()
+                                                focusManager.clearFocus(force = true)
+                                                if (destination.isNotEmpty()) pendingNavigation = destination
                                             },
                                         ),
                                     modifier =
@@ -414,8 +431,8 @@ fun BrowserTopBar(
                                         .fillMaxWidth()
                                         .clickable {
                                             urlInput = suggestion.url
-                                            focusManager.clearFocus()
-                                            onNavigate(suggestion.url)
+                                            focusManager.clearFocus(force = true)
+                                            pendingNavigation = suggestion.url
                                         }.padding(horizontal = 12.dp, vertical = 10.dp),
                             ) {
                                 Icon(

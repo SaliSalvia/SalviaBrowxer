@@ -58,7 +58,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -84,6 +83,7 @@ import com.salisalvia.salviabrowxer.R
 import com.salisalvia.salviabrowxer.data.local.BookmarkEntity
 import com.salisalvia.salviabrowxer.data.local.BrowserSettings
 import com.salisalvia.salviabrowxer.ui.ActiveSheet
+import com.salisalvia.salviabrowxer.ui.awaitPostFrameTurn
 import com.salisalvia.salviabrowxer.ui.i18n.LocalAppStrings
 import com.salisalvia.salviabrowxer.ui.theme.SalviaMotion
 import com.salisalvia.salviabrowxer.ui.theme.SalviaTokens
@@ -118,16 +118,17 @@ fun StartPageScreen(
     var pendingSearchNavigation by remember { mutableStateOf<String?>(null) }
     var entrancePlayed by rememberSaveable { mutableStateOf(false) }
 
-    // Let Compose finish the focus-loss/layout frame before replacing this screen with WebView.
-    // Navigating synchronously from the BasicTextField IME/click callback can detach its focused
-    // LayoutNode while the focus and press animations are still being applied.
+    // Let Compose finish the focus-loss frame *and* the IME hide before this screen is replaced
+    // by the WebView. Navigating inside the IME callback (or on the next frame callback, which is
+    // what `withFrameNanos` does) still swaps the subtree inside the same traversal that commits
+    // the focus change, and Compose then measures an already detached LayoutNode:
+    // "IllegalStateException: LayoutNode should be attached to an owner".
     LaunchedEffect(pendingSearchNavigation) {
         val destination = pendingSearchNavigation ?: return@LaunchedEffect
-        runAfterNextComposeFrame {
-            if (pendingSearchNavigation == destination) {
-                pendingSearchNavigation = null
-                onNavigate(destination)
-            }
+        awaitPostFrameTurn()
+        if (pendingSearchNavigation == destination) {
+            pendingSearchNavigation = null
+            onNavigate(destination)
         }
     }
     var entranceStage by rememberSaveable { mutableIntStateOf(if (reduceMotion) 9 else 0) }
@@ -416,12 +417,6 @@ fun StartPageScreen(
             }
         }
     }
-}
-
-/** Executes navigation only after Compose has had a frame to apply pending focus/layout changes. */
-internal suspend fun runAfterNextComposeFrame(action: () -> Unit) {
-    withFrameNanos { }
-    action()
 }
 
 @Composable
