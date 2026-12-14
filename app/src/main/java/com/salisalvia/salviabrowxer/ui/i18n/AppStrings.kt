@@ -306,6 +306,9 @@ data class AppStrings(
     val noMatchingTabs: String get() = extra.noMatchingTabs
     val settingsDefaultBrowserTitle: String get() = extra.settingsDefaultBrowserTitle
     val settingsDefaultBrowserSub: String get() = extra.settingsDefaultBrowserSub
+    val tabPinDesc: String get() = extra.tabPinDesc
+    val tabUnpinDesc: String get() = extra.tabUnpinDesc
+    val tabDuplicateDesc: String get() = extra.tabDuplicateDesc
     val httpAuthTitleFormat: String get() = extra.httpAuthTitleFormat
     val httpAuthUsername: String get() = extra.httpAuthUsername
     val httpAuthPassword: String get() = extra.httpAuthPassword
@@ -510,6 +513,9 @@ data class AppStringsExtra(
     val noMatchingTabs: String,
     val settingsDefaultBrowserTitle: String,
     val settingsDefaultBrowserSub: String,
+    val tabPinDesc: String,
+    val tabUnpinDesc: String,
+    val tabDuplicateDesc: String,
 )
 
 val EnglishStrings =
@@ -821,6 +827,9 @@ val EnglishStrings =
                 noMatchingTabs = "No tabs match your search",
                 settingsDefaultBrowserTitle = "Default browser",
                 settingsDefaultBrowserSub = "Open links from other apps in SalviaBrowxer",
+                tabPinDesc = "Pin tab",
+                tabUnpinDesc = "Unpin tab",
+                tabDuplicateDesc = "Duplicate tab",
             ),
     )
 
@@ -1133,6 +1142,9 @@ val PersianStrings =
                 noMatchingTabs = "تبی با این جست‌وجو پیدا نشد",
                 settingsDefaultBrowserTitle = "مرورگر پیش‌فرض",
                 settingsDefaultBrowserSub = "باز شدن لینک‌های سایر برنامه‌ها در SalviaBrowxer",
+                tabPinDesc = "سنجاق کردن تب",
+                tabUnpinDesc = "برداشتن سنجاق تب",
+                tabDuplicateDesc = "تکرار تب",
             ),
     )
 

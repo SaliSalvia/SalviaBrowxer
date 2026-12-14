@@ -107,20 +107,20 @@
         <error line="639" column="13" source="standard:function-naming" />
     </file>
     <file name="src/main/java/com/salisalvia/salviabrowxer/ui/components/TabSwitcherScreen.kt">
-        <error line="95" column="5" source="standard:function-naming" />
-        <error line="420" column="13" source="standard:function-naming" />
+        <error line="97" column="5" source="standard:function-naming" />
+        <error line="425" column="13" source="standard:function-naming" />
     </file>
     <file name="src/main/java/com/salisalvia/salviabrowxer/ui/components/WebViewContainer.kt">
         <error line="137" column="5" source="standard:function-naming" />
     </file>
     <file name="src/main/java/com/salisalvia/salviabrowxer/ui/i18n/AppStrings.kt">
-        <error line="376" column="141" source="standard:max-line-length" />
-        <error line="589" column="141" source="standard:max-line-length" />
-        <error line="598" column="141" source="standard:max-line-length" />
-        <error line="787" column="141" source="standard:max-line-length" />
-        <error line="901" column="141" source="standard:max-line-length" />
+        <error line="379" column="141" source="standard:max-line-length" />
+        <error line="595" column="141" source="standard:max-line-length" />
+        <error line="604" column="141" source="standard:max-line-length" />
+        <error line="793" column="141" source="standard:max-line-length" />
         <error line="910" column="141" source="standard:max-line-length" />
-        <error line="1099" column="141" source="standard:max-line-length" />
+        <error line="919" column="141" source="standard:max-line-length" />
+        <error line="1108" column="141" source="standard:max-line-length" />
     </file>
     <file name="src/main/java/com/salisalvia/salviabrowxer/ui/theme/SalviaDesignTokens.kt">
         <error line="1" column="1" source="standard:filename" />

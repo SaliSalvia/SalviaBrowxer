@@ -47,7 +47,6 @@ import com.salisalvia.salviabrowxer.engine.PlatformMediaExtractors
 import com.salisalvia.salviabrowxer.engine.SearchEngineRegistry
 import com.salisalvia.salviabrowxer.engine.SitePermissionStore
 import com.salisalvia.salviabrowxer.engine.StartupRestorePolicy
-import com.salisalvia.salviabrowxer.engine.TabQuery
 import com.salisalvia.salviabrowxer.engine.TabRetentionPolicy
 import com.salisalvia.salviabrowxer.engine.UrlInputNormalizer
 import com.salisalvia.salviabrowxer.engine.WebViewConfigurator
@@ -528,10 +527,6 @@ class BrowserViewModel(
         val toClose = _tabs.value.filter { it.id != keepTabId && !it.isPinned }
         toClose.forEach { closeTab(it.id) }
     }
-
-    // --- Tab search ---
-
-    fun searchTabs(query: String): List<BrowserTab> = _tabs.value.filter { TabQuery.matches(it.title, it.url, query) }
 
     fun closeAllIncognitoTabs() {
         val incognitoIds = _tabs.value.filter { it.isIncognito }.map { it.id }

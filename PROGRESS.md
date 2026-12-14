@@ -80,7 +80,7 @@ gradle :app:testDebugUnitTest   (پس از افزودن تست‌های characte
 | Persist/restore تب‌های عادی، ترتیب، تب فعال | ✅ | `TabSessionEntity` + `TabSessionDao` + `BrowserRepository.saveTabSessions/loadTabSessions`; `BrowserViewModel.restoreTabsIfNeeded()` و `persistTabSessions()`; lifecycle wiring (onPause/onStop) در `MainActivity`; `TabSessionRestoreTest` (4 تست)؛ migration v6→v7; compile+tests green |
 | رفتار شروع (continue / new tab / homepage) + تنظیم homepage | ✅ (کد) | `StartupBehavior` + `homepageUrl` + `restoreTabsIfNeeded(startupSettings)`؛ ریس مسابقه/پاک‌شدن تب intent رفع شد (۲۰۲۶-۱۲-۰۶) و در ۲۰۲۶-۱۲-۱۴ فیلد صفحه اصلی + دکمه ذخیره در تنظیمات اضافه شد و دکمه Home هم همان صفحه را باز می‌کند؛ **روی دستگاه دیده نشده** |
 | Recently closed با undo | ✅ | `RecentlyClosedTabEntity` + `RecentlyClosedTabDao`; `recordRecentlyClosed()` در `closeTab()`; `reopenRecentlyClosedTab()`; migration v6→v7 |
-| Duplicate، close others، tab search | 🟡 | `closeOtherTabs()` اکنون از هدر تب‌سوییچر صدا زده می‌شود؛ `duplicateTab()` و `searchTabs()` هنوز فراخوان UI ندارند |
+| Duplicate، close others، tab search | ✅ | `closeOtherTabs()` از هدر تب‌سوییچر، جست‌وجو از `TabQuery` و از ۲۰۲۶-۱۲-۱۴ دکمه‌های سنجاق و تکرار تب در هر کارت تب‌سوییچر؛ `searchTabs()` تکراری از ViewModel حذف شد |
 | Pinned tabs و tab groups پایه | ✅ | `BrowserTab.isPinned`, `BrowserTab.tabGroupId`; `togglePinTab()`; `isPinned` در TabSessionEntity |
 | سقف MRU/hibernation و live WebView budget (۲/۳) حفظ شود | ✅ | بدون تغییر (سیاست موجود حفظ شد) |
 
@@ -284,3 +284,22 @@ gradle :app:testDebugUnitTest   (پس از افزودن تست‌های characte
 ./gradlew :app:ktlintCheck :app:detekt  → BUILD SUCCESSFUL (baseline بازتولید‌شده)
 ./gradlew :app:lintDebug :app:assembleDebug :app:koverXmlReportDebug → BUILD SUCCESSFUL · 0 Error (89 Warning) · app-debug.apk 23,008,597 bytes
 ```
+
+---
+
+## Tab Actions Pass — 2026-12-14 (نوبت سوم)
+
+| مورد | تغییر | شاهد |
+|---|---|---|
+| سنجاق تب در UI نبود | `onTogglePinTab` به `TabSwitcherScreen` داده می‌شد اما هیچ کنترلی آن را صدا نمی‌زد؛ اکنون هر کارت تب دکمه سنجاق دارد (رنگ متفاوت برای تب سنجاق‌شده) | `TabSwitcherScreen.kt`؛ build + tests سبز |
+| تکرار تب بدون UI | دکمه تکرار در کارت تب به `duplicateTab()` وصل شد | `MainActivity.kt`، `TabSwitcherScreen.kt` |
+| کد مرده | `searchTabs()` از `BrowserViewModel` حذف شد (فیلتر UI از `TabQuery` استفاده می‌کند) | `BrowserViewModel.kt` |
+| رشته‌های جدید | `tabPinDesc`، `tabUnpinDesc`، `tabDuplicateDesc` در `AppStringsExtra` (EN + FA) | `AppStrings.kt` |
+| baseline | بازتولید detekt/ktlint پس از تغییر امضای Composable | `config/detekt/baseline.xml`، `config/ktlint/baseline.xml` |
+
+```text
+./gradlew :app:testDebugUnitTest :app:ktlintCheck :app:detekt :app:lintDebug :app:assembleDebug
+  → BUILD SUCCESSFUL · tests=283 failures=0 errors=0 skipped=0 · lint ۰ Error (۸۹ Warning) · app-debug.apk 21,999,751 bytes
+```
+
+باقی‌مانده: اتصال‌های UI کامل شد؛ هنوز روی دستگاه/امولاتور دیده نشده و قابلیت‌های بزرگ جدول‌های Wave (کارت QR، لیست مطالعه، جست‌وجوی سفارشی، سینک و …) پیاده‌سازی نشده‌اند.

@@ -31,8 +31,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.VisibilityOff
@@ -103,6 +105,7 @@ fun TabSwitcherScreen(
     recentlyClosedTabs: List<com.salisalvia.salviabrowxer.data.local.RecentlyClosedTabEntity> = emptyList(),
     onReopenRecentlyClosed: (com.salisalvia.salviabrowxer.data.local.RecentlyClosedTabEntity) -> Unit = {},
     onTogglePinTab: (String) -> Unit = {},
+    onDuplicateTab: (String) -> Unit = {},
     onCloseOtherTabs: () -> Unit = {},
     onClearRecentlyClosed: () -> Unit = {},
 ) {
@@ -281,6 +284,8 @@ fun TabSwitcherScreen(
                             isActive = tab.id == activeTabId,
                             onSelect = { onSelectTab(tab.id) },
                             onClose = { onCloseTab(tab.id) },
+                            onTogglePin = { onTogglePinTab(tab.id) },
+                            onDuplicate = { onDuplicateTab(tab.id) },
                         )
                     }
                 }
@@ -422,6 +427,8 @@ private fun TabGridCard(
     isActive: Boolean,
     onSelect: () -> Unit,
     onClose: () -> Unit,
+    onTogglePin: () -> Unit,
+    onDuplicate: () -> Unit,
 ) {
     val s = LocalAppStrings.current
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.25f
@@ -594,6 +601,37 @@ private fun TabGridCard(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth(),
             ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(
+                        onClick = onTogglePin,
+                        modifier =
+                            Modifier
+                                .sizeIn(minWidth = 40.dp, minHeight = 40.dp)
+                                .testTag("pin_tab_${tab.id}"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.PushPin,
+                            contentDescription = if (tab.isPinned) s.tabUnpinDesc else s.tabPinDesc,
+                            tint = if (tab.isPinned) ElectricCyan else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                    IconButton(
+                        onClick = onDuplicate,
+                        modifier =
+                            Modifier
+                                .sizeIn(minWidth = 40.dp, minHeight = 40.dp)
+                                .testTag("duplicate_tab_${tab.id}"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.ContentCopy,
+                            contentDescription = s.tabDuplicateDesc,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                }
+
                 if (tab.totalBlockedOnTab > 0) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -611,11 +649,7 @@ private fun TabGridCard(
                             color = EmeraldShield,
                         )
                     }
-                } else {
-                    Spacer(modifier = Modifier.width(1.dp))
-                }
-
-                if (isActive) {
+                } else if (isActive) {
                     Text(
                         text = s.tabActiveLabel,
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),

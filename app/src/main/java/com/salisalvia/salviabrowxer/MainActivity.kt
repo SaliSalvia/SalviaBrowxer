@@ -480,6 +480,7 @@ fun SalviaBrowserApp(viewModel: BrowserViewModel) {
                                 recentlyClosedTabs = viewModel.recentlyClosedTabs.collectAsStateWithLifecycle().value,
                                 onReopenRecentlyClosed = { viewModel.reopenRecentlyClosedTab(it) },
                                 onTogglePinTab = { viewModel.togglePinTab(it) },
+                                onDuplicateTab = { viewModel.duplicateTab(it) },
                                 onCloseOtherTabs = { viewModel.closeOtherTabs(viewModel.activeTabId.value) },
                                 onClearRecentlyClosed = { viewModel.clearRecentlyClosedTabs() },
                             )

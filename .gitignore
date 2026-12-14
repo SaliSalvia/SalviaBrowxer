@@ -23,3 +23,5 @@ debug.keystore
 *.aab
 /generated-artifacts/
 .env.local
+.toolchain/
+.gradle-home/
