@@ -195,9 +195,13 @@ object DownloadFileAccess {
     ): RenamedFile? {
         val resolver = context.contentResolver
         val values = ContentValues().apply { put(MediaStore.MediaColumns.DISPLAY_NAME, target.fileName) }
-        if (resolver.update(target.uri, values, null, null) <= 0) return null
-        val finalName = queryDisplayName(resolver, target.uri) ?: return null
-        return RenamedFile(storedUri = target.uri.toString(), fileName = finalName)
+        return if (resolver.update(target.uri, values, null, null) > 0) {
+            queryDisplayName(resolver, target.uri)?.let { finalName ->
+                RenamedFile(storedUri = target.uri.toString(), fileName = finalName)
+            }
+        } else {
+            null
+        }
     }
 
     private fun queryDisplayName(
@@ -213,27 +217,43 @@ object DownloadFileAccess {
     private fun renameLegacyFile(
         context: Context,
         target: RenameTarget,
-    ): RenamedFile? {
+    ): RenamedFile? = legacyFileToRename(context, target)?.let { file -> renameToNewName(context, file, target) }
+
+    /** The legacy file a stored URI points at, or null when it is missing or out of bounds. */
+    private fun legacyFileToRename(
+        context: Context,
+        target: RenameTarget,
+    ): File? {
         val file =
             if (target.uri.scheme == ContentResolver.SCHEME_CONTENT) {
-                legacyFileFor(context, target.uri) ?: return null
+                legacyFileFor(context, target.uri)
             } else {
-                File(target.uri.path ?: return null)
-            }
-        if (!file.exists() || !isInsideDownloadFolder(context, file)) return null
+                target.uri.path?.let(::File)
+            } ?: return null
+        return if (file.exists() && isInsideDownloadFolder(context, file)) file else null
+    }
+
+    private fun renameToNewName(
+        context: Context,
+        file: File,
+        target: RenameTarget,
+    ): RenamedFile? {
         val destination = File(file.parentFile, target.fileName)
         // POSIX rename() silently replaces an existing destination: renaming onto another
         // download would destroy that file while its record survives. Refuse instead and keep
         // the old record untouched.
-        if (destination != file && destination.exists()) return null
-        if (!file.renameTo(destination)) return null
+        val renameable = destination == file || !destination.exists()
         // Legacy records carry either a file:// URI from very old versions or a FileProvider
         // URI; either way the record keeps working when it names the renamed file through the
         // provider, never a raw file:// URI.
-        return RenamedFile(
-            storedUri = shareableUriForFile(context, destination).toString(),
-            fileName = target.fileName,
-        )
+        return if (renameable && file.renameTo(destination)) {
+            RenamedFile(
+                storedUri = shareableUriForFile(context, destination).toString(),
+                fileName = target.fileName,
+            )
+        } else {
+            null
+        }
     }
 
     private fun downloadRoots(context: Context): List<File> =

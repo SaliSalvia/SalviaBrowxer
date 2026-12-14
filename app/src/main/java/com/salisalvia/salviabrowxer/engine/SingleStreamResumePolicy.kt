@@ -9,6 +9,9 @@ package com.salisalvia.salviabrowxer.engine
  * by unit tests without a database, a Context or an Android runtime.
  */
 internal object SingleStreamResumePolicy {
+    /** The only partial-content code a resumed single-stream download may return. */
+    private const val HTTP_PARTIAL_CONTENT = 206
+
     /**
      * Validates one non-manifest response and returns true when it continues the staged bytes.
      * A 206 that does not resume exactly where the file ends is rejected instead of appended.
@@ -18,7 +21,7 @@ internal object SingleStreamResumePolicy {
         existingBytes: Long,
         knownTotalBytes: Long,
     ): Boolean {
-        val append = existingBytes > 0L && response.code == 206
+        val append = existingBytes > 0L && response.code == HTTP_PARTIAL_CONTENT
         if (append) {
             val resumes =
                 RangeResponseParser.resumesFrom(

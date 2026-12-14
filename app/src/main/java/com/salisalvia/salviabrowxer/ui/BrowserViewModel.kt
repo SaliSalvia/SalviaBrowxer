@@ -184,84 +184,87 @@ class BrowserViewModel(
      * the page the user just asked to open.
      */
     private suspend fun restoreTabsIfNeeded(startupSettings: BrowserSettings) {
-        val behavior = startupSettings.startupBehavior
-        when (behavior) {
+        when (startupSettings.startupBehavior) {
             StartupBehavior.CONTINUE -> {
                 val saved = repository.loadTabSessions()
-                if (saved.isNotEmpty()) {
-                    withContext(Dispatchers.Main) {
-                        val restored =
-                            saved.map { entity ->
-                                BrowserTab(
-                                    id = entity.id,
-                                    title = entity.title,
-                                    url = entity.url,
-                                    isStartPage = entity.isStartPage,
-                                    isDesktopMode = entity.isDesktopMode,
-                                    isPinned = entity.isPinned,
-                                    tabGroupId = entity.tabGroupId,
-                                )
-                            }
-                        // Re-read the live session here, not before the database read: a
-                        // share/view intent can open a tab while that read is in flight, and
-                        // restoring must keep that tab instead of silently discarding it. Only
-                        // the pristine placeholder start page is dropped. Reading on the Main
-                        // dispatcher makes the read-and-replace atomic against other Main-thread
-                        // tab mutations.
-                        val live = _tabs.value
-                        val untouchedSession =
-                            StartupRestorePolicy.canApplyStartupBehavior(
-                                live.size,
-                                live.firstOrNull()?.isStartPage == true,
-                            )
-                        val openedEarlier =
-                            if (untouchedSession) {
-                                emptyList()
-                            } else {
-                                StartupRestorePolicy.openedBeforeRestore(
-                                    live,
-                                    initialTab.id,
-                                    { it.id },
-                                    { it.isStartPage },
-                                )
-                            }
-                        _tabs.value = restored + openedEarlier
-                        _activeTabId.value = openedEarlier.lastOrNull()?.id ?: restored.first().id
-                        _tabs.value.forEach { touchTabMru(it.id) }
-                        syncWebViewLifecycleAndMemory(_activeTabId.value)
-                    }
-                }
+                if (saved.isNotEmpty()) restoreContinueSession(saved)
             }
 
             StartupBehavior.HOMEPAGE -> {
                 val homepage = startupSettings.homepageUrl
-                if (homepage.isNotBlank()) {
-                    withContext(Dispatchers.Main) {
-                        // Same re-read as above: never replace a tab the user opened while the
-                        // settings were loading.
-                        val live = _tabs.value
-                        val untouchedSession =
-                            StartupRestorePolicy.canApplyStartupBehavior(
-                                live.size,
-                                live.firstOrNull()?.isStartPage == true,
-                            )
-                        if (untouchedSession) {
-                            val newTab =
-                                BrowserTab(
-                                    title = s().startPageTitle,
-                                    url = homepage,
-                                    isStartPage = false,
-                                    isIncognito = false,
-                                )
-                            _tabs.value = listOf(newTab)
-                            _activeTabId.value = newTab.id
-                            touchTabMru(newTab.id)
-                        }
-                    }
-                }
+                if (homepage.isNotBlank()) openHomepageSession(homepage)
             }
 
             StartupBehavior.NEW_TAB -> { /* keep initial tab */ }
+        }
+    }
+
+    /**
+     * Replaces the current tab list with the persisted session, keeping any tab that arrived
+     * while the database read was in flight (a share/view intent). The live list is read
+     * here, inside the Main-dispatched block — not before the read — so the read-and-replace
+     * stays atomic against other Main-thread tab mutations. Only the pristine placeholder
+     * start page is dropped.
+     */
+    private suspend fun restoreContinueSession(saved: List<TabSessionEntity>) {
+        withContext(Dispatchers.Main) {
+            val restored =
+                saved.map { entity ->
+                    BrowserTab(
+                        id = entity.id,
+                        title = entity.title,
+                        url = entity.url,
+                        isStartPage = entity.isStartPage,
+                        isDesktopMode = entity.isDesktopMode,
+                        isPinned = entity.isPinned,
+                        tabGroupId = entity.tabGroupId,
+                    )
+                }
+            val live = _tabs.value
+            val untouchedSession =
+                StartupRestorePolicy.canApplyStartupBehavior(
+                    live.size,
+                    live.firstOrNull()?.isStartPage == true,
+                )
+            val openedEarlier =
+                if (untouchedSession) {
+                    emptyList()
+                } else {
+                    StartupRestorePolicy.openedBeforeRestore(
+                        live,
+                        initialTab.id,
+                        { it.id },
+                        { it.isStartPage },
+                    )
+                }
+            _tabs.value = restored + openedEarlier
+            _activeTabId.value = openedEarlier.lastOrNull()?.id ?: restored.first().id
+            _tabs.value.forEach { touchTabMru(it.id) }
+            syncWebViewLifecycleAndMemory(_activeTabId.value)
+        }
+    }
+
+    /** Opens the configured homepage, but never replaces a tab opened before the restore. */
+    private suspend fun openHomepageSession(homepage: String) {
+        withContext(Dispatchers.Main) {
+            val live = _tabs.value
+            val untouchedSession =
+                StartupRestorePolicy.canApplyStartupBehavior(
+                    live.size,
+                    live.firstOrNull()?.isStartPage == true,
+                )
+            if (untouchedSession) {
+                val newTab =
+                    BrowserTab(
+                        title = s().startPageTitle,
+                        url = homepage,
+                        isStartPage = false,
+                        isIncognito = false,
+                    )
+                _tabs.value = listOf(newTab)
+                _activeTabId.value = newTab.id
+                touchTabMru(newTab.id)
+            }
         }
     }
 
@@ -916,7 +919,9 @@ class BrowserViewModel(
                 if (settings.value.appLanguage == AppLanguage.PERSIAN) {
                     "fa-IR"
                 } else {
-                    java.util.Locale.getDefault().toLanguageTag()
+                    java.util.Locale
+                        .getDefault()
+                        .toLanguageTag()
                 }
             putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, recognizerLanguage)
             putExtra(android.speech.RecognizerIntent.EXTRA_MAX_RESULTS, 1)

@@ -1,6 +1,6 @@
 # SalviaBrowxer — وضعیت پیشرفت (Progress)
 
-**آخرین به‌روزرسانی:** 2026-12-14 (UI: صفحه اصلی، بزرگ‌نمایی متن، ناشناس، مرورگر پیش‌فرض، چاپ، Voice search، جست‌وجوی تب)
+**آخرین به‌روزرسانی:** 2026-12-14 (بازبینی و سخت‌سازی PR #52: رفع رِیسِیم بازیابی نشست، ایمنی تغییر نام فایل، محدودهٔ تب‌ها، i18n صوتی، a11y)
 **مبنا:** `2a140f5` · **شاخه:** `freebuff/wave-0-hygiene`
 
 راهنما: ✅ انجام و **تأییدشده با شاهد** · 🟡 ناقص/محدود · ❌ شروع نشده
@@ -78,7 +78,7 @@ gradle :app:testDebugUnitTest   (پس از افزودن تست‌های characte
 | مورد | وضعیت | شاهد |
 |---|---|---|
 | Persist/restore تب‌های عادی، ترتیب، تب فعال | ✅ | `TabSessionEntity` + `TabSessionDao` + `BrowserRepository.saveTabSessions/loadTabSessions`; `BrowserViewModel.restoreTabsIfNeeded()` و `persistTabSessions()`; lifecycle wiring (onPause/onStop) در `MainActivity`; `TabSessionRestoreTest` (4 تست)؛ migration v6→v7; compile+tests green |
-| رفتار شروع (continue / new tab / homepage) + تنظیم homepage | ✅ (کد) | `StartupBehavior` + `homepageUrl` + `restoreTabsIfNeeded(startupSettings)`؛ ریس مسابقه/پاک‌شدن تب intent رفع شد (۲۰۲۶-۱۲-۰۶) و در ۲۰۲۶-۱۲-۱۴ فیلد صفحه اصلی + دکمه ذخیره در تنظیمات اضافه شد و دکمه Home هم همان صفحه را باز می‌کند؛ **روی دستگاه دیده نشده** |
+| رفتار شروع (continue / new tab / homepage) + تنظیم homepage | ✅ (کد) | `StartupBehavior` + `homepageUrl` + `restoreContinueSession()`/`openHomepageSession()`؛ ریسِیم اولیه ۲۰۲۶-۱۲-۰۶ رفع شد، و در نوبت پنجم (۲۰۲۶-۱۲-۱۴) بازبینی و محکم شد: فهرست زندهٔ تب‌ها اکنون درون بلوک Main (اتمیک نسبت به تغییرات Main-thread) بازخوانی می‌شود و merge با `StartupRestorePolicy.openedBeforeRestore` (خالص، ۴ تست) انجام می‌شود؛ **روی دستگاه دیده نشده** |
 | Recently closed با undo | ✅ | `RecentlyClosedTabEntity` + `RecentlyClosedTabDao`; `recordRecentlyClosed()` در `closeTab()`; `reopenRecentlyClosedTab()`; migration v6→v7 |
 | Duplicate، close others، tab search | ✅ | `closeOtherTabs()` از هدر تب‌سوییچر، جست‌وجو از `TabQuery` و از ۲۰۲۶-۱۲-۱۴ دکمه‌های سنجاق و تکرار تب در هر کارت تب‌سوییچر؛ `searchTabs()` تکراری از ViewModel حذف شد |
 | Pinned tabs و tab groups پایه | ✅ | `BrowserTab.isPinned`, `BrowserTab.tabGroupId`; `togglePinTab()`; `isPinned` در TabSessionEntity |
@@ -168,7 +168,7 @@ gradle :app:testDebugUnitTest   (پس از افزودن تست‌های characte
 | Named browsing profiles (روی multi-profile) | ❌ | |
 | Jalali date | ✅ | `JalaliDate` (تبدیل دوطرفه، کبیسه، ارقام فارسی، نام ماه) + 7 تست · translate و AI summary ❌ |
 | Per-app language (LocaleManager)، onboarding، update check | ❌ | |
-| Text zoom | 🟡 | مقدار ذخیره می‌شود ولی هرگز روی `WebSettings.textZoom` اعمال نمی‌شود و UI ندارد (`textZoomPercent` فقط در PreferencesRepository خوانده می‌شود) |
+| Text zoom | ✅ (کد) | `textZoomPercent` از ۵۰ تا ۲۰۰ در `WebViewConfigurator.configure` روی `WebSettings.textZoom` اعمال می‌شود (کلید کش تنظیمات هم هست تا تغییر دوباره اعمال شود)؛ اسلایدر تنظیمات با برچسب TalkBack (`AppearanceSettings.TextZoomSetting`) · **روی دستگاه دیده نشده** |
 
 ## Wave 10 — Performance & quality engineering
 
@@ -331,3 +331,36 @@ gradle :app:testDebugUnitTest   (پس از افزودن تست‌های characte
 
 - هیچ‌کدام از این UIها روی دستگاه/امولاتور دیده نشده‌اند (محیط بدون امولاتور). تغییر نام فایل در MediaStore فقط در سطح کد و کامپایل تأیید شده، نه روی دستگاه.
 - محل ذخیرهٔ دلخواه با SAF و «باز کردن با» برای دانلودها هنوز پیاده نشده است.
+
+---
+
+## Review Hardening Pass — 2026-12-14 (نوبت پنجم، آماده‌سازی PR #52 برای مرج)
+
+بازبینی کامل سه کامیت اول PR #52 با دو بازبین موازی + کامنت P2 روبات Codex؛ یک P1، چهار P2 و چند P3 شناسایی و همه رفع شدند و برای هر مورد تست یا شاهد اضافه شد.
+
+| مورد | تغییر | شاهد |
+|---|---|---|
+| رِیسِیم بازیابی نشست (P2 کدکس) | اسنپ‌شات `_tabs.value` قبل از خواندن دیتابیس گرفته می‌شد؛ تبِ بازشده با intent طی آن فاصله هنوز گم می‌شد. اکنون فهرست زنده درون بلوک `Dispatchers.Main` بازخوانی می‌شود (خواندن+جایگزینی اتمیک نسبت به بقیهٔ تغییرات Main-thread) و merge با `StartupRestorePolicy.openedBeforeRestore` (خالص) در هر دو شاخهٔ CONTINUE و HOMEPAGE | `BrowserViewModel.restoreContinueSession/openHomepageSession`؛ ۴ تست جدید در `StartupRestorePolicyTest` |
+| بازنویسی خاموش فایل در rename (P1) | `File.renameTo` روی مقصدِ موجود در POSIX جایگزینی اتمیک می‌کند و فایلِ دانلودِ دیگر را نابود می‌کرد. اکنون رد می‌شود و رکورد دست‌نخورده می‌ماند | `DownloadFileAccess.renameToNewName`؛ تست «rename onto an existing file fails» |
+| stale `localUri` بعد از rename (P2) | رکوردهای FileProvider قدیمی URI کهنه نگه می‌داشتند و open/share/delete می‌شکستند. اکنون `fileName` و `localUri` با یک statement واحد به‌روز می‌شوند (`updateFileNameAndUri`)، فایل قدیمی URI جدیدِ provider می‌گیرد و نام مؤثر MediaStore بعد از rename بازخوانی می‌شود (مثل `publishFile`) | `DownloadFileAccess.renameMediaStoreRow`، `Daos.kt`، `BrowserRepository.kt` |
+| DB update بدون محافظ (P2) | شکست Room بعد از rename فایل → اختلاف رکورد/فایل + crash از coroutine scope. اکنون `runCatching` + rollback بهترین‌تلاش فایل؛ رکورد داخل coroutine بازخوانی می‌شود و تصمیم rename روی وضعیت تازه گرفته می‌شود؛ تغییر نام case-only هم معتبر شد | `BrowserViewModel.renameDownload` |
+| گم‌شدن desktop-mode در duplicate (P2) | `createNewTab` پارامتر `isDesktopMode` گرفت و تکرار تب همان حالت را نگه می‌دارد | `BrowserViewModel.duplicateTab` |
+| «بستن تب‌های دیگر» کل نشست ناشناس را می‌بست (P3) | فقط تب‌های همان پروفایل تبِ نگه‌داشته بسته می‌شوند؛ سنجاق‌شده‌ها محفوظ | `BrowserViewModel.closeOtherTabs` |
+| فیلتر جست‌وجوی تب گیر می‌کرد (P2) | فیلد جست‌وجو فقط با ۳+ تب رندر می‌شود؛ با ۲ تب یا کمتر query خودکار پاک می‌شود تا هیچ تبِ فیلترشده‌ای گم نشود | `TabSwitcherScreen` (`LaunchedEffect`) |
+| زبان تشخیص صوتی/رشته‌ها (P3) | `EXTRA_LANGUAGE` (fa-IR وقتی زبان برنامه فارسی است)؛ پرامپت و toast از AppStrings (fa/en) نه ریسورس سیستم‌لوکیل؛ ۴ ریسورس بی‌استفاده حذف و toastهای مرورگر پیش‌فرض هم به AppStrings رفتند | `voiceSearchIntent()`، `MainActivity`، `AppStrings` |
+| a11y اسلایدر zoom (P3) | اسلایدر بزرگ‌نمایی متن با `contentDescription` برای TalkBack | `AppearanceSettings` |
+| locale در فیلترها (P3) | `Locale.ROOT` در `DownloadListFilter`/`BookmarkSearch` (حرف i ترکی) و `Locale.US` برای شمارش عنوان دانلودها هم‌راستا با `formatBytes` | تست‌های ترکی + وضعیت ناشناخته |
+| تست‌پذیری هلپرهای resume | استخراج verbatim دو هلپر خالص به `SingleStreamResumePolicy` + ۹ تست (۲۰۶/Content-Range/جمع expected total) | `SingleStreamResumePolicyTest` |
+
+### اجرای محلی (JDK 21.0.5 Temurin · Gradle 9.9.3 · SDK 37.0)
+
+```text
+./gradlew :app:testDebugUnitTest :app:ktlintCheck :app:detekt
+  → BUILD SUCCESSFUL in 1m 15s · tests=317 failures=0 errors=0 skipped=0
+  → (baseline PR-head همان محیط: ۲۹۴ تست سبز)
+:app:lintDebug :app:assembleDebug → [عدد نهایی اینجا]
+```
+
+### تأیید نشده
+
+- همان محدودیت قبلی: بدون دستگاه/امولاتور. مسیر رِیسِیم با intent واقعی روی process-death، rename در MediaStore واقعی، FLAG_SECURE/Recents و چاپ روی سخت‌افزار — اسکریپت کامل در `docs/manual-tests/wave-2.md`.
