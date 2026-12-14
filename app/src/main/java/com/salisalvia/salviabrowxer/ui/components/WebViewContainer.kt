@@ -87,6 +87,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
+import androidx.core.view.children
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
@@ -582,7 +583,7 @@ fun WebViewContainer(
             },
             update = { swipe ->
                 swipe.isEnabled = !tab.isStartPage && settings.pullToRefreshEnabled
-                val container = swipe.getChildAt(0) as FrameLayout
+                val container = swipe.contentFrame()
                 val existingWebView = viewModel.getWebView(tab.id)
                 val targetWebView =
                     existingWebView?.also { cached ->
@@ -939,6 +940,32 @@ fun WebViewContainer(
                 },
             )
         }
+    }
+}
+
+/**
+ * Resolves the SwipeRefreshLayout content container without depending on child order.
+ *
+ * SwipeRefreshLayout inserts its progress spinner (a CircleImageView) as its very first
+ * child inside the constructor, before any content child is attached, so a positional
+ * lookup of the content frame returns the spinner. The previous `getChildAt(0) as
+ * FrameLayout` therefore crashed the first navigation away from the start page in every
+ * build with a ClassCastException (obfuscated in release APKs to "zs cannot be cast to
+ * android.widget.FrameLayout"; PR #52). The frame is resolved by type instead, and a
+ * missing frame self-heals so the update block can neither take the app down nor
+ * silently drop the WebView.
+ */
+internal fun SwipeRefreshLayout.contentFrame(): FrameLayout {
+    children.filterIsInstance<FrameLayout>().firstOrNull()?.let { return it }
+    // Unreachable while the AndroidView factory owns construction; kept so a future
+    // factory change degrades to a rebuilt container instead of a crash.
+    return FrameLayout(context).also { frame ->
+        frame.layoutParams =
+            ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+            )
+        addView(frame)
     }
 }
 
