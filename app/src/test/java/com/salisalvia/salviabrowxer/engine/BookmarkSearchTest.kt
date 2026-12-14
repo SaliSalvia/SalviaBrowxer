@@ -39,4 +39,22 @@ class BookmarkSearchTest {
         assertEquals(2, BookmarkSearch.apply(bookmarks, "kotlin", limit = 2).size)
         assertEquals(1, BookmarkSearch.apply(bookmarks, "kotlin", limit = 0).size)
     }
+
+    @Test
+    fun `search does not follow the turkish locale`() {
+        // Under the Turkish locale "KIRALIK".lowercase() folds the dotted I to "ı" and would
+        // stop matching "kiralik"; Locale.ROOT keeps the search locale-independent.
+        val original = java.util.Locale.getDefault()
+        try {
+            java.util.Locale.setDefault(java.util.Locale("tr", "TR"))
+            val turkish =
+                listOf(
+                    BookmarkEntity(id = 10, title = "kiralik ev", url = "https://ev.example", category = "Genel"),
+                )
+            assertTrue(BookmarkSearch.apply(turkish, "KIRALIK").isNotEmpty())
+        } finally {
+            java.util.Locale.setDefault(original)
+        }
+    }
+}
 }

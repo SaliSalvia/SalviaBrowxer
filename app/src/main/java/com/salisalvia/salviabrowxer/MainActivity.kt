@@ -384,12 +384,9 @@ fun SalviaBrowserApp(viewModel: BrowserViewModel) {
                                     val voiceIntent = viewModel.voiceSearchIntent()
                                     val launched = runCatching { voiceSearchLauncher.launch(voiceIntent) }
                                     if (launched.isFailure) {
-                                        Toast
-                                            .makeText(
-                                                context,
-                                                R.string.toast_voice_search_unavailable,
-                                                Toast.LENGTH_SHORT,
-                                            ).show()
+                                        // Route through the in-app language system, not the
+                                        // system locale a raw string resource would resolve to.
+                                        viewModel.showToast(appStrings.toastVoiceSearchUnavailable)
                                     }
                                 },
                             )

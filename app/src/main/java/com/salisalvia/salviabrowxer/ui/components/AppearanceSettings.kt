@@ -21,6 +21,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.salisalvia.salviabrowxer.engine.WebViewConfigurator
@@ -106,6 +108,11 @@ internal fun TextZoomSetting(
         onValueChangeFinished = { onPercentChange(draft.toInt()) },
         valueRange = minZoom.toFloat()..maxZoom.toFloat(),
         steps = (maxZoom - minZoom) / TEXT_ZOOM_STEP - 1,
-        modifier = Modifier.fillMaxWidth().testTag("text_zoom_slider"),
+        // TalkBack otherwise announces only "50%, slider" with no clue what it controls.
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .testTag("text_zoom_slider")
+                .semantics { contentDescription = s.settingsTextZoomTitle },
     )
 }

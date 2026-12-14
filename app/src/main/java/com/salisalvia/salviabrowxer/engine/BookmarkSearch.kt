@@ -1,6 +1,7 @@
 package com.salisalvia.salviabrowxer.engine
 
 import com.salisalvia.salviabrowxer.data.local.BookmarkEntity
+import java.util.Locale
 
 /**
  * Pure, offline search over the bookmark library. Matches the title, the URL and the category
@@ -14,7 +15,8 @@ object BookmarkSearch {
         bookmark: BookmarkEntity,
         query: String,
     ): Boolean {
-        val needle = query.trim().lowercase()
+        // Locale.ROOT: Turkish case rules would fold "i" to "İ" and break matching.
+        val needle = query.trim().lowercase(Locale.ROOT)
         if (needle.isEmpty()) return true
         return haystack(bookmark).contains(needle)
     }
@@ -35,5 +37,5 @@ object BookmarkSearch {
             append(bookmark.url)
             append('\n')
             append(bookmark.category)
-        }.lowercase()
+        }.lowercase(Locale.ROOT)
 }

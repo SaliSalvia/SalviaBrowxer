@@ -48,6 +48,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -120,6 +121,11 @@ fun TabSwitcherScreen(
     val incognitoTabs = remember(tabs) { tabs.filter { it.isIncognito } }
     val displayedTabs = if (showIncognitoOnly) incognitoTabs else normalTabs
     var tabQuery by remember { mutableStateOf("") }
+    // The search field is only rendered while 3+ tabs exist (see below). Without this reset a
+    // query would keep filtering the grid after the field disappears — with no way to clear it.
+    LaunchedEffect(displayedTabs.size) {
+        if (displayedTabs.size <= 2 && tabQuery.isNotEmpty()) tabQuery = ""
+    }
     val visibleTabs =
         remember(displayedTabs, tabQuery) {
             val query = tabQuery.trim()

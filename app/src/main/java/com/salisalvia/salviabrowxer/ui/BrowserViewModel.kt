@@ -184,9 +184,6 @@ class BrowserViewModel(
      * the page the user just asked to open.
      */
     private suspend fun restoreTabsIfNeeded(startupSettings: BrowserSettings) {
-        val current = _tabs.value
-        val untouchedSession =
-            StartupRestorePolicy.canApplyStartupBehavior(current.size, current.firstOrNull()?.isStartPage == true)
         val behavior = startupSettings.startupBehavior
         when (behavior) {
             StartupBehavior.CONTINUE -> {
@@ -205,14 +202,28 @@ class BrowserViewModel(
                                     tabGroupId = entity.tabGroupId,
                                 )
                             }
-                        // A tab opened by a share/view intent arrived before this read finished.
-                        // Restore the saved session and keep that tab instead of discarding either
-                        // side; the pristine placeholder start page is the only tab dropped.
+                        // Re-read the live session here, not before the database read: a
+                        // share/view intent can open a tab while that read is in flight, and
+                        // restoring must keep that tab instead of silently discarding it. Only
+                        // the pristine placeholder start page is dropped. Reading on the Main
+                        // dispatcher makes the read-and-replace atomic against other Main-thread
+                        // tab mutations.
+                        val live = _tabs.value
+                        val untouchedSession =
+                            StartupRestorePolicy.canApplyStartupBehavior(
+                                live.size,
+                                live.firstOrNull()?.isStartPage == true,
+                            )
                         val openedEarlier =
                             if (untouchedSession) {
                                 emptyList()
                             } else {
-                                current.filterNot { it.id == initialTab.id && it.isStartPage }
+                                StartupRestorePolicy.openedBeforeRestore(
+                                    live,
+                                    initialTab.id,
+                                    { it.id },
+                                    { it.isStartPage },
+                                )
                             }
                         _tabs.value = restored + openedEarlier
                         _activeTabId.value = openedEarlier.lastOrNull()?.id ?: restored.first().id
@@ -224,18 +235,28 @@ class BrowserViewModel(
 
             StartupBehavior.HOMEPAGE -> {
                 val homepage = startupSettings.homepageUrl
-                if (untouchedSession && homepage.isNotBlank()) {
+                if (homepage.isNotBlank()) {
                     withContext(Dispatchers.Main) {
-                        val newTab =
-                            BrowserTab(
-                                title = s().startPageTitle,
-                                url = homepage,
-                                isStartPage = false,
-                                isIncognito = false,
+                        // Same re-read as above: never replace a tab the user opened while the
+                        // settings were loading.
+                        val live = _tabs.value
+                        val untouchedSession =
+                            StartupRestorePolicy.canApplyStartupBehavior(
+                                live.size,
+                                live.firstOrNull()?.isStartPage == true,
                             )
-                        _tabs.value = listOf(newTab)
-                        _activeTabId.value = newTab.id
-                        touchTabMru(newTab.id)
+                        if (untouchedSession) {
+                            val newTab =
+                                BrowserTab(
+                                    title = s().startPageTitle,
+                                    url = homepage,
+                                    isStartPage = false,
+                                    isIncognito = false,
+                                )
+                            _tabs.value = listOf(newTab)
+                            _activeTabId.value = newTab.id
+                            touchTabMru(newTab.id)
+                        }
                     }
                 }
             }
@@ -409,6 +430,7 @@ class BrowserViewModel(
     fun createNewTab(
         isIncognito: Boolean = false,
         initialUrl: String? = null,
+        isDesktopMode: Boolean = false,
     ) {
         if (isIncognito) {
             incognitoSessionGeneration += 1L
@@ -423,6 +445,7 @@ class BrowserViewModel(
                 url = resolved.orEmpty(),
                 isStartPage = resolved.isNullOrBlank(),
                 isIncognito = isIncognito,
+                isDesktopMode = isDesktopMode,
             )
         _tabs.update { it + newTab }
         _activeTabId.value = newTab.id
@@ -520,13 +543,21 @@ class BrowserViewModel(
 
     fun duplicateTab(tabId: String) {
         val tab = _tabs.value.firstOrNull { it.id == tabId } ?: return
-        createNewTab(isIncognito = tab.isIncognito, initialUrl = tab.url)
+        // Desktop mode is part of the identity the user duplicated; keeping it stops the copy
+        // from silently reloading with the mobile user agent.
+        createNewTab(isIncognito = tab.isIncognito, initialUrl = tab.url, isDesktopMode = tab.isDesktopMode)
     }
 
     // --- Close others ---
 
     fun closeOtherTabs(keepTabId: String) {
-        val toClose = _tabs.value.filter { it.id != keepTabId && !it.isPinned }
+        val keepTab = _tabs.value.firstOrNull { it.id == keepTabId } ?: return
+        // Only the keep-tab's own profile is closed: wiping normal tabs must not also destroy
+        // the private session, which has its own dedicated control.
+        val toClose =
+            _tabs.value.filter {
+                it.id != keepTabId && !it.isPinned && it.isIncognito == keepTab.isIncognito
+            }
         toClose.forEach { closeTab(it.id) }
     }
 
@@ -851,14 +882,10 @@ class BrowserViewModel(
                 val intent = roleManager.createRequestRoleIntent(android.app.role.RoleManager.ROLE_BROWSER)
                 activity.startActivityForResult(intent, 1001)
             } else {
-                _statusToast.value =
-                    getApplication<Application>().getString(com.salisalvia.salviabrowxer.R.string.toast_already_default_browser)
+                _statusToast.value = s().toastAlreadyDefaultBrowser
             }
         } else {
-            _statusToast.value =
-                getApplication<Application>().getString(
-                    com.salisalvia.salviabrowxer.R.string.toast_default_browser_unsupported,
-                )
+            _statusToast.value = s().toastDefaultBrowserUnsupported
         }
     }
 
@@ -881,8 +908,17 @@ class BrowserViewModel(
             )
             putExtra(
                 android.speech.RecognizerIntent.EXTRA_PROMPT,
-                getApplication<Application>().getString(com.salisalvia.salviabrowxer.R.string.voice_search_prompt),
+                s().voiceSearchPrompt,
             )
+            // Without an explicit language the recognizer follows the system locale, which is
+            // usually wrong for a Persian-speaking user on an English-locale device.
+            val recognizerLanguage =
+                if (settings.value.appLanguage == AppLanguage.PERSIAN) {
+                    "fa-IR"
+                } else {
+                    java.util.Locale.getDefault().toLanguageTag()
+                }
+            putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, recognizerLanguage)
             putExtra(android.speech.RecognizerIntent.EXTRA_MAX_RESULTS, 1)
         }
 
@@ -1508,29 +1544,52 @@ class BrowserViewModel(
 
     /**
      * Renames a download record and, for a finished download, its published file.
-     * The record is only changed when the file rename succeeded, so the stored name and the
-     * file on disk never disagree.
+     * The file is renamed first and the record only afterwards, with the effective name and
+     * URI, so the two never disagree for long: a failed file rename keeps the record
+     * untouched, and a failed record write rolls the file rename back.
      */
     fun renameDownload(
         download: DownloadEntity,
         rawName: String,
     ) {
         val extension = download.fileName.substringAfterLast('.', "").ifBlank { "bin" }
-        val newName = DownloadFilePolicy.sanitizeFileName(rawName, extension)
-        if (newName.equals(download.fileName, ignoreCase = true)) return
+        val requestedName = DownloadFilePolicy.sanitizeFileName(rawName, extension)
+        // A case-only change ("movie.mp4" → "Movie.mp4") is a real rename on Android's
+        // case-sensitive filesystem, so it must not be skipped.
+        if (requestedName == download.fileName) return
         val context = getApplication<Application>()
         DownloadRuntime.launchMaintenance {
+            // Re-read the record: the sheet's snapshot may be stale by the time the user
+            // confirms, and an in-flight download publishes under its captured name.
+            val record = repository.getDownloadById(download.id) ?: return@launchMaintenance
+            if (record.fileName == requestedName) return@launchMaintenance
+            val renameFile = record.status == "COMPLETED" && record.localUri.isNotBlank()
             val renamed =
-                if (download.status == "COMPLETED" && download.localUri.isNotBlank()) {
-                    DownloadFileAccess.renamePublishedFile(context, download.localUri, newName)
+                if (renameFile) {
+                    DownloadFileAccess.renamePublishedFile(context, record.localUri, requestedName)
                 } else {
-                    true
+                    DownloadFileAccess.RenamedFile(storedUri = record.localUri, fileName = requestedName)
                 }
-            if (!renamed) {
+            if (renamed == null) {
                 withContext(Dispatchers.Main) { _statusToast.value = s().toastDownloadRenameFailed }
                 return@launchMaintenance
             }
-            repository.updateDownloadFileName(download.id, newName)
+            val updated =
+                runCatching {
+                    if (renameFile) {
+                        repository.updateDownloadFileNameAndUri(record.id, renamed.fileName, renamed.storedUri)
+                    } else {
+                        repository.updateDownloadFileName(record.id, renamed.fileName)
+                    }
+                }
+            if (updated.isFailure) {
+                // The record still names the old state; put the file back so they keep agreeing.
+                if (renameFile) {
+                    DownloadFileAccess.renamePublishedFile(context, renamed.storedUri, record.fileName)
+                }
+                withContext(Dispatchers.Main) { _statusToast.value = s().toastDownloadRenameFailed }
+                return@launchMaintenance
+            }
             withContext(Dispatchers.Main) { _statusToast.value = s().toastDownloadRenamed }
         }
     }

@@ -1,6 +1,7 @@
 package com.salisalvia.salviabrowxer.engine
 
 import com.salisalvia.salviabrowxer.data.local.DownloadEntity
+import java.util.Locale
 
 /** Which download states the downloads screen shows. */
 enum class DownloadStatusFilter {
@@ -21,7 +22,9 @@ object DownloadListFilter {
         status: String,
         filter: DownloadStatusFilter,
     ): Boolean {
-        val normalized = status.trim().uppercase()
+        // Locale.ROOT, not the default locale: a Turkish "i" would otherwise uppercase to
+        // "İ" and stop matching the persisted lowercase statuses.
+        val normalized = status.trim().uppercase(Locale.ROOT)
         return when (filter) {
             DownloadStatusFilter.ALL -> true
 
@@ -41,7 +44,7 @@ object DownloadListFilter {
         filter: DownloadStatusFilter = DownloadStatusFilter.ALL,
         query: String = "",
     ): List<DownloadEntity> {
-        val needle = query.trim().lowercase()
+        val needle = query.trim().lowercase(Locale.ROOT)
         if (filter == DownloadStatusFilter.ALL && needle.isEmpty()) return downloads
         return downloads.filter { download ->
             matchesStatus(download.status, filter) &&
@@ -62,5 +65,5 @@ object DownloadListFilter {
             append(download.qualityLabel)
             append('\n')
             append(download.sourcePageUrl)
-        }.lowercase()
+        }.lowercase(Locale.ROOT)
 }

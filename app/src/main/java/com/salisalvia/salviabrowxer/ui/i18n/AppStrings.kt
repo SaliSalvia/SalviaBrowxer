@@ -323,6 +323,10 @@ data class AppStrings(
     val renameDownloadSave: String get() = extra.renameDownloadSave
     val toastDownloadRenamed: String get() = extra.toastDownloadRenamed
     val toastDownloadRenameFailed: String get() = extra.toastDownloadRenameFailed
+    val voiceSearchPrompt: String get() = extra.voiceSearchPrompt
+    val toastVoiceSearchUnavailable: String get() = extra.toastVoiceSearchUnavailable
+    val toastAlreadyDefaultBrowser: String get() = extra.toastAlreadyDefaultBrowser
+    val toastDefaultBrowserUnsupported: String get() = extra.toastDefaultBrowserUnsupported
     val bookmarkSearchHint: String get() = extra.bookmarkSearchHint
     val bookmarksNoMatchTitle: String get() = extra.bookmarksNoMatchTitle
     val httpAuthTitleFormat: String get() = extra.httpAuthTitleFormat
@@ -546,6 +550,10 @@ data class AppStringsExtra(
     val renameDownloadSave: String,
     val toastDownloadRenamed: String,
     val toastDownloadRenameFailed: String,
+    val voiceSearchPrompt: String,
+    val toastVoiceSearchUnavailable: String,
+    val toastAlreadyDefaultBrowser: String,
+    val toastDefaultBrowserUnsupported: String,
     val bookmarkSearchHint: String,
     val bookmarksNoMatchTitle: String,
 )
@@ -876,6 +884,10 @@ val EnglishStrings =
                 renameDownloadSave = "Save",
                 toastDownloadRenamed = "File name updated",
                 toastDownloadRenameFailed = "The file could not be renamed",
+                voiceSearchPrompt = "Speak a search or address…",
+                toastVoiceSearchUnavailable = "Voice search is not available on this device.",
+                toastAlreadyDefaultBrowser = "SalviaBrowxer is already your default browser.",
+                toastDefaultBrowserUnsupported = "Default browser role requires Android 10 or later.",
                 bookmarkSearchHint = "Search bookmarks",
                 bookmarksNoMatchTitle = "No bookmark matches this search",
             ),
@@ -1207,6 +1219,10 @@ val PersianStrings =
                 renameDownloadSave = "ذخیره",
                 toastDownloadRenamed = "نام فایل به‌روز شد",
                 toastDownloadRenameFailed = "تغییر نام فایل ممکن نشد",
+                voiceSearchPrompt = "جست‌وجو یا آدرس را بگویید…",
+                toastVoiceSearchUnavailable = "جست‌وجوی صوتی در این دستگاه در دسترس نیست.",
+                toastAlreadyDefaultBrowser = "سالویا براوزر پیش‌فرض شماست.",
+                toastDefaultBrowserUnsupported = "نقش مرورگر پیش‌فرض نیاز به اندروید ۱۰ یا بالاتر دارد.",
                 bookmarkSearchHint = "جست‌وجو در نشانک‌ها",
                 bookmarksNoMatchTitle = "نشانکی با این جست‌وجو پیدا نشد",
             ),

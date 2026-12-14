@@ -14,4 +14,15 @@ internal object StartupRestorePolicy {
         tabCount: Int,
         firstTabIsStartPage: Boolean,
     ): Boolean = tabCount == 1 && firstTabIsStartPage
+
+    /**
+     * Tabs that were opened while the persisted session was still loading and must therefore
+     * survive the restore: every live tab except the pristine start-page placeholder.
+     */
+    fun <T> openedBeforeRestore(
+        liveTabs: List<T>,
+        initialTabId: String,
+        id: (T) -> String,
+        isStartPage: (T) -> Boolean,
+    ): List<T> = liveTabs.filterNot { id(it) == initialTabId && isStartPage(it) }
 }

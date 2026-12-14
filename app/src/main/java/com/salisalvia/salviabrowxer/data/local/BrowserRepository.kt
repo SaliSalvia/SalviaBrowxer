@@ -178,6 +178,12 @@ class BrowserRepository(
         fileName: String,
     ) = downloadDao.updateFileName(id, fileName)
 
+    suspend fun updateDownloadFileNameAndUri(
+        id: Long,
+        fileName: String,
+        localUri: String,
+    ) = downloadDao.updateFileNameAndUri(id, fileName, localUri)
+
     suspend fun clearFinishedDownloads() = downloadDao.clearFinished()
 
     // --- Tab sessions (Wave 1) ---

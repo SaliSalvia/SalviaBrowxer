@@ -192,6 +192,14 @@ interface DownloadDao {
         fileName: String,
     )
 
+    /** Renames a finished download: the file moved, so the stored URI must move with it. */
+    @Query("UPDATE downloads SET fileName = :fileName, localUri = :localUri WHERE id = :id")
+    suspend fun updateFileNameAndUri(
+        id: Long,
+        fileName: String,
+        localUri: String,
+    )
+
     @Query("DELETE FROM downloads WHERE status IN ('COMPLETED', 'FAILED', 'CANCELLED')")
     suspend fun clearFinished()
 }

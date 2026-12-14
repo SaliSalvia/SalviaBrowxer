@@ -120,7 +120,9 @@ fun DownloadsSheet(
     val visibleDownloads = DownloadListFilter.apply(downloads, statusFilter, searchQuery)
 
     FullSheetScaffold(
-        title = String.format(s.downloadsTitleFormat, visibleDownloads.size),
+        // Locale.US keeps the count in Latin digits, matching formatBytes on the same screen
+        // (a fa default locale would render "دانلودها (۳)" next to "12.5 MB").
+        title = String.format(java.util.Locale.US, s.downloadsTitleFormat, visibleDownloads.size),
         icon = Icons.Default.Download,
         onDismiss = onDismiss,
         trailingAction = {

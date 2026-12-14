@@ -86,4 +86,31 @@ class DownloadListFilterTest {
         assertFalse(DownloadListFilter.matchesStatus("CANCELLED", DownloadStatusFilter.COMPLETED))
         assertFalse(DownloadListFilter.matchesStatus("", DownloadStatusFilter.ACTIVE))
     }
+
+    @Test
+    fun `an unknown status stays visible under all and outside every bucket`() {
+        // Older installs or manual imports may hold statuses this version never writes; they
+        // must not disappear from the library, only from the specialized chips.
+        val legacy = download(7, "legacy.mp4", "PENDING")
+        assertEquals(listOf(7L), DownloadListFilter.apply(listOf(legacy)).map { it.id })
+        DownloadStatusFilter.entries
+            .filterNot { it == DownloadStatusFilter.ALL }
+            .forEach { filter ->
+                assertTrue(DownloadListFilter.apply(listOf(legacy), filter).isEmpty())
+            }
+    }
+
+    @Test
+    fun `status matching does not follow the turkish locale`() {
+        // Turkish uppercases "i" to "İ" and lowercases "I" to "ı", which would break matching
+        // the persisted statuses and file names; Locale.ROOT must win regardless of locale.
+        val original = java.util.Locale.getDefault()
+        try {
+            java.util.Locale.setDefault(java.util.Locale("tr", "TR"))
+            assertTrue(DownloadListFilter.matchesStatus("downloading", DownloadStatusFilter.ACTIVE))
+            assertEquals(listOf(3L), DownloadListFilter.apply(all, query = "FILM").map { it.id })
+        } finally {
+            java.util.Locale.setDefault(original)
+        }
+    }
 }
