@@ -1,7 +1,7 @@
 # SalviaBrowxer — وضعیت پیشرفت (Progress)
 
-**آخرین به‌روزرسانی:** 2026-12-10 (آماده‌سازی تغییرات ریلیز 2.0.3؛ اعتبارسنجی بیلد محلی به‌دلیل خطای DNS انجام نشد)
-**مبنا:** snapshot سورس `74acb9b97e7ec6a57d1369562cc3eabf2d8a9cb5` · **شاخهٔ منبع:** `main`
+**آخرین به‌روزرسانی:** 2026-12-14 (بازبینی و سخت‌سازی PR #52: رفع رِیسِیم بازیابی نشست، ایمنی تغییر نام فایل، محدودهٔ تب‌ها، i18n صوتی، a11y؛ سپس ادغام main در برنچ PR و رفع تعارض‌ها)
+**مبنا:** `main@74f1dab` (2.0.9، Kotlin 2.5.0، ktlint 15.0.0) ادغام‌شده در برنچ PR #52
 
 راهنما: ✅ انجام و **تأییدشده با شاهد** · 🟡 ناقص/محدود · ❌ شروع نشده
 
@@ -107,9 +107,9 @@ gradle :app:testDebugUnitTest   (پس از افزودن تست‌های characte
 | مورد | وضعیت | شاهد |
 |---|---|---|
 | Persist/restore تب‌های عادی، ترتیب، تب فعال | ✅ | `TabSessionEntity` + `TabSessionDao` + `BrowserRepository.saveTabSessions/loadTabSessions`; `BrowserViewModel.restoreTabsIfNeeded()` و `persistTabSessions()`; lifecycle wiring (onPause/onStop) در `MainActivity`; `TabSessionRestoreTest` (4 تست)؛ migration v6→v7; compile+tests green |
-| رفتار شروع (continue / new tab / homepage) + تنظیم homepage | ✅ | `StartupBehavior` enum + `BrowserSettings.startupBehavior/homepageUrl`; `PreferencesRepository` setterها; `restoreTabsIfNeeded()` |
+| رفتار شروع (continue / new tab / homepage) + تنظیم homepage | ✅ (کد) | `StartupBehavior` + `homepageUrl` + `restoreContinueSession()`/`openHomepageSession()`؛ ریسِیم اولیه ۲۰۲۶-۱۲-۰۶ رفع شد، و در نوبت پنجم (۲۰۲۶-۱۲-۱۴) بازبینی و محکم شد: فهرست زندهٔ تب‌ها اکنون درون بلوک Main (اتمیک نسبت به تغییرات Main-thread) بازخوانی می‌شود و merge با `StartupRestorePolicy.openedBeforeRestore` (خالص، ۴ تست) انجام می‌شود؛ **روی دستگاه دیده نشده** |
 | Recently closed با undo | ✅ | `RecentlyClosedTabEntity` + `RecentlyClosedTabDao`; `recordRecentlyClosed()` در `closeTab()`; `reopenRecentlyClosedTab()`; migration v6→v7 |
-| Duplicate، close others، tab search | ✅ | `duplicateTab()`, `closeOtherTabs()`, `searchTabs()` در BrowserViewModel |
+| Duplicate، close others، tab search | ✅ | `closeOtherTabs()` از هدر تب‌سوییچر، جست‌وجو از `TabQuery` و از ۲۰۲۶-۱۲-۱۴ دکمه‌های سنجاق و تکرار تب در هر کارت تب‌سوییچر؛ `searchTabs()` تکراری از ViewModel حذف شد |
 | Pinned tabs و tab groups پایه | ✅ | `BrowserTab.isPinned`, `BrowserTab.tabGroupId`; `togglePinTab()`; `isPinned` در TabSessionEntity |
 | سقف MRU/hibernation و live WebView budget (۲/۳) حفظ شود | ✅ | بدون تغییر (سیاست موجود حفظ شد) |
 
@@ -120,10 +120,10 @@ gradle :app:testDebugUnitTest   (پس از افزودن تست‌های characte
 | پیشنهاد محلی (history/bookmark/tab) | ✅ | `OmniboxSuggestionProvider` (رتبه‌بندی، dedupe، isolation در Incognito) + 7 تست؛ dropdown در `BrowserTopBar` (testTag `omnibox_suggestions`) با نامزدهای ساخته‌شده در `MainActivity` از تب‌ها/نشانک‌ها/تاریخچه؛ build+tests green |
 | Engine suggest opt-in، debounce، cache، خاموش در Incognito | ❌ | |
 | Custom search engine (`%s`/OpenSearch)، keyword shortcuts | ✅ | `SearchEngineRegistry` (7 موتور داخلی، `{query}`/`%s`، `g`/`!ddg`، اعتبارسنجی custom) + اتصال در `normalizeInputToUrl` + 10 تست؛ UI مدیریت custom engine ❌ |
-| Voice search | ✅ | `BrowserViewModel.launchVoiceSearch()` با `RecognizerIntent`; رشته‌های fa/en |
+| Voice search | ✅ (کد) | `BrowserViewModel.voiceSearchIntent()` + میکروفن در صفحه شروع؛ نتیجه از `ActivityResultContracts.StartActivityForResult` خوانده و با `navigateActiveTab` باز می‌شود؛ **روی دستگاه دیده نشده** |
 | QR scan (CameraX + ZXing core) | ❌ | |
 | Long-press menu گسترده، Safe URL display/IDN | 🟡 | منوی فعلی لینک/تصویر موجود |
-| Default browser (RoleManager) | ✅ | `BrowserViewModel.requestDefaultBrowserRole()` + `isDefaultBrowser()`; رشته‌های fa/en |
+| Default browser (RoleManager) | 🟡 | `requestDefaultBrowserRole()` + `isDefaultBrowser()` پیاده شده‌اند، اما UI فراخوان ندارد |
 | Widget / QS tile / dynamic shortcuts | ❌ | |
 
 ## Wave 3 — Privacy & blocking v2
@@ -146,7 +146,7 @@ gradle :app:testDebugUnitTest   (پس از افزودن تست‌های characte
 | WebView version gate + update prompt | ✅ | `WebViewVersionGate` با `WebViewCompat.getCurrentWebViewPackage()`; compile green |
 | SSL interstitial کامل + certificate viewer | 🟡 | هشدار و Back to safety موجود |
 | Origin-restricted `addWebMessageListener` + BridgeGuard | 🟡 | BridgeGuard موجود |
-| Incognito hardening (FLAG_SECURE، hide from Recents) | ✅ | `BrowserSettings.incognitoSecureScreen/incognitoHideFromRecents`; setterها در PreferencesRepository |
+| Incognito hardening (FLAG_SECURE، hide from Recents) | ✅ | پیش از 2026-12-06 فقط ذخیره می‌شد و روی پنجره اعمال نمی‌شد؛ اکنون `MainActivity` با `LaunchedEffect` برای تب ناشناس `FLAG_SECURE` را set/clear می‌کند و در API 33+ `setRecentsScreenshotEnabled(false)` را صدا می‌زند (build+tests سبز؛ تست دستگاه انجام نشد) |
 | Crash log محلی + StrictMode/LeakCanary در debug | 🟡 | `CrashLogStore` (نوشتن در `filesDir/crash-logs`، چرخش ۵ فایل، بدون ارسال به جایی) + ۴ تست؛ نصب handler در `SalviaApplication`؛ StrictMode فقط در debug با `penaltyLog` · LeakCanary ❌ |
 | OWASP MASVS-L1 + `docs/THREAT_MODEL.md` | ✅ | `docs/THREAT_MODEL.md` (دارایی‌ها، مهاجم‌ها، سطح حمله، کنترل‌ها، ریسک‌های باقی‌مانده) |
 
@@ -154,11 +154,11 @@ gradle :app:testDebugUnitTest   (پس از افزودن تست‌های characte
 
 | مورد | وضعیت | شاهد |
 |---|---|---|
-| پوشه‌های Bookmark (tree) | ✅ | `BookmarkEntity.parentId/isFolder`; `BookmarkDao.getRootBookmarks/getBookmarksInFolder`; `BrowserRepository.createBookmarkFolder()`; migration v7→v8؛ `BookmarkFolders` (childrenOf/folderPath/bookmarkCount بدون نوع Android) + 6 تست؛ `BookmarksSheet` پوشه‌ها را نشان می‌دهد، با کلیک باز می‌شوند، breadcrumb و دکمهٔ بازگشت دارند |
-| Bookmark import/export (Netscape/JSON) | 🟡 | `BookmarkIo` (export/parse Netscape با پوشه، JSON lossless، HTML escaping، `buildTree` برای ردیف‌های Room) + 10 تست؛ دکمه‌های import/export در `BookmarksSheet` با SAF (`CreateDocument`/`OpenDocument`) و درون‌ریزی سلسله‌مراتبی پوشه‌ها؛ فیلد جست‌وجو در `BookmarksSheet` (testTag `bookmarks_search_field`، فیلتر روی عنوان/URL) |
+| پوشه‌های Bookmark (tree) | ✅ | `BookmarkEntity.parentId/isFolder`; `BookmarkDao.getRootBookmarks/getBookmarksInFolder`; `BrowserRepository.createBookmarkFolder()`; migration v7→v8؛ `BookmarkFolders` (childrenOf/folderPath/bookmarkCount بدون نوع Android) + ۶ تست؛ `BookmarksSheet` پوشه‌ها را با breadcrumb و دکمهٔ بازگشت نشان می‌دهد (پس از ادغام main)؛ compile+tests green |
+| Bookmark import/export (Netscape/JSON) + جست‌وجو | ✅ (کد) | `BookmarkIo` (export/parse Netscape با پوشه، JSON lossless، HTML escaping، `buildTree` برای ردیف‌های Room) + ۱۰ تست؛ دکمه‌های import/export در `BookmarksSheet` با SAF (`CreateDocument`/`OpenDocument`) و درون‌ریزی سلسله‌مراتبی پوشه‌ها؛ جست‌وجوی آفلاین همهٔ پوشه‌ها با `BookmarkSearch` (عنوان/نشانی/دسته، Locale.ROOT، ۴ تست) در فیلد جست‌وجو (testTag `bookmarks_search_field`) · **روی دستگاه دیده نشده** |
 | History: گروه‌بندی روز، حذف بازه‌ای، جست‌وجو | ✅ | `HistoryGrouping` (گروه‌بندی روزانهٔ timezone-aware، Today/Yesterday، جست‌وجو، topHosts، range) + 8 تست؛ `HistorySheet` اکنون با فیلد جست‌وجو (testTag `history_search_field`) و سرفصل‌های روز (امروز/دیروز/تاریخ) نمایش می‌دهد · حذف بازه‌ای در UI ❌ |
 | Reading list + offline pages (`saveWebArchive`) | ❌ | |
-| Downloads UI کامل (filter/search/rename/open-with/SAF) | 🟡 | بابل و رکوردها موجود |
+| Downloads UI کامل (filter/search/rename/open-with/SAF) | ✅ (کد) | `DownloadListFilter` (فیلتر وضعیت + جست‌وجو، ۷ تست)؛ `DownloadsSheet` با فیلد جست‌وجو (testTag `downloads_search_field`)، چیپ‌های فیلتر (`downloads_filter_*`) و تغییر نام با دیالوگ (`rename_download_button`)؛ `DownloadFileAccess.renamePublishedFile` نام فایل منتشرشده را در MediaStore یا پوشهٔ خود برنامه تغییر می‌دهد و رکورد فقط در صورت موفقیت عوض می‌شود · باز کردن با برنامهٔ دیگر و اشتراک‌گذاری از قبل بود؛ محل ذخیرهٔ SAF ❌ · **روی دستگاه دیده نشده** |
 | Autofill platform + passkeys (spike) | ❌ | |
 
 ## Wave 6 — Media intelligence & downloader
@@ -197,7 +197,7 @@ gradle :app:testDebugUnitTest   (پس از افزودن تست‌های characte
 | Named browsing profiles (روی multi-profile) | ❌ | |
 | Jalali date | ✅ | `JalaliDate` (تبدیل دوطرفه، کبیسه، ارقام فارسی، نام ماه) + 7 تست · translate و AI summary ❌ |
 | Per-app language (LocaleManager)، onboarding، update check | ❌ | |
-| Text zoom | ✅ | `BrowserSettings.textZoomPercent` (50-200%) + `PreferencesRepository.setTextZoomPercent()` |
+| Text zoom | ✅ (کد) | `textZoomPercent` از ۵۰ تا ۲۰۰ در `WebViewConfigurator.configure` روی `WebSettings.textZoom` اعمال می‌شود (کلید کش تنظیمات هم هست تا تغییر دوباره اعمال شود)؛ اسلایدر تنظیمات با برچسب TalkBack (`AppearanceSettings.TextZoomSetting`) · **روی دستگاه دیده نشده** |
 
 ## Wave 10 — Performance & quality engineering
 
@@ -216,3 +216,212 @@ gradle :app:testDebugUnitTest   (پس از افزودن تست‌های characte
 | انتقال `AppStrings.kt` به `values`/`values-fa` | ❌ | |
 | استخراج Gradle modules | ❌ | |
 | GeckoView feasibility spike (فقط ADR) | ❌ | |
+
+
+---
+
+## Audit & Debug Pass — 2026-12-06
+
+پیش از این پاس، شاخه `main` روی دو گیت کیفیت **قرمز** بود و ادعای «سبز» جدول‌های بالا برای آخرین کامیت درست نبود:
+
+- `:app:detekt` → `LongMethod` روی `MediaDownloadManager.downloadSingleStream` (۶۲ > ۶۰) چون `88f6a30` خطوطی به آن اضافه کرده و baseline بازتولید نشده بود.
+- `:app:ktlintCheck` → `standard:function-signature` روی `MediaRequestHeaderPolicy.redactReferer` (همان کامیت) و دو ورودی baseline که با جابه‌جایی شماره خط باطل شده بودند.
+- `.github/workflows/build-apk.yml` پکیج‌های `platforms;android-36.1` / `build-tools;36.1.0` را نصب می‌کرد، در حالی که `compileSdk` روی API 37 است؛ همان ناهماهنگی در README هم بود.
+
+### اصلاح‌شده در این پاس (با شاهد)
+
+| مورد | تغییر | شاهد |
+|---|---|---|
+| بیلد قرمز detekt | بازآرایی `downloadSingleStream` به `writeSingleStreamResponse` / `isAppendableSingleStreamResponse` / `expectedSingleStreamTotal` بدون تغییر رفتار | `:app:detekt` → BUILD SUCCESSFUL؛ گزارش `app/build/reports/detekt/detekt.txt` خالی |
+| بیلد قرمز ktlint | اصلاح `redactReferer` و پرانتزگذاری شرط ترکیبی در `sanitizeFileName`؛ بازتولید baseline با رویه مستند پروژه (diff فقط یک جابه‌جایی خط + حذف ورودی رفع‌شده) | `:app:ktlintCheck` → BUILD SUCCESSFUL |
+| از دست رفتن تب intent هنگام بازیابی نشست | `restoreTabsIfNeeded(startupSettings)` اکنون رفتار را از اولین انتشار واقعی DataStore می‌خواند (`settingsFlow.first()`) نه از مقدار پیش‌فرض state holder، و با `StartupRestorePolicy` فقط وقتی اعمال می‌شود که هنوز همان تب شروع دست‌نخورده باز است | `StartupRestorePolicyTest` (۴ تست)؛ مجموع تست‌ها ۲۷۴ → ۲۷۸ |
+| تنظیمات امنیتی حالت ناشناس بی‌اثر بود | `incognitoSecureScreen` → `FLAG_SECURE` و `incognitoHideFromRecents` → `setRecentsScreenshotEnabled(false)` (API 33+) در `MainActivity` | compile + lint سبز؛ **تست دستگاه انجام نشد** (بدون امولاتور در این محیط) |
+| ناهماهنگی SDK در CI/README | ورکفلو و README به `platforms;android-37.0` / `build-tools;37.0.0` هم‌راستا شد | یAML/README |
+
+### اجرای محلی این پاس (JDK 21 · Gradle 9.9.3 · SDK 37.0)
+
+```text
+./gradlew :app:testDebugUnitTest   → BUILD SUCCESSFUL · tests=278 failures=0 errors=0 skipped=0
+./gradlew :app:detekt :app:ktlintCheck → BUILD SUCCESSFUL (baseline)
+./gradlew :app:lintDebug           → BUILD SUCCESSFUL · 0 Error (۸۷ Warning)
+./gradlew :app:assembleDebug       → app-debug.apk ≈ 21.0 MB
+./gradlew :app:assembleRelease     → R8 + lintVitalRelease OK · app-release.apk ≈ 3.6 MB (کلید موقت برای اعتبارسنجی)
+```
+
+### شکاف‌های باقی‌مانده (کد موجود است، اتصال/کاربرد ندارد)
+
+- `duplicateTab` هنوز فراخوان UI ندارد و `searchTabs` در ViewModel هنوز صدا زده نمی‌شود؛ فیلتر UI از همان `TabQuery` استفاده می‌کند. `voiceSearchIntent`، `requestDefaultBrowserRole`/`isDefaultBrowser`، `closeOtherTabs`، `clearRecentlyClosedTabs`، `setHomepageUrl` و `setTextZoomPercent` به UI وصل شده‌اند.
+- `AppContainer` ساخته شده ولی `BrowserViewModel` همچنان خودش `BrowserRepository`/`PreferencesRepository` می‌سازد (کد مرده).
+- `res/values/colors.xml` (۷ رنگ) و ۵ رشته (`incognito_banner`, `error_invalid_url`, `media_detected_title`, `no_media_detected`, `adblock_shield_active`) استفاده نمی‌شوند → نشانه UI ناتمام.
+- هشدارهای lint باقی‌مانده: `SpecifyJobSchedulerIdRange` (WorkManager و JobScheduler خودِ اپ هر دو فضای id پیش‌فرض دارند؛ فعلاً چون هر دستگاه فقط یک بک‌اند را اجرا می‌کند بروز نمی‌کند) و `StaticFieldLeak` روی `DownloadRuntime` (context فقط `applicationContext` است؛ false positive).
+- هیچ تست دستگاه/امولاتور اجرا نشده است؛ رفتارهای WebView (FLAG_SECURE، بازیابی تب، دانلود) فقط در سطح compile/unit تأیید شده‌اند.
+
+---
+
+## UI Wiring Pass — 2026-12-14
+
+هدف: بازبینی تازه تغییرات نوبت قبل، رفع نکات ساده باقی‌مانده، و قابل‌استفاده‌کردن تنظیم «صفحه اصلی» به‌همراه بهبودهای مشخص رابط کاربری.
+
+### تغییرات
+
+| مورد | تغییر | شاهد |
+|---|---|---|
+| صفحه اصلی بدون UI | بخش «شروع و صفحه اصلی» در `SettingsSheet`: فیلد متنی + دکمه ذخیره؛ `setHomepageUrl` ورودی را نرمال می‌کند (`example.com` → `https://example.com`) و ورودی خالی آن را پاک می‌کند | `BrowserViewModel.kt` (`setHomepageUrl`)، `LibrarySheets.kt`؛ compile سبز |
+| دکمه Home صفحه اصلی را نادیده می‌گرفت | `goHomeActiveTab()` اگر `homepageUrl` تنظیم شده باشد همان را باز می‌کند، وگرنه صفحه شروع داخلی | همان فایل؛ compile سبز |
+| بزرگ‌نمایی متن بی‌اثر بود | `textZoomPercent` در `WebViewConfigurator.configure` به `WebSettings.textZoom` می‌رسد (۵۰–۲۰۰٪) و در امضای کش تنظیمات هست تا تغییرش دوباره اعمال شود؛ اسلایدر در تنظیمات | `WebViewConfigurator.kt`، هر ۴ call site، `LibrarySheets.kt` |
+| تنظیمات امنیتی ناشناس فقط از کد | دو سوییچ در بخش «سخت‌سازی حالت ناشناس» به `setIncognitoSecureScreen` / `setIncognitoHideFromRecents` وصل شد | `MainActivity.kt`، `LibrarySheets.kt` |
+| مرورگر پیش‌فرض بدون UI | ردیف «مرورگر پیش‌فرض» با دکمه؛ وقتی از قبل پیش‌فرض است غیرفعال و برچسب «هم‌اکنون مرورگر پیش‌فرض است» | `requestDefaultBrowserRole` / `isDefaultBrowser` |
+| شلوغی بصری صفحه | دکمه شناور چاپ حذف شد و «چاپ / ذخیره PDF» به منوی سرریز `BrowserMenuSheet` منتقل شد | `WebViewContainer.kt`، `BrowserTopBar.kt`، `MainActivity.kt` |
+| رشته‌های hardcoded | `Startup`، `Recently closed`، برچسب‌های `[Whitelist]/[Block]` و برچسب‌های رفتار شروع به `AppStrings` (EN+FA) منتقل شدند؛ `startupLabel()` اضافه شد | `AppStrings.kt` |
+| اکشن‌های تب بی‌استفاده | دکمه «بستن تب‌های دیگر» در هدر تب‌سوییچر (وقتی بیش از یک تب نمایش داده می‌شود) و دکمه پاک‌کردن «اخیراً بسته‌شده» | `TabSwitcherScreen.kt`، `MainActivity.kt` |
+| نشست ذخیره‌شده با intent بازنویسی می‌شد | `persistTabSessions()` تا پایان بازیابی نشست اجرا نمی‌شود؛ در حالت CONTINUE تب بازشده با intent با نشست بازیابی‌شده merge می‌شود و تب شروع دست‌نخورده حذف می‌شود | `BrowserViewModel.kt` (`sessionRestoreCompleted`، `restoreTabsIfNeeded`) |
+| baseline کهنه | `:app:detektBaseline` و `:app:ktlintGenerateBaseline` طبق رویه مستند؛ diff فقط امضاهای تغییر‌یافته/جابه‌جایی خط است | `config/detekt/baseline.xml`، `config/ktlint/baseline.xml` |
+
+### اجرای محلی (JDK 21 · Gradle 9.9.3 · SDK 37.0)
+
+```text
+./gradlew :app:testDebugUnitTest :app:ktlintCheck :app:detekt → BUILD SUCCESSFUL · tests=278 failures=0 errors=0 skipped=0
+./gradlew :app:lintDebug :app:assembleDebug             → BUILD SUCCESSFUL · 0 Error · 89 Warning · app-debug.apk 21,983,367 bytes
+```
+
+### باقی‌مانده
+
+- `duplicateTab` و `searchTabs` هنوز در UI نیستند.
+- هیچ‌کدام از موارد UI این پاس روی دستگاه/امولاتور دیده نشده‌اند؛ فقط compile/unit/lint شاهد است.
+- `AppContainer`، `res/values/colors.xml` و چند رشته بی‌استفاده هنوز پاک نشده‌اند.
+
+---
+
+## Review & UI Completion Pass — 2026-12-14 (نوبت دوم)
+
+بازبینی تازه + تکمیل اتصال‌ها + رفع باگ تست:
+
+| مورد | تغییر | شاهد |
+|---|---|---|
+| پیام چاپ اشتباه | وقتی `WebView`/`PrintManager` در دسترس نیست دوباره `printUnavailable` نشان داده می‌شود؛ خطای واقعی شروع چاپ → `printFailed`. منطق در `printPage()` در `MainActivity` جمع شد | `MainActivity.kt` |
+| رشته‌های بی‌استفاده | `printContentDesc` و `settingsHomepageCleared` از data class/getter/EN/FA حذف شدند | `AppStrings.kt` |
+| **تست‌ها با `ClassFormatError` قرمز شدند** | سازندهٔ `AppStrings` به سقف پارامتر JVM رسیده بود (خطای `Too many arguments in method signature` در Robolectric برای `copy$default`)؛ پنج رشتهٔ جدید به `AppStringsExtra` منتقل و با getter در `AppStrings` ارائه شدند (سازنده ۲۴۶ → ۲۴۱ پارامتر) | `:app:testDebugUnitTest` → tests=278 failures=0 |
+| Voice search بدون ورودی | میکروفن فقط در صفحه شروع؛ `voiceSearchIntent()` جای `launchVoiceSearch()` را گرفت و نتیجه با launcher خوانده می‌شود؛ بدون مجوز میکروفن | `MainActivity.kt`، `BrowserViewModel.kt`، `BrowserTopBar.kt` |
+| جست‌وجوی تب‌ها | فیلد جست‌وجو در تب‌سوییچر (وقتی بیش از دو تب است)، با منطق مشترک `TabQuery.matches` (همان منطق `searchTabs` در ViewModel) و پیام «تبی پیدا نشد»؛ ۵ تست جدید | `TabSwitcherScreen.kt`، `engine/TabQuery.kt`، `TabQueryTest.kt` |
+| چاپ در صفحه شروع | گزینهٔ چاپ از منوی سرریز صفحه شروع حذف شد؛ «بستن تب‌های دیگر» فقط وقتی تب فعال در فهرست است نمایش داده می‌شود؛ هدف لمس دکمهٔ پاک‌کردن اخیراً بسته‌شده به ۴۸dp رسید | `BrowserTopBar.kt`، `TabSwitcherScreen.kt` |
+| ساده‌سازی تنظیمات | `HomepageEditor` و `TextZoomSetting` به فایل کوچک `AppearanceSettings.kt` منتقل شدند (LibrarySheets ۹ تابع) | `LibrarySheets.kt`، `AppearanceSettings.kt` |
+
+### اجرای محلی
+
+```text
+./gradlew :app:testDebugUnitTest        → BUILD SUCCESSFUL · tests=283 failures=0 errors=0 skipped=0
+./gradlew :app:ktlintCheck :app:detekt  → BUILD SUCCESSFUL (baseline بازتولید‌شده)
+./gradlew :app:lintDebug :app:assembleDebug :app:koverXmlReportDebug → BUILD SUCCESSFUL · 0 Error (89 Warning) · app-debug.apk 23,008,597 bytes
+```
+
+---
+
+## Tab Actions Pass — 2026-12-14 (نوبت سوم)
+
+| مورد | تغییر | شاهد |
+|---|---|---|
+| سنجاق تب در UI نبود | `onTogglePinTab` به `TabSwitcherScreen` داده می‌شد اما هیچ کنترلی آن را صدا نمی‌زد؛ اکنون هر کارت تب دکمه سنجاق دارد (رنگ متفاوت برای تب سنجاق‌شده) | `TabSwitcherScreen.kt`؛ build + tests سبز |
+| تکرار تب بدون UI | دکمه تکرار در کارت تب به `duplicateTab()` وصل شد | `MainActivity.kt`، `TabSwitcherScreen.kt` |
+| کد مرده | `searchTabs()` از `BrowserViewModel` حذف شد (فیلتر UI از `TabQuery` استفاده می‌کند) | `BrowserViewModel.kt` |
+| رشته‌های جدید | `tabPinDesc`، `tabUnpinDesc`، `tabDuplicateDesc` در `AppStringsExtra` (EN + FA) | `AppStrings.kt` |
+| baseline | بازتولید detekt/ktlint پس از تغییر امضای Composable | `config/detekt/baseline.xml`، `config/ktlint/baseline.xml` |
+
+```text
+./gradlew :app:testDebugUnitTest :app:ktlintCheck :app:detekt :app:lintDebug :app:assembleDebug
+  → BUILD SUCCESSFUL · tests=283 failures=0 errors=0 skipped=0 · lint ۰ Error (۸۹ Warning) · app-debug.apk 21,999,751 bytes
+```
+
+باقی‌مانده: اتصال‌های UI کامل شد؛ هنوز روی دستگاه/امولاتور دیده نشده و قابلیت‌های بزرگ جدول‌های Wave (کارت QR، لیست مطالعه، جست‌وجوی سفارشی، سینک و …) پیاده‌سازی نشده‌اند.
+
+---
+
+## Downloads & Bookmarks Library Pass — 2026-12-14 (نوبت چهارم)
+
+هدف: تکمیل Wave 5 در بخش «مدیریت دانلودها» و «جست‌وجوی نشانک‌ها».
+
+| مورد | تغییر | شاهد |
+|---|---|---|
+| فیلتر و جست‌وجوی دانلودها نبود | `engine/DownloadListFilter.kt` (فیلتر ALL/ACTIVE/PAUSED/COMPLETED/FAILED + جست‌وجوی نام/کیفیت/صفحهٔ مبدأ، حفظ ترتیب، شمارش هر فیلتر) + ۷ تست | `DownloadListFilterTest` |
+| UI دانلودها فقط فهرست ساده بود | `DownloadsSheet`: فیلد جست‌وجو (`downloads_search_field`)، چیپ‌های فیلتر (`downloads_filter_*`)، حالت «نتیجه‌ای نیست»، شمارش عنوان بر اساس نتیجهٔ فیلتر | `LibrarySheets.kt`؛ compile سبز |
+| تغییر نام دانلود وجود نداشت | دیالوگ تغییر نام (`rename_download_button`، `rename_download_field`، `rename_download_confirm`) → `BrowserViewModel.renameDownload()` → `DownloadFileAccess.renamePublishedFile()` (MediaStore `DISPLAY_NAME` یا تغییر نام فایل قدیمی داخل پوشهٔ برنامه)؛ اگر تغییر نام فایل شکست بخورد رکورد دست‌نخورده می‌ماند | `BrowserViewModel.kt`، `DownloadFileAccess.kt`، `MainActivity.kt` |
+| جست‌وجوی نشانک نبود | `engine/BookmarkSearch.kt` (عنوان/نشانی/دسته، حد ۵۰۰ نتیجه) + ۴ تست؛ فیلد جست‌وجو در `BookmarksSheet` (`bookmarks_search_field`) با پیام «نتیجه‌ای نیست» | `BookmarkSearchTest` |
+| رشته‌ها | ۱۴ رشتهٔ دانلود + ۲ رشتهٔ نشانک در `AppStringsExtra` (EN + FA) با getter در `AppStrings` | `AppStrings.kt` |
+| baseline | بازتولید detekt/ktlint طبق رویهٔ مستند؛ پنج ایراد تازهٔ ktlint در `DownloadFileAccess` پیش از بازتولید رفع شدند (ترتیب import، بریس‌های `when`) | `config/detekt/baseline.xml`، `config/ktlint/baseline.xml` |
+
+### اجرای محلی (JDK 21.0.13 · Gradle 9.9.3 · SDK 37.0)
+
+```text
+./gradlew :app:testDebugUnitTest                → BUILD SUCCESSFUL · tests=294 failures=0 errors=0 skipped=0
+./gradlew :app:ktlintCheck :app:detekt          → BUILD SUCCESSFUL (baseline)
+./gradlew :app:lintDebug :app:assembleDebug     → BUILD SUCCESSFUL · 0 Error · app-debug.apk 23,048,988 bytes
+```
+
+### تأیید نشده
+
+- هیچ‌کدام از این UIها روی دستگاه/امولاتور دیده نشده‌اند (محیط بدون امولاتور). تغییر نام فایل در MediaStore فقط در سطح کد و کامپایل تأیید شده، نه روی دستگاه.
+- محل ذخیرهٔ دلخواه با SAF و «باز کردن با» برای دانلودها هنوز پیاده نشده است.
+
+---
+
+## Review Hardening Pass — 2026-12-14 (نوبت پنجم، آماده‌سازی PR #52 برای مرج)
+
+بازبینی کامل سه کامیت اول PR #52 با دو بازبین موازی + کامنت P2 روبات Codex؛ یک P1، چهار P2 و چند P3 شناسایی و همه رفع شدند و برای هر مورد تست یا شاهد اضافه شد.
+
+| مورد | تغییر | شاهد |
+|---|---|---|
+| رِیسِیم بازیابی نشست (P2 کدکس) | اسنپ‌شات `_tabs.value` قبل از خواندن دیتابیس گرفته می‌شد؛ تبِ بازشده با intent طی آن فاصله هنوز گم می‌شد. اکنون فهرست زنده درون بلوک `Dispatchers.Main` بازخوانی می‌شود (خواندن+جایگزینی اتمیک نسبت به بقیهٔ تغییرات Main-thread) و merge با `StartupRestorePolicy.openedBeforeRestore` (خالص) در هر دو شاخهٔ CONTINUE و HOMEPAGE | `BrowserViewModel.restoreContinueSession/openHomepageSession`؛ ۴ تست جدید در `StartupRestorePolicyTest` |
+| بازنویسی خاموش فایل در rename (P1) | `File.renameTo` روی مقصدِ موجود در POSIX جایگزینی اتمیک می‌کند و فایلِ دانلودِ دیگر را نابود می‌کرد. اکنون رد می‌شود و رکورد دست‌نخورده می‌ماند | `DownloadFileAccess.renameToNewName`؛ تست «rename onto an existing file fails» |
+| stale `localUri` بعد از rename (P2) | رکوردهای FileProvider قدیمی URI کهنه نگه می‌داشتند و open/share/delete می‌شکستند. اکنون `fileName` و `localUri` با یک statement واحد به‌روز می‌شوند (`updateFileNameAndUri`)، فایل قدیمی URI جدیدِ provider می‌گیرد و نام مؤثر MediaStore بعد از rename بازخوانی می‌شود (مثل `publishFile`) | `DownloadFileAccess.renameMediaStoreRow`، `Daos.kt`، `BrowserRepository.kt` |
+| DB update بدون محافظ (P2) | شکست Room بعد از rename فایل → اختلاف رکورد/فایل + crash از coroutine scope. اکنون `runCatching` + rollback بهترین‌تلاش فایل؛ رکورد داخل coroutine بازخوانی می‌شود و تصمیم rename روی وضعیت تازه گرفته می‌شود؛ تغییر نام case-only هم معتبر شد | `BrowserViewModel.renameDownload` |
+| گم‌شدن desktop-mode در duplicate (P2) | `createNewTab` پارامتر `isDesktopMode` گرفت و تکرار تب همان حالت را نگه می‌دارد | `BrowserViewModel.duplicateTab` |
+| «بستن تب‌های دیگر» کل نشست ناشناس را می‌بست (P3) | فقط تب‌های همان پروفایل تبِ نگه‌داشته بسته می‌شوند؛ سنجاق‌شده‌ها محفوظ | `BrowserViewModel.closeOtherTabs` |
+| فیلتر جست‌وجوی تب گیر می‌کرد (P2) | فیلد جست‌وجو فقط با ۳+ تب رندر می‌شود؛ با ۲ تب یا کمتر query خودکار پاک می‌شود تا هیچ تبِ فیلترشده‌ای گم نشود | `TabSwitcherScreen` (`LaunchedEffect`) |
+| زبان تشخیص صوتی/رشته‌ها (P3) | `EXTRA_LANGUAGE` (fa-IR وقتی زبان برنامه فارسی است)؛ پرامپت و toast از AppStrings (fa/en) نه ریسورس سیستم‌لوکیل؛ ۴ ریسورس بی‌استفاده حذف و toastهای مرورگر پیش‌فرض هم به AppStrings رفتند | `voiceSearchIntent()`، `MainActivity`، `AppStrings` |
+| a11y اسلایدر zoom (P3) | اسلایدر بزرگ‌نمایی متن با `contentDescription` برای TalkBack | `AppearanceSettings` |
+| locale در فیلترها (P3) | `Locale.ROOT` در `DownloadListFilter`/`BookmarkSearch` (حرف i ترکی) و `Locale.US` برای شمارش عنوان دانلودها هم‌راستا با `formatBytes` | تست‌های ترکی + وضعیت ناشناخته |
+| تست‌پذیری هلپرهای resume | استخراج verbatim دو هلپر خالص به `SingleStreamResumePolicy` + ۹ تست (۲۰۶/Content-Range/جمع expected total) | `SingleStreamResumePolicyTest` |
+
+### اجرای محلی (JDK 21.0.5 Temurin · Gradle 9.9.3 · SDK 37.0)
+
+```text
+./gradlew :app:testDebugUnitTest :app:ktlintCheck :app:detekt
+  → BUILD SUCCESSFUL in 1m 15s · tests=317 failures=0 errors=0 skipped=0
+  → (baseline PR-head همان محیط: ۲۹۴ تست سبز)
+:app:lintDebug :app:assembleDebug
+  → BUILD SUCCESSFUL in 2m 46s · lint 0 Error / 90 Warning · app-debug.apk 22,030,371 bytes
+```
+
+### تأیید نشده
+
+- همان محدودیت قبلی: بدون دستگاه/امولاتور. مسیر رِیسِیم با intent واقعی روی process-death، rename در MediaStore واقعی، FLAG_SECURE/Recents و چاپ روی سخت‌افزار — اسکریپت کامل در `docs/manual-tests/wave-2.md`.
+
+## Navigation Crash Fix Pass — 2026-12-14 (نوبت ششم، رفع کرش ناوبری از گزارش دستگاه واقعی)
+
+گزارش دستگاه (Xiaomi Redmi Note 14 Pro 4G، APK ریلیز امضادار از artifact همان شاخه): صفحهٔ شروع بالا می‌آمد اما نخستین ناوبری — اینتر در نوار آدرس یا آیکون‌های سریع Google/Aparat/GitHub — برنامه را با `java.lang.ClassCastException: zs cannot be cast to android.widget.FrameLayout` می‌بست.
+
+ریشه‌یابی قطعی با بازتولید mapping ریلیز همان کامیت (R8 9.5.29، خروجی `minifyReleaseWithR8`):
+
+- `zs` → `androidx.swiperefreshlayout.widget.CircleImageView`
+- `w2.f(SourceFile:70)` → `WebViewContainerKt$WebViewContainer$lambda$60$1$0` در خط 585 — دقیقاً `swipe.getChildAt(0) as FrameLayout`
+- بقیهٔ فریم‌ها هم‌خوان: `mb`→`AndroidViewHolder`، `o51`→`LayoutNode`، `hb`/`tl2`→dispatch اسنپ‌شات در onAttachedToWindow — یعنی بلاک update در همان نخستین فریمِ چسباندن interop view اجرا شده و cast روی spinner شکسته است.
+
+علت: SwipeRefreshLayout 1.2.0 در سازندهٔ خود، spinner (CircleImageView) را به‌عنوان فرزند صفر درج می‌کند؛ فریم محتوا همیشه فرزند ۱ است. بلاک update با `getChildAt(0)` فریم را می‌گرفت → همیشه به spinner می‌رسید. صفحهٔ شروع `StartPageScreen` است (بدون WebViewContainer)، پس کرش دقیقاً با اولین خروج از صفحهٔ شروع شلیک می‌شد. باگ از `main` ارث رسیده (ریلیز v2.0.9 هم همین را دارد)؛ تست‌های واحد هرگز WebViewContainer را compose نمی‌کنند و CI سبز مانده بود.
+
+| مورد | تغییر | شاهد |
+|---|---|---|
+| کرش ClassCastException در نخستین ناوبری (P0) | تابع `SwipeRefreshLayout.contentFrame()` — یافتن فریم محتوا با نوع (`filterIsInstance`) به‌جای موقعیت فرزند؛ اگر فریم غایب بود self-heal می‌کند تا بلاک update نه کرش بدهد و نه WebView را بی‌صدا بیندازد | `SwipeRefreshContentFrameTest` (۳ تست Robolectric: spinner=فرزند صفر، حل با نوع، self-heal) |
+| چک‌های cancelled روی PR | گروه concurrency مشترک باعث می‌شد ران pull_request، ران push همان کامیت را لغو کند («2 cancelled» در gh pr checks)؛ گروه per-event شد تا هر دو ران کامل و سبز بمانند | `.github/workflows/build-apk.yml` |
+
+### اجرای محلی (JDK 21.0.13 Temurin · Gradle 9.9.3 · SDK 37.1/36.1)
+
+```text
+:app:ktlintCheck :app:detekt (baseline)  → BUILD SUCCESSFUL (ktlint با rerun کامل بررسی شد؛ baseline نیازی به بازتولید نداشت)
+:app:testDebugUnitTest                   → BUILD SUCCESSFUL · tests=330 failures=0 errors=0 skipped=0 (شامل ۳ تست جدید این پاس)
+:app:lintDebug                           → BUILD SUCCESSFUL · 0 Error / 92 Warning (هیچ هشدار جدیدی از کد این پاس)
+:app:assembleDebug                       → app-debug.apk 25,532,266 bytes
+:app:minifyReleaseWithR8                 → BUILD SUCCESSFUL (خروجی mapping برای ردیابی stack)
+```
+
+### تأیید نشده
+
+- تست دستگاهِ خودِ کرش در این محیط ممکن نیست؛ سناریوی ۱۵ در `docs/manual-tests/wave-2.md` برای گوشی نوشته شد: ناوبری از صفحهٔ شروع با هر دو APK دیباگ/ریلیز + کارکرد pull-to-refresh.

@@ -14,7 +14,11 @@ permissions:
   contents: read
 
 concurrency:
-  group: salviabrowxer-${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
+  # Push and pull_request events for the same branch check the same commit. A shared
+  # group made the pull_request run cancel the in-flight push run, which surfaced as
+  # "cancelled" (non-green) checks on PRs. Event-specific groups keep both runs complete;
+  # rapid successive pushes within one event still cancel their outdated runs.
+  group: salviabrowxer-${{ github.workflow }}-${{ github.event_name }}-${{ github.head_ref || github.ref_name }}
   cancel-in-progress: true
 
 jobs:

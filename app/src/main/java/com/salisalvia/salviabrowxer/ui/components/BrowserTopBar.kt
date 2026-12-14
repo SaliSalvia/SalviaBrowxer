@@ -47,8 +47,10 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PhoneAndroid
+import androidx.compose.material.icons.filled.Print
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
@@ -131,6 +133,8 @@ fun BrowserTopBar(
     onCloseFind: () -> Unit,
     onSharePage: () -> Unit = {},
     onToggleReaderMode: () -> Unit = {},
+    onPrintPage: () -> Unit = {},
+    onVoiceSearch: () -> Unit = {},
 ) {
     val s = LocalAppStrings.current
     val reduceMotion = rememberReduceMotion()
@@ -346,6 +350,20 @@ fun BrowserTopBar(
                         }
                     }
 
+                    // The start page has no URL, so voice input lives here instead of on every page.
+                    if (tab.isStartPage) {
+                        IconButton(
+                            onClick = onVoiceSearch,
+                            modifier = Modifier.testTag("voice_search_button"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Mic,
+                                contentDescription = s.voiceSearchDesc,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+
                     // Quick Extensions Icon with active count dot
                     Box(contentAlignment = Alignment.TopEnd) {
                         IconButton(
@@ -522,6 +540,7 @@ fun BrowserTopBar(
             onCreateIncognitoTab = onCreateIncognitoTab,
             onSharePage = onSharePage,
             onToggleReaderMode = onToggleReaderMode,
+            onPrintPage = onPrintPage,
         )
     }
 }
@@ -544,6 +563,7 @@ private fun BrowserMenuSheet(
     onCreateIncognitoTab: () -> Unit,
     onSharePage: () -> Unit,
     onToggleReaderMode: () -> Unit,
+    onPrintPage: () -> Unit,
 ) {
     val s = LocalAppStrings.current
     val reduceMotion = rememberReduceMotion()
@@ -556,20 +576,33 @@ private fun BrowserMenuSheet(
         action()
     }
 
+    fun tile(
+        icon: androidx.compose.ui.graphics.vector.ImageVector,
+        label: String,
+        onClick: () -> Unit,
+    ) = BrowserMenuTileSpec(icon, label) { perform(onClick) }
+
     val tiles =
-        listOf(
-            BrowserMenuTileSpec(Icons.Default.Bookmark, s.menuBookmarks) { perform { onOpenSheet(ActiveSheet.BOOKMARKS) } },
-            BrowserMenuTileSpec(Icons.Default.History, s.menuHistory) { perform { onOpenSheet(ActiveSheet.HISTORY) } },
-            BrowserMenuTileSpec(Icons.Default.Download, s.menuDownloads) { perform { onOpenSheet(ActiveSheet.DOWNLOADS) } },
-            BrowserMenuTileSpec(Icons.Default.Extension, s.extensionsDesc) { perform { onOpenSheet(ActiveSheet.EXTENSIONS) } },
-            BrowserMenuTileSpec(Icons.Default.DeveloperMode, s.menuDevTools) { perform { onOpenSheet(ActiveSheet.DEVTOOLS) } },
-            BrowserMenuTileSpec(
-                if (tab.isDesktopMode) Icons.Default.PhoneAndroid else Icons.Default.Computer,
-                if (tab.isDesktopMode) s.menuMobileView else s.menuDesktopView,
-            ) { perform(onToggleDesktopMode) },
-            BrowserMenuTileSpec(Icons.Default.Share, s.menuSharePage) { perform(onSharePage) },
-            BrowserMenuTileSpec(Icons.Default.Settings, s.menuSettings) { perform { onOpenSheet(ActiveSheet.SETTINGS) } },
-        )
+        buildList {
+            add(tile(Icons.Default.Bookmark, s.menuBookmarks) { onOpenSheet(ActiveSheet.BOOKMARKS) })
+            add(tile(Icons.Default.History, s.menuHistory) { onOpenSheet(ActiveSheet.HISTORY) })
+            add(tile(Icons.Default.Download, s.menuDownloads) { onOpenSheet(ActiveSheet.DOWNLOADS) })
+            add(tile(Icons.Default.Extension, s.extensionsDesc) { onOpenSheet(ActiveSheet.EXTENSIONS) })
+            add(tile(Icons.Default.DeveloperMode, s.menuDevTools) { onOpenSheet(ActiveSheet.DEVTOOLS) })
+            add(
+                tile(
+                    if (tab.isDesktopMode) Icons.Default.PhoneAndroid else Icons.Default.Computer,
+                    if (tab.isDesktopMode) s.menuMobileView else s.menuDesktopView,
+                    onToggleDesktopMode,
+                ),
+            )
+            add(tile(Icons.Default.Share, s.menuSharePage, onSharePage))
+            // The start page has no document to print.
+            if (!tab.isStartPage) {
+                add(tile(Icons.Default.Print, s.menuPrintPage, onPrintPage))
+            }
+            add(tile(Icons.Default.Settings, s.menuSettings) { onOpenSheet(ActiveSheet.SETTINGS) })
+        }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,

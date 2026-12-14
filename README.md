@@ -29,12 +29,13 @@
   - شامل ۶ افزونه پیش‌فرض (*Dark Reader Pro*، *uBlock Script Shield*، *Video Ad Auto-Skipper*، *Force Copy*، *Video Speed Controller*، *JSON Formatter Pro*) و امکان ساخت افزونه سفارشی با JS و CSS.
 - **ابزارهای توسعه‌دهندگان (DevTools)**:
   - کنسول جاوااسکریپت با REPL تعاملی، مانیتور شبکه (Network)، بازرس HTML DOM و متا تگ‌ها، و نمایشگر کوکی‌ها و `localStorage` / `sessionStorage`.
+- **تنظیمات کامل و صفحه اصلی قابل تنظیم**: صفحه اصلی سفارشی (از دکمهٔ خانه و گزینهٔ شروع)، بزرگنمایی متن ۵۰–۲۰۰٪، سخت‌سازی تب ناشناس (جلوگیری از اسکرین‌شات و پنهان‌سازی از Recents)، تنظیم مرورگر پیش‌فرض، جست‌وجوی صوتی از صفحه شروع، جست‌وجو در تب‌ها، و چاپ/ذخیرهٔ صفحه به PDF از منوی مرورگر.
 
 ---
 
 ## ساخت خودکار APK در GitHub Actions
 
-این مخزن دارای ورکفلو آماده در مسیر `.github/workflows/build-apk.yml` است که با هر `push` به شاخه‌های `main` یا `master`، اجرای دستی (`workflow_dispatch`)، یا ثبت تگ نسخه (`v1.0.0`) به صورت خودکار روی **JDK 21** (همراه با Android SDK Platform 36.1 و Build-Tools 36.1.0) اجرا می‌شود:
+این مخزن دارای ورکفلو آماده در مسیر `.github/workflows/build-apk.yml` است که با هر `push` به شاخه‌های `main`، `master` و `freebuff/**`، اجرای دستی (`workflow_dispatch`)، یا ثبت تگ نسخه (`v1.0.0`) به صورت خودکار روی **JDK 21** (همراه با Android SDK Platform 37.0 و Build-Tools 37.0.0) اجرا می‌شود:
 
 1. تست‌های واحد (`:app:testDebugUnitTest`) را اجرا می‌کند.
 2. فایل نصب اندروید (`SalviaBrowxer-debug.apk`) را می‌سازد و در بخش **Actions → Artifacts** مخزن برای دانلود قرار می‌دهد.
@@ -52,7 +53,7 @@
 
 ### پیش‌نیازها
 - **JDK 21**: تست‌های واحد با Robolectric روی Android SDK 36 اجرا می‌شوند و این سندباکس به Java 21 نیاز دارد (Gradle 9.3.1 و AGP 9.1.1 نیز روی JDK 21 اجرا می‌شوند).
-- **Android SDK**: `platforms;android-36.1` و `build-tools;36.1.0`
+- **Android SDK**: `platforms;android-37.0` و `build-tools;37.0.0` (هم‌راستا با `compileSdk` پروژه)
 - **Gradle 9.3.1**: wrapper در مخزن موجود است (`./gradlew`) و checksum توزیع در `gradle/wrapper/gradle-wrapper.properties` ثبت شده؛ نیازی به نصب جداگانه Gradle نیست.
 
 پیکربندی امضای `debugConfig` فایل `debug.keystore` را در ریشه پروژه می‌خواند؛ پیش از اولین ساخت آن را بسازید:

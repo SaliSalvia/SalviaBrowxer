@@ -671,37 +671,16 @@ class MediaDownloadManager(
                         if (existingBytes > 0L) header("Range", "bytes=$existingBytes-")
                     }.build()
 
-            executeWithProfileCookies(request, sessionCookieManager, allowGlobalCookieFallback).use { response ->
-                val append = existingBytes > 0L && response.code == 206
-                if (append &&
-                    !RangeResponseParser.resumesFrom(
-                        response.header("Content-Range"),
-                        existingBytes,
-                        knownTotalBytes,
+            expectedTotal =
+                executeWithProfileCookies(request, sessionCookieManager, allowGlobalCookieFallback).use { response ->
+                    writeSingleStreamResponse(
+                        response = response,
+                        singleFile = singleFile,
+                        existingBytes = existingBytes,
+                        knownTotalBytes = knownTotalBytes,
+                        reporter = reporter,
                     )
-                ) {
-                    throw NonRetryableDownloadException("Unexpected resume Content-Range")
                 }
-                if (!append && !response.isSuccessful) {
-                    throw HttpStatusException(response.code)
-                }
-                if (!append) reporter.reset(0L)
-
-                val body = response.body ?: throw IOException("Empty download response body")
-                val responseLength = body.contentLength()
-                expectedTotal =
-                    when {
-                        knownTotalBytes > 0L -> knownTotalBytes
-                        responseLength > 0L -> (if (append) existingBytes else 0L) + responseLength
-                        else -> -1L
-                    }
-                reporter.totalBytes = expectedTotal
-                if (!append) ensureStorageFor(expectedTotal, 0L)
-
-                FileOutputStream(singleFile, append).use { output ->
-                    body.byteStream().use { input -> copyWithProgress(input, output, reporter) }
-                }
-            }
             if (expectedTotal > 0L && singleFile.length() != expectedTotal) {
                 throw IOException("Incomplete download: ${singleFile.length()} of $expectedTotal bytes")
             }
@@ -714,6 +693,36 @@ class MediaDownloadManager(
         val completedBytes = singleFile.length()
         tempDir.deleteRecursively()
         completeDownload(downloadId, fileName, published, completedBytes, supportsResume = rangesUsable)
+    }
+
+    /**
+     * Validates one single-stream response and appends (or restarts) the staged file from it.
+     * Returns the total size the finished file must have, or -1 when the server did not say.
+     */
+    private suspend fun writeSingleStreamResponse(
+        response: okhttp3.Response,
+        singleFile: File,
+        existingBytes: Long,
+        knownTotalBytes: Long,
+        reporter: ProgressReporter,
+    ): Long {
+        val append = SingleStreamResumePolicy.isAppendableResponse(response, existingBytes, knownTotalBytes)
+        if (!append) reporter.reset(0L)
+        val body = response.body ?: throw IOException("Empty download response body")
+        val expectedTotal =
+            SingleStreamResumePolicy.expectedTotal(
+                knownTotalBytes = knownTotalBytes,
+                responseLength = body.contentLength(),
+                append = append,
+                existingBytes = existingBytes,
+            )
+        reporter.totalBytes = expectedTotal
+        if (!append) ensureStorageFor(expectedTotal, 0L)
+
+        FileOutputStream(singleFile, append).use { output ->
+            body.byteStream().use { input -> copyWithProgress(input, output, reporter) }
+        }
+        return expectedTotal
     }
 
     /**

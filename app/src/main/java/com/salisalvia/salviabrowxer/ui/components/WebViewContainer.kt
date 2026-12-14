@@ -16,8 +16,6 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.Message
-import android.print.PrintAttributes
-import android.print.PrintManager
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.ConsoleMessage
@@ -37,7 +35,6 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
@@ -90,6 +87,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
+import androidx.core.view.children
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
@@ -585,7 +583,7 @@ fun WebViewContainer(
             },
             update = { swipe ->
                 swipe.isEnabled = !tab.isStartPage && settings.pullToRefreshEnabled
-                val container = swipe.getChildAt(0) as FrameLayout
+                val container = swipe.contentFrame()
                 val existingWebView = viewModel.getWebView(tab.id)
                 val targetWebView =
                     existingWebView?.also { cached ->
@@ -624,6 +622,7 @@ fun WebViewContainer(
                     desktopMode = tab.isDesktopMode,
                     javaScriptEnabled = settings.javaScriptEnabled,
                     blockThirdPartyCookiesIncognito = settings.blockThirdPartyCookiesIncognito,
+                    textZoomPercent = settings.textZoomPercent,
                 )
             },
         )
@@ -679,34 +678,7 @@ fun WebViewContainer(
             )
         }
 
-        // Native Android print pipeline; the system print UI also exposes "Save as PDF".
-        IconButton(
-            onClick = {
-                val activity = context.findActivity()
-                val activeWebView = viewModel.getWebView(tab.id)
-                val printManager = activity?.getSystemService(Context.PRINT_SERVICE) as? PrintManager
-                if (activity == null || activeWebView == null || printManager == null) {
-                    Toast.makeText(context, s.printUnavailable, Toast.LENGTH_SHORT).show()
-                } else {
-                    runCatching {
-                        printManager.print(
-                            "SalviaBrowser-${tab.id.take(8)}",
-                            activeWebView.createPrintDocumentAdapter("SalviaBrowser"),
-                            PrintAttributes.Builder().build(),
-                        )
-                    }.onFailure {
-                        Toast.makeText(context, s.printFailed, Toast.LENGTH_SHORT).show()
-                    }
-                }
-            },
-            modifier =
-                Modifier.align(Alignment.TopEnd).padding(8.dp).background(
-                    MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
-                    RoundedCornerShape(24.dp),
-                ),
-        ) {
-            Icon(Icons.Default.Print, contentDescription = s.printContentDesc)
-        }
+        // Printing lives in the browser overflow menu, so the page keeps its full width.
 
         // OAuth / Google Sign-In / Multi-Window Popup Overlay
         popupWebView?.let { popup ->
@@ -971,6 +943,32 @@ fun WebViewContainer(
     }
 }
 
+/**
+ * Resolves the SwipeRefreshLayout content container without depending on child order.
+ *
+ * SwipeRefreshLayout inserts its progress spinner (a CircleImageView) as its very first
+ * child inside the constructor, before any content child is attached, so a positional
+ * lookup of the content frame returns the spinner. The previous `getChildAt(0) as
+ * FrameLayout` therefore crashed the first navigation away from the start page in every
+ * build with a ClassCastException (obfuscated in release APKs to "zs cannot be cast to
+ * android.widget.FrameLayout"; PR #52). The frame is resolved by type instead, and a
+ * missing frame self-heals so the update block can neither take the app down nor
+ * silently drop the WebView.
+ */
+internal fun SwipeRefreshLayout.contentFrame(): FrameLayout {
+    children.filterIsInstance<FrameLayout>().firstOrNull()?.let { return it }
+    // Unreachable while the AndroidView factory owns construction; kept so a future
+    // factory change degrades to a rebuilt container instead of a crash.
+    return FrameLayout(context).also { frame ->
+        frame.layoutParams =
+            ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+            )
+        addView(frame)
+    }
+}
+
 @SuppressLint("JavascriptInterface")
 private fun createConfiguredWebView(
     context: android.content.Context,
@@ -992,6 +990,7 @@ private fun createConfiguredWebView(
                 desktopMode = tab.isDesktopMode,
                 javaScriptEnabled = settings.javaScriptEnabled,
                 blockThirdPartyCookiesIncognito = settings.blockThirdPartyCookiesIncognito,
+                textZoomPercent = settings.textZoomPercent,
             )
         if (tab.isIncognito && !privateProfileReady) {
             viewModel.onIncognitoIsolationUnavailable()
@@ -1468,6 +1467,7 @@ private fun createPopupWebView(config: PopupWebViewConfig): WebView {
                 desktopMode = tab.isDesktopMode,
                 javaScriptEnabled = settings.javaScriptEnabled,
                 blockThirdPartyCookiesIncognito = settings.blockThirdPartyCookiesIncognito,
+                textZoomPercent = settings.textZoomPercent,
             )
         if (tab.isIncognito && !privateProfileReady) {
             viewModel.onIncognitoIsolationUnavailable()

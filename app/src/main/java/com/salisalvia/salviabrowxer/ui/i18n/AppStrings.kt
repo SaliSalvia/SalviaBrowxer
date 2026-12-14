@@ -4,6 +4,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import com.salisalvia.salviabrowxer.data.local.AppLanguage
 import com.salisalvia.salviabrowxer.data.local.ExtensionEntity
 import com.salisalvia.salviabrowxer.data.local.SearchEngine
+import com.salisalvia.salviabrowxer.data.local.StartupBehavior
 import com.salisalvia.salviabrowxer.data.local.ThemePreference
 import com.salisalvia.salviabrowxer.ui.DevToolsTab
 
@@ -218,7 +219,30 @@ data class AppStrings(
     val addButton: String,
     val whitelistModeLabel: String,
     val deleteRuleDesc: String,
+    val ruleWhitelistTag: String,
+    val ruleBlockTag: String,
     val clearAllDataButton: String,
+    // Startup, homepage, incognito & accessibility settings
+    val settingsStartupSection: String,
+    val settingsHomepageTitle: String,
+    val settingsHomepageSub: String,
+    val settingsHomepageHint: String,
+    val settingsSaveHomepage: String,
+    val startupContinueLabel: String,
+    val startupNewTabLabel: String,
+    val startupHomepageLabel: String,
+    val settingsIncognitoSection: String,
+    val settingSecureScreenTitle: String,
+    val settingSecureScreenSub: String,
+    val settingHideRecentsTitle: String,
+    val settingHideRecentsSub: String,
+    val settingsTextZoomTitle: String,
+    val settingsTextZoomSub: String,
+    val settingsDefaultBrowserButton: String,
+    val settingsDefaultBrowserActive: String,
+    val menuPrintPage: String,
+    val clearRecentlyClosedDesc: String,
+    val closeOtherTabsDesc: String,
     // SSL Warning Dialog
     val sslDialogIconDesc: String,
     val sslDialogTitle: String,
@@ -277,7 +301,33 @@ data class AppStrings(
     val toastPopupBlocked: String get() = extra.toastPopupBlocked
     val printUnavailable: String get() = extra.printUnavailable
     val printFailed: String get() = extra.printFailed
-    val printContentDesc: String get() = extra.printContentDesc
+    val voiceSearchDesc: String get() = extra.voiceSearchDesc
+    val tabSearchHint: String get() = extra.tabSearchHint
+    val noMatchingTabs: String get() = extra.noMatchingTabs
+    val settingsDefaultBrowserTitle: String get() = extra.settingsDefaultBrowserTitle
+    val settingsDefaultBrowserSub: String get() = extra.settingsDefaultBrowserSub
+    val tabPinDesc: String get() = extra.tabPinDesc
+    val tabUnpinDesc: String get() = extra.tabUnpinDesc
+    val tabDuplicateDesc: String get() = extra.tabDuplicateDesc
+    val downloadsSearchHint: String get() = extra.downloadsSearchHint
+    val downloadsFilterAll: String get() = extra.downloadsFilterAll
+    val downloadsFilterActive: String get() = extra.downloadsFilterActive
+    val downloadsFilterPaused: String get() = extra.downloadsFilterPaused
+    val downloadsFilterCompleted: String get() = extra.downloadsFilterCompleted
+    val downloadsFilterFailed: String get() = extra.downloadsFilterFailed
+    val downloadsEmptyFilteredTitle: String get() = extra.downloadsEmptyFilteredTitle
+    val downloadsEmptyFilteredSubtitle: String get() = extra.downloadsEmptyFilteredSubtitle
+    val renameDownloadDesc: String get() = extra.renameDownloadDesc
+    val renameDownloadTitle: String get() = extra.renameDownloadTitle
+    val renameDownloadLabel: String get() = extra.renameDownloadLabel
+    val renameDownloadSave: String get() = extra.renameDownloadSave
+    val toastDownloadRenamed: String get() = extra.toastDownloadRenamed
+    val toastDownloadRenameFailed: String get() = extra.toastDownloadRenameFailed
+    val voiceSearchPrompt: String get() = extra.voiceSearchPrompt
+    val toastVoiceSearchUnavailable: String get() = extra.toastVoiceSearchUnavailable
+    val toastAlreadyDefaultBrowser: String get() = extra.toastAlreadyDefaultBrowser
+    val toastDefaultBrowserUnsupported: String get() = extra.toastDefaultBrowserUnsupported
+    val bookmarksNoMatchTitle: String get() = extra.bookmarksNoMatchTitle
     val httpAuthTitleFormat: String get() = extra.httpAuthTitleFormat
     val httpAuthUsername: String get() = extra.httpAuthUsername
     val httpAuthPassword: String get() = extra.httpAuthPassword
@@ -334,6 +384,13 @@ data class AppStrings(
             SearchEngine.DUCKDUCKGO -> if (isPersian) "DuckDuckGo (خصوصی)" else "DuckDuckGo (Private)"
             SearchEngine.STARTPAGE -> if (isPersian) "Startpage (امن)" else "Startpage (Secure)"
             SearchEngine.BING -> "Bing"
+        }
+
+    fun startupLabel(behavior: StartupBehavior): String =
+        when (behavior) {
+            StartupBehavior.CONTINUE -> startupContinueLabel
+            StartupBehavior.NEW_TAB -> startupNewTabLabel
+            StartupBehavior.HOMEPAGE -> startupHomepageLabel
         }
 
     fun themeLabel(theme: ThemePreference): String =
@@ -477,7 +534,6 @@ data class AppStringsExtra(
     val toastPopupBlocked: String,
     val printUnavailable: String,
     val printFailed: String,
-    val printContentDesc: String,
     val httpAuthTitleFormat: String,
     val httpAuthUsername: String,
     val httpAuthPassword: String,
@@ -509,6 +565,33 @@ data class AppStringsExtra(
     val toastBookmarksImportedFormat: String,
     val toastBookmarksExported: String,
     val toastLibraryIoFailed: String,
+    val voiceSearchDesc: String,
+    val tabSearchHint: String,
+    val noMatchingTabs: String,
+    val settingsDefaultBrowserTitle: String,
+    val settingsDefaultBrowserSub: String,
+    val tabPinDesc: String,
+    val tabUnpinDesc: String,
+    val tabDuplicateDesc: String,
+    val downloadsSearchHint: String,
+    val downloadsFilterAll: String,
+    val downloadsFilterActive: String,
+    val downloadsFilterPaused: String,
+    val downloadsFilterCompleted: String,
+    val downloadsFilterFailed: String,
+    val downloadsEmptyFilteredTitle: String,
+    val downloadsEmptyFilteredSubtitle: String,
+    val renameDownloadDesc: String,
+    val renameDownloadTitle: String,
+    val renameDownloadLabel: String,
+    val renameDownloadSave: String,
+    val toastDownloadRenamed: String,
+    val toastDownloadRenameFailed: String,
+    val voiceSearchPrompt: String,
+    val toastVoiceSearchUnavailable: String,
+    val toastAlreadyDefaultBrowser: String,
+    val toastDefaultBrowserUnsupported: String,
+    val bookmarksNoMatchTitle: String,
     val webPermissionTitle: String,
     val webPermissionBodyFormat: String,
     val webPermissionCamera: String,
@@ -723,7 +806,29 @@ val EnglishStrings =
         addButton = "Add",
         whitelistModeLabel = "Exception mode (Whitelist instead of Block)",
         deleteRuleDesc = "Delete rule",
+        ruleWhitelistTag = "Allow",
+        ruleBlockTag = "Block",
         clearAllDataButton = "Clear History, Cookies & Cache",
+        settingsStartupSection = "Startup & Homepage",
+        settingsHomepageTitle = "Homepage",
+        settingsHomepageSub = "Opened by the Home button and by the Open homepage startup option",
+        settingsHomepageHint = "example.com or a full URL",
+        settingsSaveHomepage = "Save homepage",
+        startupContinueLabel = "Continue where I left off",
+        startupNewTabLabel = "Open a new tab",
+        startupHomepageLabel = "Open homepage",
+        settingsIncognitoSection = "Incognito Hardening",
+        settingSecureScreenTitle = "Block screenshots in incognito",
+        settingSecureScreenSub = "Adds FLAG_SECURE to the window while a private tab is open",
+        settingHideRecentsTitle = "Hide private tabs from Recents",
+        settingHideRecentsSub = "Suppresses the task snapshot used by the Recents screen",
+        settingsTextZoomTitle = "Text zoom",
+        settingsTextZoomSub = "Page text size for every tab",
+        settingsDefaultBrowserButton = "Set as default",
+        settingsDefaultBrowserActive = "Already the default browser",
+        menuPrintPage = "Print / Save as PDF",
+        clearRecentlyClosedDesc = "Clear recently closed tabs",
+        closeOtherTabsDesc = "Close other tabs",
         sslDialogIconDesc = "SSL Security Warning",
         sslDialogTitle = "SSL Security Warning",
         sslDialogBodyFormat = "The security certificate for the site below is untrusted or expired:\n%s\n\nDo you want to proceed anyway?",
@@ -781,7 +886,6 @@ val EnglishStrings =
                 toastPopupBlocked = "Popup blocked: a direct user gesture is required.",
                 printUnavailable = "Printing is unavailable for this tab.",
                 printFailed = "Unable to start printing.",
-                printContentDesc = "Print or save as PDF",
                 httpAuthTitleFormat = "Sign in to %s",
                 httpAuthUsername = "Username",
                 httpAuthPassword = "Password",
@@ -811,6 +915,33 @@ val EnglishStrings =
                 toastBookmarksImportedFormat = "%d bookmarks imported",
                 toastBookmarksExported = "Bookmarks exported",
                 toastLibraryIoFailed = "Could not read or write that file",
+                voiceSearchDesc = "Voice search",
+                tabSearchHint = "Search tabs",
+                noMatchingTabs = "No tabs match your search",
+                settingsDefaultBrowserTitle = "Default browser",
+                settingsDefaultBrowserSub = "Open links from other apps in SalviaBrowxer",
+                tabPinDesc = "Pin tab",
+                tabUnpinDesc = "Unpin tab",
+                tabDuplicateDesc = "Duplicate tab",
+                downloadsSearchHint = "Search downloads",
+                downloadsFilterAll = "All",
+                downloadsFilterActive = "Active",
+                downloadsFilterPaused = "Paused",
+                downloadsFilterCompleted = "Completed",
+                downloadsFilterFailed = "Failed",
+                downloadsEmptyFilteredTitle = "Nothing matches this filter",
+                downloadsEmptyFilteredSubtitle = "Change the search text or pick another status.",
+                renameDownloadDesc = "Rename download",
+                renameDownloadTitle = "Rename file",
+                renameDownloadLabel = "File name",
+                renameDownloadSave = "Save",
+                toastDownloadRenamed = "File name updated",
+                toastDownloadRenameFailed = "The file could not be renamed",
+                voiceSearchPrompt = "Speak a search or address…",
+                toastVoiceSearchUnavailable = "Voice search is not available on this device.",
+                toastAlreadyDefaultBrowser = "SalviaBrowxer is already your default browser.",
+                toastDefaultBrowserUnsupported = "Default browser role requires Android 10 or later.",
+                bookmarksNoMatchTitle = "No bookmark matches this search",
                 webPermissionTitle = "Website permission request",
                 webPermissionBodyFormat =
                     "%1\$s access is requested by %2\$s. " +
@@ -1028,7 +1159,29 @@ val PersianStrings =
         addButton = "افزودن",
         whitelistModeLabel = "حالت استثنا (Whitelist به جای مسدودسازی)",
         deleteRuleDesc = "حذف قانون",
+        ruleWhitelistTag = "مجاز",
+        ruleBlockTag = "مسدود",
         clearAllDataButton = "پاکسازی کامل تاریخچه، کوکی‌ها و کش",
+        settingsStartupSection = "شروع و صفحه اصلی",
+        settingsHomepageTitle = "صفحه اصلی",
+        settingsHomepageSub = "با دکمهٔ خانه و گزینهٔ «باز کردن صفحه اصلی» باز می‌شود",
+        settingsHomepageHint = "مثلاً example.com یا آدرس کامل",
+        settingsSaveHomepage = "ذخیرهٔ صفحه اصلی",
+        startupContinueLabel = "ادامه دادن از همان جا که بودم",
+        startupNewTabLabel = "باز کردن تب جدید",
+        startupHomepageLabel = "باز کردن صفحه اصلی",
+        settingsIncognitoSection = "سخت‌سازی حالت ناشناس",
+        settingSecureScreenTitle = "جلوگیری از اسکرین‌شات در حالت ناشناس",
+        settingSecureScreenSub = "تا وقتی تب ناشناس باز است FLAG_SECURE روی پنجره اعمال می‌شود",
+        settingHideRecentsTitle = "پنهان‌سازی تب‌های ناشناس از Recents",
+        settingHideRecentsSub = "نمای وظایف (Recents) تصویر این تب‌ها را ذخیره نمی‌کند",
+        settingsTextZoomTitle = "بزرگ‌نمایی متن",
+        settingsTextZoomSub = "اندازهٔ متن صفحات در همهٔ تب‌ها",
+        settingsDefaultBrowserButton = "تنظیم به‌عنوان پیش‌فرض",
+        settingsDefaultBrowserActive = "هم‌اکنون مرورگر پیش‌فرض است",
+        menuPrintPage = "چاپ / ذخیره به‌صورت PDF",
+        clearRecentlyClosedDesc = "پاک کردن تب‌های اخیراً بسته‌شده",
+        closeOtherTabsDesc = "بستن تب‌های دیگر",
         sslDialogIconDesc = "هشدار امنیتی گواهی SSL",
         sslDialogTitle = "هشدار گواهی امنیتی SSL",
         sslDialogBodyFormat = "گواهی امنیتی وب‌سایت زیر معتبر نیست یا منقضی شده است:\n%s\n\nآیا از ادامه دادن مطمئن هستید؟",
@@ -1088,7 +1241,6 @@ val PersianStrings =
                 toastPopupBlocked = "پنجره پاپ‌آپ مسدود شد: نیاز به اقدام مستقیم کاربر است.",
                 printUnavailable = "چاپ برای این زبانه در دسترس نیست.",
                 printFailed = "شروع چاپ ممکن نشد.",
-                printContentDesc = "چاپ یا ذخیره به‌صورت PDF",
                 httpAuthTitleFormat = "ورود به %s",
                 httpAuthUsername = "نام کاربری",
                 httpAuthPassword = "رمز عبور",
@@ -1118,6 +1270,33 @@ val PersianStrings =
                 toastBookmarksImportedFormat = "%d نشانک درون‌ریزی شد",
                 toastBookmarksExported = "نشانک‌ها برون‌ریزی شدند",
                 toastLibraryIoFailed = "خواندن یا نوشتن این فایل ممکن نشد",
+                voiceSearchDesc = "جست‌وجوی صوتی",
+                tabSearchHint = "جست‌وجوی تب‌ها",
+                noMatchingTabs = "تبی با این جست‌وجو پیدا نشد",
+                settingsDefaultBrowserTitle = "مرورگر پیش‌فرض",
+                settingsDefaultBrowserSub = "باز شدن لینک‌های سایر برنامه‌ها در SalviaBrowxer",
+                tabPinDesc = "سنجاق کردن تب",
+                tabUnpinDesc = "برداشتن سنجاق تب",
+                tabDuplicateDesc = "تکرار تب",
+                downloadsSearchHint = "جست‌وجو در دانلودها",
+                downloadsFilterAll = "همه",
+                downloadsFilterActive = "در جریان",
+                downloadsFilterPaused = "متوقف",
+                downloadsFilterCompleted = "کامل‌شده",
+                downloadsFilterFailed = "ناموفق",
+                downloadsEmptyFilteredTitle = "چیزی با این فیلتر پیدا نشد",
+                downloadsEmptyFilteredSubtitle = "متن جست‌وجو را تغییر دهید یا وضعیت دیگری را انتخاب کنید.",
+                renameDownloadDesc = "تغییر نام دانلود",
+                renameDownloadTitle = "تغییر نام فایل",
+                renameDownloadLabel = "نام فایل",
+                renameDownloadSave = "ذخیره",
+                toastDownloadRenamed = "نام فایل به‌روز شد",
+                toastDownloadRenameFailed = "تغییر نام فایل ممکن نشد",
+                voiceSearchPrompt = "جست‌وجو یا آدرس را بگویید…",
+                toastVoiceSearchUnavailable = "جست‌وجوی صوتی در این دستگاه در دسترس نیست.",
+                toastAlreadyDefaultBrowser = "سالویا براوزر پیش‌فرض شماست.",
+                toastDefaultBrowserUnsupported = "نقش مرورگر پیش‌فرض نیاز به اندروید ۱۰ یا بالاتر دارد.",
+                bookmarksNoMatchTitle = "نشانکی با این جست‌وجو پیدا نشد",
                 webPermissionTitle = "درخواست دسترسی وب‌سایت",
                 webPermissionBodyFormat =
                     "وب‌سایت %2\$s درخواست دسترسی به %1\$s را دارد." +

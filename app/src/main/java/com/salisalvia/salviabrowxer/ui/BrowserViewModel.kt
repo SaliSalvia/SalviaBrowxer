@@ -36,6 +36,8 @@ import com.salisalvia.salviabrowxer.engine.BridgeGuard
 import com.salisalvia.salviabrowxer.engine.BrowserScripts
 import com.salisalvia.salviabrowxer.engine.CookieBannerEngine
 import com.salisalvia.salviabrowxer.engine.DirectDownloadRequestPolicy
+import com.salisalvia.salviabrowxer.engine.DownloadFileAccess
+import com.salisalvia.salviabrowxer.engine.DownloadFilePolicy
 import com.salisalvia.salviabrowxer.engine.DownloadRuntime
 import com.salisalvia.salviabrowxer.engine.ExtensionEngine
 import com.salisalvia.salviabrowxer.engine.FlatBookmark
@@ -47,6 +49,7 @@ import com.salisalvia.salviabrowxer.engine.MseNetworkAttributionPolicy
 import com.salisalvia.salviabrowxer.engine.PlatformMediaExtractors
 import com.salisalvia.salviabrowxer.engine.SearchEngineRegistry
 import com.salisalvia.salviabrowxer.engine.SitePermissionStore
+import com.salisalvia.salviabrowxer.engine.StartupRestorePolicy
 import com.salisalvia.salviabrowxer.engine.TabRetentionPolicy
 import com.salisalvia.salviabrowxer.engine.UrlInputNormalizer
 import com.salisalvia.salviabrowxer.engine.WebViewConfigurator
@@ -58,6 +61,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -95,6 +99,9 @@ class BrowserViewModel(
     private var devToolsTrailingSyncJob: kotlinx.coroutines.Job? = null
     private var incognitoSessionGeneration: Long = 0L
     private var incognitoCleanupJob: kotlinx.coroutines.Job? = null
+
+    @Volatile
+    private var sessionRestoreCompleted: Boolean = false
 
     private val maxLiveWebViews: Int =
         runCatching {
@@ -155,60 +162,110 @@ class BrowserViewModel(
             // process-start cutoff. Deleting every private row here could remove a transfer that
             // is still running while this ViewModel is being recreated.
             repository.ensureSeeded()
-            restoreTabsIfNeeded()
+            try {
+                // Read the persisted behaviour instead of `settings.value`: the DataStore emission
+                // is asynchronous, so the state holder can still hold its default at this point.
+                restoreTabsIfNeeded(prefsRepository.settingsFlow.first())
+            } finally {
+                // Persisting is meaningless before the saved session has been read: an incoming
+                // share/view intent creates a tab immediately, and writing it here would replace
+                // the user's stored session before it could be restored.
+                sessionRestoreCompleted = true
+                persistTabSessions()
+            }
         }
     }
 
     /**
      * Restores persisted tabs on startup according to the user's startup behavior setting.
      * Incognito tabs are never persisted and are not restored.
+     *
+     * The startup behaviour only ever applies to an untouched session. A share/view intent is
+     * handled before the database read finishes, so replacing the tabs here would silently drop
+     * the page the user just asked to open.
      */
-    private suspend fun restoreTabsIfNeeded() {
-        val behavior = settings.value.startupBehavior
-        when (behavior) {
+    private suspend fun restoreTabsIfNeeded(startupSettings: BrowserSettings) {
+        when (startupSettings.startupBehavior) {
             StartupBehavior.CONTINUE -> {
                 val saved = repository.loadTabSessions()
-                if (saved.isNotEmpty()) {
-                    withContext(Dispatchers.Main) {
-                        val restored =
-                            saved.map { entity ->
-                                BrowserTab(
-                                    id = entity.id,
-                                    title = entity.title,
-                                    url = entity.url,
-                                    isStartPage = entity.isStartPage,
-                                    isDesktopMode = entity.isDesktopMode,
-                                    isPinned = entity.isPinned,
-                                    tabGroupId = entity.tabGroupId,
-                                )
-                            }
-                        _tabs.value = restored
-                        _activeTabId.value = restored.firstOrNull()?.id ?: initialTab.id
-                        restored.forEach { touchTabMru(it.id) }
-                        syncWebViewLifecycleAndMemory(_activeTabId.value)
-                    }
-                }
+                if (saved.isNotEmpty()) restoreContinueSession(saved)
             }
 
             StartupBehavior.HOMEPAGE -> {
-                val homepage = settings.value.homepageUrl
-                if (homepage.isNotBlank()) {
-                    withContext(Dispatchers.Main) {
-                        val newTab =
-                            BrowserTab(
-                                title = s().startPageTitle,
-                                url = homepage,
-                                isStartPage = false,
-                                isIncognito = false,
-                            )
-                        _tabs.value = listOf(newTab)
-                        _activeTabId.value = newTab.id
-                        touchTabMru(newTab.id)
-                    }
-                }
+                val homepage = startupSettings.homepageUrl
+                if (homepage.isNotBlank()) openHomepageSession(homepage)
             }
 
             StartupBehavior.NEW_TAB -> { /* keep initial tab */ }
+        }
+    }
+
+    /**
+     * Replaces the current tab list with the persisted session, keeping any tab that arrived
+     * while the database read was in flight (a share/view intent). The live list is read
+     * here, inside the Main-dispatched block — not before the read — so the read-and-replace
+     * stays atomic against other Main-thread tab mutations. Only the pristine placeholder
+     * start page is dropped.
+     */
+    private suspend fun restoreContinueSession(saved: List<TabSessionEntity>) {
+        withContext(Dispatchers.Main) {
+            val restored =
+                saved.map { entity ->
+                    BrowserTab(
+                        id = entity.id,
+                        title = entity.title,
+                        url = entity.url,
+                        isStartPage = entity.isStartPage,
+                        isDesktopMode = entity.isDesktopMode,
+                        isPinned = entity.isPinned,
+                        tabGroupId = entity.tabGroupId,
+                    )
+                }
+            val live = _tabs.value
+            val untouchedSession =
+                StartupRestorePolicy.canApplyStartupBehavior(
+                    live.size,
+                    live.firstOrNull()?.isStartPage == true,
+                )
+            val openedEarlier =
+                if (untouchedSession) {
+                    emptyList()
+                } else {
+                    StartupRestorePolicy.openedBeforeRestore(
+                        live,
+                        initialTab.id,
+                        { it.id },
+                        { it.isStartPage },
+                    )
+                }
+            _tabs.value = restored + openedEarlier
+            _activeTabId.value = openedEarlier.lastOrNull()?.id ?: restored.first().id
+            _tabs.value.forEach { touchTabMru(it.id) }
+            syncWebViewLifecycleAndMemory(_activeTabId.value)
+        }
+    }
+
+    /** Opens the configured homepage, but never replaces a tab opened before the restore. */
+    private suspend fun openHomepageSession(homepage: String) {
+        withContext(Dispatchers.Main) {
+            val live = _tabs.value
+            val untouchedSession =
+                StartupRestorePolicy.canApplyStartupBehavior(
+                    live.size,
+                    live.firstOrNull()?.isStartPage == true,
+                )
+            if (untouchedSession) {
+                val newTab =
+                    BrowserTab(
+                        title = s().startPageTitle,
+                        url = homepage,
+                        isStartPage = false,
+                        isIncognito = false,
+                    )
+                _tabs.value = listOf(newTab)
+                _activeTabId.value = newTab.id
+                touchTabMru(newTab.id)
+            }
         }
     }
 
@@ -363,6 +420,7 @@ class BrowserViewModel(
      * after a restart or process death. Incognito tabs are never persisted.
      */
     fun persistTabSessions() {
+        if (!sessionRestoreCompleted) return
         viewModelScope.launch(Dispatchers.IO) {
             val entities =
                 _tabs.value
@@ -387,6 +445,7 @@ class BrowserViewModel(
     fun createNewTab(
         isIncognito: Boolean = false,
         initialUrl: String? = null,
+        isDesktopMode: Boolean = false,
     ) {
         if (isIncognito) {
             incognitoSessionGeneration += 1L
@@ -401,6 +460,7 @@ class BrowserViewModel(
                 url = resolved.orEmpty(),
                 isStartPage = resolved.isNullOrBlank(),
                 isIncognito = isIncognito,
+                isDesktopMode = isDesktopMode,
             )
         _tabs.update { it + newTab }
         _activeTabId.value = newTab.id
@@ -498,24 +558,22 @@ class BrowserViewModel(
 
     fun duplicateTab(tabId: String) {
         val tab = _tabs.value.firstOrNull { it.id == tabId } ?: return
-        createNewTab(isIncognito = tab.isIncognito, initialUrl = tab.url)
+        // Desktop mode is part of the identity the user duplicated; keeping it stops the copy
+        // from silently reloading with the mobile user agent.
+        createNewTab(isIncognito = tab.isIncognito, initialUrl = tab.url, isDesktopMode = tab.isDesktopMode)
     }
 
     // --- Close others ---
 
     fun closeOtherTabs(keepTabId: String) {
-        val toClose = _tabs.value.filter { it.id != keepTabId && !it.isPinned }
+        val keepTab = _tabs.value.firstOrNull { it.id == keepTabId } ?: return
+        // Only the keep-tab's own profile is closed: wiping normal tabs must not also destroy
+        // the private session, which has its own dedicated control.
+        val toClose =
+            _tabs.value.filter {
+                it.id != keepTabId && !it.isPinned && it.isIncognito == keepTab.isIncognito
+            }
         toClose.forEach { closeTab(it.id) }
-    }
-
-    // --- Tab search ---
-
-    fun searchTabs(query: String): List<BrowserTab> {
-        if (query.isBlank()) return _tabs.value
-        val lower = query.lowercase()
-        return _tabs.value.filter { tab ->
-            tab.title.lowercase().contains(lower) || tab.url.lowercase().contains(lower)
-        }
     }
 
     fun closeAllIncognitoTabs() {
@@ -741,6 +799,12 @@ class BrowserViewModel(
     }
 
     fun goHomeActiveTab() {
+        // An explicitly configured homepage replaces the built-in start page for the Home button.
+        val homepage = settings.value.homepageUrl
+        if (homepage.isNotBlank()) {
+            navigateActiveTab(homepage)
+            return
+        }
         val tabId = _activeTabId.value
         webViews[tabId]?.stopLoading()
         val strings = s()
@@ -820,6 +884,7 @@ class BrowserViewModel(
                 desktopMode = nextDesktop,
                 javaScriptEnabled = settings.value.javaScriptEnabled,
                 blockThirdPartyCookiesIncognito = settings.value.blockThirdPartyCookiesIncognito,
+                textZoomPercent = settings.value.textZoomPercent,
             )
             if (!tab.isStartPage) wv.reload()
         }
@@ -835,14 +900,10 @@ class BrowserViewModel(
                 val intent = roleManager.createRequestRoleIntent(android.app.role.RoleManager.ROLE_BROWSER)
                 activity.startActivityForResult(intent, 1001)
             } else {
-                _statusToast.value =
-                    getApplication<Application>().getString(com.salisalvia.salviabrowxer.R.string.toast_already_default_browser)
+                _statusToast.value = s().toastAlreadyDefaultBrowser
             }
         } else {
-            _statusToast.value =
-                getApplication<Application>().getString(
-                    com.salisalvia.salviabrowxer.R.string.toast_default_browser_unsupported,
-                )
+            _statusToast.value = s().toastDefaultBrowserUnsupported
         }
     }
 
@@ -856,26 +917,30 @@ class BrowserViewModel(
 
     // --- Voice search (Wave 2) ---
 
-    fun launchVoiceSearch(
-        activity: android.app.Activity,
-        requestCode: Int = 1002,
-    ) {
-        val intent =
-            android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                putExtra(
-                    android.speech.RecognizerIntent.EXTRA_PROMPT,
-                    getApplication<Application>().getString(com.salisalvia.salviabrowxer.R.string.voice_search_prompt),
-                )
-                putExtra(android.speech.RecognizerIntent.EXTRA_MAX_RESULTS, 1)
-            }
-        try {
-            activity.startActivityForResult(intent, requestCode)
-        } catch (e: android.content.ActivityNotFoundException) {
-            _statusToast.value =
-                getApplication<Application>().getString(com.salisalvia.salviabrowxer.R.string.toast_voice_search_unavailable)
+    /** Intent for the system speech recognizer; the caller starts it and navigates on RESULT_OK. */
+    fun voiceSearchIntent(): android.content.Intent =
+        android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(
+                android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM,
+            )
+            putExtra(
+                android.speech.RecognizerIntent.EXTRA_PROMPT,
+                s().voiceSearchPrompt,
+            )
+            // Without an explicit language the recognizer follows the system locale, which is
+            // usually wrong for a Persian-speaking user on an English-locale device.
+            val recognizerLanguage =
+                if (settings.value.appLanguage == AppLanguage.PERSIAN) {
+                    "fa-IR"
+                } else {
+                    java.util.Locale
+                        .getDefault()
+                        .toLanguageTag()
+                }
+            putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, recognizerLanguage)
+            putExtra(android.speech.RecognizerIntent.EXTRA_MAX_RESULTS, 1)
         }
-    }
 
     fun normalizeInputToUrl(input: String): String {
         val currentSettings = settings.value
@@ -1497,6 +1562,58 @@ class BrowserViewModel(
         }
     }
 
+    /**
+     * Renames a download record and, for a finished download, its published file.
+     * The file is renamed first and the record only afterwards, with the effective name and
+     * URI, so the two never disagree for long: a failed file rename keeps the record
+     * untouched, and a failed record write rolls the file rename back.
+     */
+    fun renameDownload(
+        download: DownloadEntity,
+        rawName: String,
+    ) {
+        val extension = download.fileName.substringAfterLast('.', "").ifBlank { "bin" }
+        val requestedName = DownloadFilePolicy.sanitizeFileName(rawName, extension)
+        // A case-only change ("movie.mp4" → "Movie.mp4") is a real rename on Android's
+        // case-sensitive filesystem, so it must not be skipped.
+        if (requestedName == download.fileName) return
+        val context = getApplication<Application>()
+        DownloadRuntime.launchMaintenance {
+            // Re-read the record: the sheet's snapshot may be stale by the time the user
+            // confirms, and an in-flight download publishes under its captured name.
+            val record = repository.getDownloadById(download.id) ?: return@launchMaintenance
+            if (record.fileName == requestedName) return@launchMaintenance
+            val renameFile = record.status == "COMPLETED" && record.localUri.isNotBlank()
+            val renamed =
+                if (renameFile) {
+                    DownloadFileAccess.renamePublishedFile(context, record.localUri, requestedName)
+                } else {
+                    DownloadFileAccess.RenamedFile(storedUri = record.localUri, fileName = requestedName)
+                }
+            if (renamed == null) {
+                withContext(Dispatchers.Main) { _statusToast.value = s().toastDownloadRenameFailed }
+                return@launchMaintenance
+            }
+            val updated =
+                runCatching {
+                    if (renameFile) {
+                        repository.updateDownloadFileNameAndUri(record.id, renamed.fileName, renamed.storedUri)
+                    } else {
+                        repository.updateDownloadFileName(record.id, renamed.fileName)
+                    }
+                }
+            if (updated.isFailure) {
+                // The record still names the old state; put the file back so they keep agreeing.
+                if (renameFile) {
+                    DownloadFileAccess.renamePublishedFile(context, renamed.storedUri, record.fileName)
+                }
+                withContext(Dispatchers.Main) { _statusToast.value = s().toastDownloadRenameFailed }
+                return@launchMaintenance
+            }
+            withContext(Dispatchers.Main) { _statusToast.value = s().toastDownloadRenamed }
+        }
+    }
+
     fun clearFinishedDownloads() {
         viewModelScope.launch(Dispatchers.IO) {
             repository.clearFinishedDownloads()
@@ -1879,7 +1996,23 @@ class BrowserViewModel(
 
     fun setStartupBehavior(behavior: StartupBehavior) = viewModelScope.launch { prefsRepository.setStartupBehavior(behavior) }
 
-    fun setHomepageUrl(url: String) = viewModelScope.launch { prefsRepository.setHomepageUrl(url) }
+    /** Stores a normalized homepage; blank input clears it. Accepts bare hosts like example.com. */
+    fun setHomepageUrl(url: String) {
+        val normalized = url.trim().let { if (it.isBlank()) "" else normalizeInputToUrl(it) }
+        viewModelScope.launch {
+            prefsRepository.setHomepageUrl(normalized)
+        }
+    }
+
+    fun setIncognitoSecureScreen(enabled: Boolean) {
+        viewModelScope.launch { prefsRepository.setIncognitoSecureScreen(enabled) }
+    }
+
+    fun setIncognitoHideFromRecents(enabled: Boolean) {
+        viewModelScope.launch { prefsRepository.setIncognitoHideFromRecents(enabled) }
+    }
+
+    fun setTextZoomPercent(percent: Int) = viewModelScope.launch { prefsRepository.setTextZoomPercent(percent) }
 
     fun setPullToRefreshEnabled(enabled: Boolean) = viewModelScope.launch { prefsRepository.setPullToRefreshEnabled(enabled) }
 

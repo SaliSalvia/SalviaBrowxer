@@ -1,9 +1,11 @@
 package com.salisalvia.salviabrowxer.engine
 
 import android.content.ContentResolver
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.provider.MediaStore
 import androidx.core.content.FileProvider
 import java.io.File
 
@@ -116,6 +118,142 @@ object DownloadFileAccess {
                 }
             }
         }.getOrDefault(false)
+    }
+
+    /**
+     * Renames the published file behind a download record.
+     *
+     * MediaStore rows are updated through the resolver (this app owns the row it published) and
+     * legacy files are renamed inside this app's download folder. Returns the values the record
+     * must store afterwards, or null when the stored location cannot be renamed — the caller then
+     * keeps the old record untouched. A rename that would replace an existing file fails rather
+     * than destroy it.
+     */
+    fun renamePublishedFile(
+        context: Context,
+        storedUri: String,
+        newFileName: String,
+    ): RenamedFile? {
+        val target = renameTarget(storedUri, newFileName) ?: return null
+        return runCatching { applyRename(context, target) }.getOrNull()
+    }
+
+    /** Effective state of a finished download after a rename; what the record must store. */
+    data class RenamedFile(
+        /** Storage URI (a legacy file moves to a new FileProvider URI; a MediaStore row keeps its URI). */
+        val storedUri: String,
+        /** Name the file actually has on disk; the provider may have adjusted the requested one. */
+        val fileName: String,
+    )
+
+    private class RenameTarget(
+        val uri: Uri,
+        val fileName: String,
+    )
+
+    private fun renameTarget(
+        storedUri: String,
+        newFileName: String,
+    ): RenameTarget? {
+        val safeName = newFileName.trim()
+        if (safeName.isBlank() || safeName.contains('/') || safeName.contains('\\')) return null
+        val parsed = runCatching { Uri.parse(storedUri) }.getOrNull() ?: return null
+        return RenameTarget(parsed, safeName)
+    }
+
+    private fun applyRename(
+        context: Context,
+        target: RenameTarget,
+    ): RenamedFile? =
+        when (target.uri.scheme) {
+            ContentResolver.SCHEME_CONTENT -> {
+                if (target.uri.authority == authority(context)) {
+                    renameLegacyFile(context, target)
+                } else {
+                    renameMediaStoreRow(context, target)
+                }
+            }
+
+            ContentResolver.SCHEME_FILE -> {
+                renameLegacyFile(context, target)
+            }
+
+            else -> {
+                null
+            }
+        }
+
+    /**
+     * Renames a MediaStore row this app owns. The row URI stays stable across the update, but
+     * the provider may adjust the requested display name (e.g. append " (1)" on a collision),
+     * so the final name is re-read afterwards — for the same reason publishFile re-queries
+     * after inserting.
+     */
+    private fun renameMediaStoreRow(
+        context: Context,
+        target: RenameTarget,
+    ): RenamedFile? {
+        val resolver = context.contentResolver
+        val values = ContentValues().apply { put(MediaStore.MediaColumns.DISPLAY_NAME, target.fileName) }
+        return if (resolver.update(target.uri, values, null, null) > 0) {
+            queryDisplayName(resolver, target.uri)?.let { finalName ->
+                RenamedFile(storedUri = target.uri.toString(), fileName = finalName)
+            }
+        } else {
+            null
+        }
+    }
+
+    private fun queryDisplayName(
+        resolver: ContentResolver,
+        uri: Uri,
+    ): String? =
+        runCatching {
+            resolver.query(uri, arrayOf(MediaStore.MediaColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) cursor.getString(0) else null
+            }
+        }.getOrNull()
+
+    private fun renameLegacyFile(
+        context: Context,
+        target: RenameTarget,
+    ): RenamedFile? = legacyFileToRename(context, target)?.let { file -> renameToNewName(context, file, target) }
+
+    /** The legacy file a stored URI points at, or null when it is missing or out of bounds. */
+    private fun legacyFileToRename(
+        context: Context,
+        target: RenameTarget,
+    ): File? {
+        val file =
+            if (target.uri.scheme == ContentResolver.SCHEME_CONTENT) {
+                legacyFileFor(context, target.uri)
+            } else {
+                target.uri.path?.let(::File)
+            } ?: return null
+        return if (file.exists() && isInsideDownloadFolder(context, file)) file else null
+    }
+
+    private fun renameToNewName(
+        context: Context,
+        file: File,
+        target: RenameTarget,
+    ): RenamedFile? {
+        val destination = File(file.parentFile, target.fileName)
+        // POSIX rename() silently replaces an existing destination: renaming onto another
+        // download would destroy that file while its record survives. Refuse instead and keep
+        // the old record untouched.
+        val renameable = destination == file || !destination.exists()
+        // Legacy records carry either a file:// URI from very old versions or a FileProvider
+        // URI; either way the record keeps working when it names the renamed file through the
+        // provider, never a raw file:// URI.
+        return if (renameable && file.renameTo(destination)) {
+            RenamedFile(
+                storedUri = shareableUriForFile(context, destination).toString(),
+                fileName = target.fileName,
+            )
+        } else {
+            null
+        }
     }
 
     private fun downloadRoots(context: Context): List<File> =

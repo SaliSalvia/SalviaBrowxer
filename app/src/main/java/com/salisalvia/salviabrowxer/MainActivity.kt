@@ -2,11 +2,18 @@ package com.salisalvia.salviabrowxer
 
 import android.Manifest
 import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.print.PrintAttributes
+import android.print.PrintManager
+import android.speech.RecognizerIntent
 import android.view.WindowManager
+import android.webkit.WebView
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -65,6 +72,7 @@ import com.salisalvia.salviabrowxer.ui.components.SiteInfoSheet
 import com.salisalvia.salviabrowxer.ui.components.StartPageScreen
 import com.salisalvia.salviabrowxer.ui.components.TabSwitcherScreen
 import com.salisalvia.salviabrowxer.ui.components.WebViewContainer
+import com.salisalvia.salviabrowxer.ui.i18n.AppStrings
 import com.salisalvia.salviabrowxer.ui.i18n.LocalAppStrings
 import com.salisalvia.salviabrowxer.ui.i18n.stringsFor
 import com.salisalvia.salviabrowxer.ui.theme.NavaBrowserTheme
@@ -182,14 +190,26 @@ fun SalviaBrowserApp(viewModel: BrowserViewModel) {
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
 
-    // Incognito hardening: keep screenshots/recents from capturing private content when enabled.
-    val hasIncognitoTabs = tabs.any { it.isIncognito }
-    LaunchedEffect(hasIncognitoTabs, settings.incognitoSecureScreen) {
-        val window = (context as? Activity)?.window ?: return@LaunchedEffect
-        if (hasIncognitoTabs && settings.incognitoSecureScreen) {
+    // Incognito hardening is stored as a setting, so it also has to be applied to the window:
+    // FLAG_SECURE blocks screenshots and recents thumbnails while a private tab is in front, and
+    // API 33+ can additionally suppress the task snapshot.
+    val hostActivity = context.findActivity()
+    LaunchedEffect(
+        activeTab.isIncognito,
+        settings.incognitoSecureScreen,
+        settings.incognitoHideFromRecents,
+    ) {
+        val window = hostActivity?.window ?: return@LaunchedEffect
+        val secureWindow = activeTab.isIncognito && settings.incognitoSecureScreen
+        if (secureWindow) {
             window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         } else {
             window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            hostActivity.setRecentsScreenshotEnabled(
+                !(activeTab.isIncognito && settings.incognitoHideFromRecents),
+            )
         }
     }
 
@@ -257,6 +277,19 @@ fun SalviaBrowserApp(viewModel: BrowserViewModel) {
                 } else {
                     viewModel.importBookmarksDocument(text)
                 }
+            }
+        }
+
+    // Voice search uses the system recognizer, so the app itself needs no microphone permission.
+    val voiceSearchLauncher =
+        rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            val spoken =
+                result.data
+                    ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+                    ?.firstOrNull()
+                    ?.trim()
+            if (result.resultCode == Activity.RESULT_OK && !spoken.isNullOrEmpty()) {
+                viewModel.navigateActiveTab(spoken)
             }
         }
 
@@ -346,6 +379,24 @@ fun SalviaBrowserApp(viewModel: BrowserViewModel) {
                                     }
                                 },
                                 onToggleReaderMode = { viewModel.toggleReaderMode(isDarkTheme) },
+                                onPrintPage = {
+                                    printPage(
+                                        host = hostActivity,
+                                        context = context,
+                                        appStrings = appStrings,
+                                        webView = viewModel.getWebView(activeTab.id),
+                                        jobName = "SalviaBrowser-${activeTab.id.take(PRINT_JOB_ID_LENGTH)}",
+                                    )
+                                },
+                                onVoiceSearch = {
+                                    val voiceIntent = viewModel.voiceSearchIntent()
+                                    val launched = runCatching { voiceSearchLauncher.launch(voiceIntent) }
+                                    if (launched.isFailure) {
+                                        // Route through the in-app language system, not the
+                                        // system locale a raw string resource would resolve to.
+                                        viewModel.showToast(appStrings.toastVoiceSearchUnavailable)
+                                    }
+                                },
                             )
                         },
                         bottomBar = {
@@ -434,6 +485,9 @@ fun SalviaBrowserApp(viewModel: BrowserViewModel) {
                                 recentlyClosedTabs = viewModel.recentlyClosedTabs.collectAsStateWithLifecycle().value,
                                 onReopenRecentlyClosed = { viewModel.reopenRecentlyClosedTab(it) },
                                 onTogglePinTab = { viewModel.togglePinTab(it) },
+                                onDuplicateTab = { viewModel.duplicateTab(it) },
+                                onCloseOtherTabs = { viewModel.closeOtherTabs(viewModel.activeTabId.value) },
+                                onClearRecentlyClosed = { viewModel.clearRecentlyClosedTabs() },
                             )
                         }
 
@@ -482,6 +536,7 @@ fun SalviaBrowserApp(viewModel: BrowserViewModel) {
                                 onResume = { viewModel.resumeDownload(it) },
                                 onCancel = { viewModel.cancelDownload(it) },
                                 onDelete = { viewModel.deleteDownload(it) },
+                                onRename = { download, name -> viewModel.renameDownload(download, name) },
                                 onClearFinished = { viewModel.clearFinishedDownloads() },
                                 onDismiss = { viewModel.closeSheet() },
                             )
@@ -549,6 +604,14 @@ fun SalviaBrowserApp(viewModel: BrowserViewModel) {
                                 onSelectLanguage = { viewModel.setAppLanguage(it) },
                                 onAddAdRule = { pat, wl -> viewModel.addCustomAdRule(pat, wl) },
                                 onDeleteAdRule = { viewModel.deleteAdRule(it) },
+                                onSaveHomepage = { viewModel.setHomepageUrl(it) },
+                                onToggleIncognitoSecureScreen = { viewModel.setIncognitoSecureScreen(it) },
+                                onToggleIncognitoHideFromRecents = { viewModel.setIncognitoHideFromRecents(it) },
+                                onSetTextZoomPercent = { viewModel.setTextZoomPercent(it) },
+                                onRequestDefaultBrowser = {
+                                    hostActivity?.let { viewModel.requestDefaultBrowserRole(it) }
+                                },
+                                isDefaultBrowser = hostActivity?.let { viewModel.isDefaultBrowser(it) } == true,
                                 onClearAllBrowsingData = { viewModel.clearAllBrowsingData() },
                                 onDismiss = { viewModel.closeSheet() },
                             )
@@ -563,3 +626,39 @@ fun SalviaBrowserApp(viewModel: BrowserViewModel) {
         }
     }
 }
+
+/** Runs the native print pipeline; the system dialog also offers Save as PDF. */
+private fun printPage(
+    host: Activity?,
+    context: Context,
+    appStrings: AppStrings,
+    webView: WebView?,
+    jobName: String,
+) {
+    val printManager = host?.getSystemService(Context.PRINT_SERVICE) as? PrintManager
+    if (webView == null || printManager == null) {
+        Toast.makeText(context, appStrings.printUnavailable, Toast.LENGTH_SHORT).show()
+        return
+    }
+    val started =
+        runCatching {
+            printManager.print(
+                jobName,
+                webView.createPrintDocumentAdapter("SalviaBrowser"),
+                PrintAttributes.Builder().build(),
+            )
+        }
+    if (started.isFailure) {
+        Toast.makeText(context, appStrings.printFailed, Toast.LENGTH_SHORT).show()
+    }
+}
+
+private const val PRINT_JOB_ID_LENGTH = 8
+
+/** Resolves the Activity hosting this composition (the app has a single ComponentActivity). */
+private tailrec fun Context.findActivity(): Activity? =
+    when (this) {
+        is Activity -> this
+        is ContextWrapper -> baseContext.findActivity()
+        else -> null
+    }

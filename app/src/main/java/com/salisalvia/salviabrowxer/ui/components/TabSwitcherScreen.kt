@@ -31,8 +31,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
@@ -41,9 +44,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -70,6 +75,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.salisalvia.salviabrowxer.R
 import com.salisalvia.salviabrowxer.data.local.RecentlyClosedTabEntity
+import com.salisalvia.salviabrowxer.engine.TabQuery
 import com.salisalvia.salviabrowxer.ui.BrowserTab
 import com.salisalvia.salviabrowxer.ui.i18n.LocalAppStrings
 import com.salisalvia.salviabrowxer.ui.theme.ChromeSilver
@@ -100,6 +106,9 @@ fun TabSwitcherScreen(
     recentlyClosedTabs: List<com.salisalvia.salviabrowxer.data.local.RecentlyClosedTabEntity> = emptyList(),
     onReopenRecentlyClosed: (com.salisalvia.salviabrowxer.data.local.RecentlyClosedTabEntity) -> Unit = {},
     onTogglePinTab: (String) -> Unit = {},
+    onDuplicateTab: (String) -> Unit = {},
+    onCloseOtherTabs: () -> Unit = {},
+    onClearRecentlyClosed: () -> Unit = {},
 ) {
     BackHandler(onBack = onDismiss)
     val s = LocalAppStrings.current
@@ -111,6 +120,21 @@ fun TabSwitcherScreen(
     val normalTabs = remember(tabs) { tabs.filterNot { it.isIncognito } }
     val incognitoTabs = remember(tabs) { tabs.filter { it.isIncognito } }
     val displayedTabs = if (showIncognitoOnly) incognitoTabs else normalTabs
+    var tabQuery by remember { mutableStateOf("") }
+    // The search field is only rendered while 3+ tabs exist (see below). Without this reset a
+    // query would keep filtering the grid after the field disappears — with no way to clear it.
+    LaunchedEffect(displayedTabs.size) {
+        if (displayedTabs.size <= 2 && tabQuery.isNotEmpty()) tabQuery = ""
+    }
+    val visibleTabs =
+        remember(displayedTabs, tabQuery) {
+            val query = tabQuery.trim()
+            if (query.isBlank()) {
+                displayedTabs
+            } else {
+                displayedTabs.filter { TabQuery.matches(it.title, it.url, query) }
+            }
+        }
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.25f
 
     CosmicSpaceBackdrop(isIncognito = showIncognitoOnly) {
@@ -135,11 +159,21 @@ fun TabSwitcherScreen(
                     style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                     color = if (isDark) StarlightWhite else MaterialTheme.colorScheme.onBackground,
                 )
-                IconButton(
-                    onClick = onDismiss,
-                    modifier = Modifier.testTag("close_tab_switcher_button"),
-                ) {
-                    Icon(Icons.Default.Close, contentDescription = s.closeTabManagerDesc)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (!showIncognitoOnly && displayedTabs.size > 1 && displayedTabs.any { it.id == activeTabId }) {
+                        IconButton(
+                            onClick = onCloseOtherTabs,
+                            modifier = Modifier.testTag("close_other_tabs_button"),
+                        ) {
+                            Icon(Icons.Default.DeleteSweep, contentDescription = s.closeOtherTabsDesc)
+                        }
+                    }
+                    IconButton(
+                        onClick = onDismiss,
+                        modifier = Modifier.testTag("close_tab_switcher_button"),
+                    ) {
+                        Icon(Icons.Default.Close, contentDescription = s.closeTabManagerDesc)
+                    }
                 }
             }
 
@@ -162,7 +196,31 @@ fun TabSwitcherScreen(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            if (displayedTabs.isEmpty()) {
+            if (displayedTabs.size > 2) {
+                OutlinedTextField(
+                    value = tabQuery,
+                    onValueChange = { tabQuery = it },
+                    singleLine = true,
+                    placeholder = { Text(s.tabSearchHint, style = MaterialTheme.typography.bodySmall) },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Default.Search,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    },
+                    textStyle = MaterialTheme.typography.bodySmall,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp)
+                            .testTag("tab_search_input"),
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+            }
+
+            if (visibleTabs.isEmpty()) {
                 Box(
                     modifier =
                         Modifier
@@ -192,21 +250,29 @@ fun TabSwitcherScreen(
                                 modifier = Modifier.size(40.dp),
                             )
                         }
-                        Text(
-                            text = if (showIncognitoOnly) s.noIncognitoTabs else s.noNormalTabs,
-                            style = MaterialTheme.typography.titleMedium,
-                        )
-                        Button(
-                            onClick = { onNewTab(showIncognitoOnly) },
-                            colors =
-                                ButtonDefaults.buttonColors(
-                                    containerColor = if (showIncognitoOnly) StealthViolet else SapphireBlue,
-                                    contentColor = StarlightWhite,
-                                ),
-                        ) {
-                            Icon(Icons.Default.Add, contentDescription = null)
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(if (showIncognitoOnly) s.createIncognitoTab else s.createNewTab)
+                        if (tabQuery.isBlank()) {
+                            Text(
+                                text = if (showIncognitoOnly) s.noIncognitoTabs else s.noNormalTabs,
+                                style = MaterialTheme.typography.titleMedium,
+                            )
+                            Button(
+                                onClick = { onNewTab(showIncognitoOnly) },
+                                colors =
+                                    ButtonDefaults.buttonColors(
+                                        containerColor = if (showIncognitoOnly) StealthViolet else SapphireBlue,
+                                        contentColor = StarlightWhite,
+                                    ),
+                            ) {
+                                Icon(Icons.Default.Add, contentDescription = null)
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(if (showIncognitoOnly) s.createIncognitoTab else s.createNewTab)
+                            }
+                        } else {
+                            Text(
+                                text = s.noMatchingTabs,
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
                     }
                 }
@@ -218,12 +284,14 @@ fun TabSwitcherScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier.weight(1f),
                 ) {
-                    items(displayedTabs, key = { it.id }) { tab ->
+                    items(visibleTabs, key = { it.id }) { tab ->
                         TabGridCard(
                             tab = tab,
                             isActive = tab.id == activeTabId,
                             onSelect = { onSelectTab(tab.id) },
                             onClose = { onCloseTab(tab.id) },
+                            onTogglePin = { onTogglePinTab(tab.id) },
+                            onDuplicate = { onDuplicateTab(tab.id) },
                         )
                     }
                 }
@@ -237,11 +305,28 @@ fun TabSwitcherScreen(
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 8.dp),
                 ) {
-                    Text(
-                        text = s.tabRecentlyClosedTitle,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = s.tabRecentlyClosedTitle,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f),
+                        )
+                        IconButton(
+                            onClick = onClearRecentlyClosed,
+                            modifier = Modifier.testTag("clear_recently_closed_button"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.DeleteSweep,
+                                contentDescription = s.clearRecentlyClosedDesc,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                    }
                     Spacer(modifier = Modifier.height(4.dp))
                     recentlyClosedTabs.take(5).forEach { closed ->
                         Row(
@@ -348,6 +433,8 @@ private fun TabGridCard(
     isActive: Boolean,
     onSelect: () -> Unit,
     onClose: () -> Unit,
+    onTogglePin: () -> Unit,
+    onDuplicate: () -> Unit,
 ) {
     val s = LocalAppStrings.current
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.25f
@@ -520,6 +607,37 @@ private fun TabGridCard(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth(),
             ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(
+                        onClick = onTogglePin,
+                        modifier =
+                            Modifier
+                                .sizeIn(minWidth = 40.dp, minHeight = 40.dp)
+                                .testTag("pin_tab_${tab.id}"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.PushPin,
+                            contentDescription = if (tab.isPinned) s.tabUnpinDesc else s.tabPinDesc,
+                            tint = if (tab.isPinned) ElectricCyan else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                    IconButton(
+                        onClick = onDuplicate,
+                        modifier =
+                            Modifier
+                                .sizeIn(minWidth = 40.dp, minHeight = 40.dp)
+                                .testTag("duplicate_tab_${tab.id}"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.ContentCopy,
+                            contentDescription = s.tabDuplicateDesc,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                }
+
                 if (tab.totalBlockedOnTab > 0) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -537,11 +655,7 @@ private fun TabGridCard(
                             color = EmeraldShield,
                         )
                     }
-                } else {
-                    Spacer(modifier = Modifier.width(1.dp))
-                }
-
-                if (isActive) {
+                } else if (isActive) {
                     Text(
                         text = s.tabActiveLabel,
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
