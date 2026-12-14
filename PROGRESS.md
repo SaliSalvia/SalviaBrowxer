@@ -358,7 +358,8 @@ gradle :app:testDebugUnitTest   (پس از افزودن تست‌های characte
 ./gradlew :app:testDebugUnitTest :app:ktlintCheck :app:detekt
   → BUILD SUCCESSFUL in 1m 15s · tests=317 failures=0 errors=0 skipped=0
   → (baseline PR-head همان محیط: ۲۹۴ تست سبز)
-:app:lintDebug :app:assembleDebug → [عدد نهایی اینجا]
+:app:lintDebug :app:assembleDebug
+  → BUILD SUCCESSFUL in 2m 46s · lint 0 Error / 90 Warning · app-debug.apk 22,030,371 bytes
 ```
 
 ### تأیید نشده
