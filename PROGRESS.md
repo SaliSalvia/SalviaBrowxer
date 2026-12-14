@@ -1,6 +1,6 @@
 # SalviaBrowxer — وضعیت پیشرفت (Progress)
 
-**آخرین به‌روزرسانی:** 2026-12-05 (اتصال UI: dropdown omnibox، گروه‌بندی/جست‌وجوی تاریخچه، import/export نشانک با SAF)
+**آخرین به‌روزرسانی:** 2026-12-14 (UI: صفحه اصلی، بزرگ‌نمایی متن، ناشناس، مرورگر پیش‌فرض، چاپ، Voice search، جست‌وجوی تب)
 **مبنا:** `2a140f5` · **شاخه:** `freebuff/wave-0-hygiene`
 
 راهنما: ✅ انجام و **تأییدشده با شاهد** · 🟡 ناقص/محدود · ❌ شروع نشده
@@ -78,9 +78,9 @@ gradle :app:testDebugUnitTest   (پس از افزودن تست‌های characte
 | مورد | وضعیت | شاهد |
 |---|---|---|
 | Persist/restore تب‌های عادی، ترتیب، تب فعال | ✅ | `TabSessionEntity` + `TabSessionDao` + `BrowserRepository.saveTabSessions/loadTabSessions`; `BrowserViewModel.restoreTabsIfNeeded()` و `persistTabSessions()`; lifecycle wiring (onPause/onStop) در `MainActivity`; `TabSessionRestoreTest` (4 تست)؛ migration v6→v7; compile+tests green |
-| رفتار شروع (continue / new tab / homepage) + تنظیم homepage | ✅ | `StartupBehavior` enum + `BrowserSettings.startupBehavior/homepageUrl`; `PreferencesRepository` setterها; `restoreTabsIfNeeded()` |
+| رفتار شروع (continue / new tab / homepage) + تنظیم homepage | ✅ (کد) | `StartupBehavior` + `homepageUrl` + `restoreTabsIfNeeded(startupSettings)`؛ ریس مسابقه/پاک‌شدن تب intent رفع شد (۲۰۲۶-۱۲-۰۶) و در ۲۰۲۶-۱۲-۱۴ فیلد صفحه اصلی + دکمه ذخیره در تنظیمات اضافه شد و دکمه Home هم همان صفحه را باز می‌کند؛ **روی دستگاه دیده نشده** |
 | Recently closed با undo | ✅ | `RecentlyClosedTabEntity` + `RecentlyClosedTabDao`; `recordRecentlyClosed()` در `closeTab()`; `reopenRecentlyClosedTab()`; migration v6→v7 |
-| Duplicate، close others، tab search | ✅ | `duplicateTab()`, `closeOtherTabs()`, `searchTabs()` در BrowserViewModel |
+| Duplicate، close others، tab search | 🟡 | `closeOtherTabs()` اکنون از هدر تب‌سوییچر صدا زده می‌شود؛ `duplicateTab()` و `searchTabs()` هنوز فراخوان UI ندارند |
 | Pinned tabs و tab groups پایه | ✅ | `BrowserTab.isPinned`, `BrowserTab.tabGroupId`; `togglePinTab()`; `isPinned` در TabSessionEntity |
 | سقف MRU/hibernation و live WebView budget (۲/۳) حفظ شود | ✅ | بدون تغییر (سیاست موجود حفظ شد) |
 
@@ -91,10 +91,10 @@ gradle :app:testDebugUnitTest   (پس از افزودن تست‌های characte
 | پیشنهاد محلی (history/bookmark/tab) | ✅ | `OmniboxSuggestionProvider` (رتبه‌بندی، dedupe، isolation در Incognito) + 7 تست؛ dropdown در `BrowserTopBar` (testTag `omnibox_suggestions`) با نامزدهای ساخته‌شده در `MainActivity` از تب‌ها/نشانک‌ها/تاریخچه؛ build+tests green |
 | Engine suggest opt-in، debounce، cache، خاموش در Incognito | ❌ | |
 | Custom search engine (`%s`/OpenSearch)، keyword shortcuts | ✅ | `SearchEngineRegistry` (7 موتور داخلی، `{query}`/`%s`، `g`/`!ddg`، اعتبارسنجی custom) + اتصال در `normalizeInputToUrl` + 10 تست؛ UI مدیریت custom engine ❌ |
-| Voice search | ✅ | `BrowserViewModel.launchVoiceSearch()` با `RecognizerIntent`; رشته‌های fa/en |
+| Voice search | ✅ (کد) | `BrowserViewModel.voiceSearchIntent()` + میکروفن در صفحه شروع؛ نتیجه از `ActivityResultContracts.StartActivityForResult` خوانده و با `navigateActiveTab` باز می‌شود؛ **روی دستگاه دیده نشده** |
 | QR scan (CameraX + ZXing core) | ❌ | |
 | Long-press menu گسترده، Safe URL display/IDN | 🟡 | منوی فعلی لینک/تصویر موجود |
-| Default browser (RoleManager) | ✅ | `BrowserViewModel.requestDefaultBrowserRole()` + `isDefaultBrowser()`; رشته‌های fa/en |
+| Default browser (RoleManager) | 🟡 | `requestDefaultBrowserRole()` + `isDefaultBrowser()` پیاده شده‌اند، اما UI فراخوان ندارد |
 | Widget / QS tile / dynamic shortcuts | ❌ | |
 
 ## Wave 3 — Privacy & blocking v2
@@ -117,7 +117,7 @@ gradle :app:testDebugUnitTest   (پس از افزودن تست‌های characte
 | WebView version gate + update prompt | ✅ | `WebViewVersionGate` با `WebViewCompat.getCurrentWebViewPackage()`; compile green |
 | SSL interstitial کامل + certificate viewer | 🟡 | هشدار و Back to safety موجود |
 | Origin-restricted `addWebMessageListener` + BridgeGuard | 🟡 | BridgeGuard موجود |
-| Incognito hardening (FLAG_SECURE، hide from Recents) | ✅ | `BrowserSettings.incognitoSecureScreen/incognitoHideFromRecents`; setterها در PreferencesRepository |
+| Incognito hardening (FLAG_SECURE، hide from Recents) | ✅ | پیش از 2026-12-06 فقط ذخیره می‌شد و روی پنجره اعمال نمی‌شد؛ اکنون `MainActivity` با `LaunchedEffect` برای تب ناشناس `FLAG_SECURE` را set/clear می‌کند و در API 33+ `setRecentsScreenshotEnabled(false)` را صدا می‌زند (build+tests سبز؛ تست دستگاه انجام نشد) |
 | Crash log محلی + StrictMode/LeakCanary در debug | 🟡 | `CrashLogStore` (نوشتن در `filesDir/crash-logs`، چرخش ۵ فایل، بدون ارسال به جایی) + ۴ تست؛ نصب handler در `SalviaApplication`؛ StrictMode فقط در debug با `penaltyLog` · LeakCanary ❌ |
 | OWASP MASVS-L1 + `docs/THREAT_MODEL.md` | ✅ | `docs/THREAT_MODEL.md` (دارایی‌ها، مهاجم‌ها، سطح حمله، کنترل‌ها، ریسک‌های باقی‌مانده) |
 
@@ -168,7 +168,7 @@ gradle :app:testDebugUnitTest   (پس از افزودن تست‌های characte
 | Named browsing profiles (روی multi-profile) | ❌ | |
 | Jalali date | ✅ | `JalaliDate` (تبدیل دوطرفه، کبیسه، ارقام فارسی، نام ماه) + 7 تست · translate و AI summary ❌ |
 | Per-app language (LocaleManager)، onboarding، update check | ❌ | |
-| Text zoom | ✅ | `BrowserSettings.textZoomPercent` (50-200%) + `PreferencesRepository.setTextZoomPercent()` |
+| Text zoom | 🟡 | مقدار ذخیره می‌شود ولی هرگز روی `WebSettings.textZoom` اعمال نمی‌شود و UI ندارد (`textZoomPercent` فقط در PreferencesRepository خوانده می‌شود) |
 
 ## Wave 10 — Performance & quality engineering
 
@@ -187,3 +187,100 @@ gradle :app:testDebugUnitTest   (پس از افزودن تست‌های characte
 | انتقال `AppStrings.kt` به `values`/`values-fa` | ❌ | |
 | استخراج Gradle modules | ❌ | |
 | GeckoView feasibility spike (فقط ADR) | ❌ | |
+
+
+---
+
+## Audit & Debug Pass — 2026-12-06
+
+پیش از این پاس، شاخه `main` روی دو گیت کیفیت **قرمز** بود و ادعای «سبز» جدول‌های بالا برای آخرین کامیت درست نبود:
+
+- `:app:detekt` → `LongMethod` روی `MediaDownloadManager.downloadSingleStream` (۶۲ > ۶۰) چون `88f6a30` خطوطی به آن اضافه کرده و baseline بازتولید نشده بود.
+- `:app:ktlintCheck` → `standard:function-signature` روی `MediaRequestHeaderPolicy.redactReferer` (همان کامیت) و دو ورودی baseline که با جابه‌جایی شماره خط باطل شده بودند.
+- `.github/workflows/build-apk.yml` پکیج‌های `platforms;android-36.1` / `build-tools;36.1.0` را نصب می‌کرد، در حالی که `compileSdk` روی API 37 است؛ همان ناهماهنگی در README هم بود.
+
+### اصلاح‌شده در این پاس (با شاهد)
+
+| مورد | تغییر | شاهد |
+|---|---|---|
+| بیلد قرمز detekt | بازآرایی `downloadSingleStream` به `writeSingleStreamResponse` / `isAppendableSingleStreamResponse` / `expectedSingleStreamTotal` بدون تغییر رفتار | `:app:detekt` → BUILD SUCCESSFUL؛ گزارش `app/build/reports/detekt/detekt.txt` خالی |
+| بیلد قرمز ktlint | اصلاح `redactReferer` و پرانتزگذاری شرط ترکیبی در `sanitizeFileName`؛ بازتولید baseline با رویه مستند پروژه (diff فقط یک جابه‌جایی خط + حذف ورودی رفع‌شده) | `:app:ktlintCheck` → BUILD SUCCESSFUL |
+| از دست رفتن تب intent هنگام بازیابی نشست | `restoreTabsIfNeeded(startupSettings)` اکنون رفتار را از اولین انتشار واقعی DataStore می‌خواند (`settingsFlow.first()`) نه از مقدار پیش‌فرض state holder، و با `StartupRestorePolicy` فقط وقتی اعمال می‌شود که هنوز همان تب شروع دست‌نخورده باز است | `StartupRestorePolicyTest` (۴ تست)؛ مجموع تست‌ها ۲۷۴ → ۲۷۸ |
+| تنظیمات امنیتی حالت ناشناس بی‌اثر بود | `incognitoSecureScreen` → `FLAG_SECURE` و `incognitoHideFromRecents` → `setRecentsScreenshotEnabled(false)` (API 33+) در `MainActivity` | compile + lint سبز؛ **تست دستگاه انجام نشد** (بدون امولاتور در این محیط) |
+| ناهماهنگی SDK در CI/README | ورکفلو و README به `platforms;android-37.0` / `build-tools;37.0.0` هم‌راستا شد | یAML/README |
+
+### اجرای محلی این پاس (JDK 21 · Gradle 9.9.3 · SDK 37.0)
+
+```text
+./gradlew :app:testDebugUnitTest   → BUILD SUCCESSFUL · tests=278 failures=0 errors=0 skipped=0
+./gradlew :app:detekt :app:ktlintCheck → BUILD SUCCESSFUL (baseline)
+./gradlew :app:lintDebug           → BUILD SUCCESSFUL · 0 Error (۸۷ Warning)
+./gradlew :app:assembleDebug       → app-debug.apk ≈ 21.0 MB
+./gradlew :app:assembleRelease     → R8 + lintVitalRelease OK · app-release.apk ≈ 3.6 MB (کلید موقت برای اعتبارسنجی)
+```
+
+### شکاف‌های باقی‌مانده (کد موجود است، اتصال/کاربرد ندارد)
+
+- `duplicateTab` هنوز فراخوان UI ندارد و `searchTabs` در ViewModel هنوز صدا زده نمی‌شود؛ فیلتر UI از همان `TabQuery` استفاده می‌کند. `voiceSearchIntent`، `requestDefaultBrowserRole`/`isDefaultBrowser`، `closeOtherTabs`، `clearRecentlyClosedTabs`، `setHomepageUrl` و `setTextZoomPercent` به UI وصل شده‌اند.
+- `AppContainer` ساخته شده ولی `BrowserViewModel` همچنان خودش `BrowserRepository`/`PreferencesRepository` می‌سازد (کد مرده).
+- `res/values/colors.xml` (۷ رنگ) و ۵ رشته (`incognito_banner`, `error_invalid_url`, `media_detected_title`, `no_media_detected`, `adblock_shield_active`) استفاده نمی‌شوند → نشانه UI ناتمام.
+- هشدارهای lint باقی‌مانده: `SpecifyJobSchedulerIdRange` (WorkManager و JobScheduler خودِ اپ هر دو فضای id پیش‌فرض دارند؛ فعلاً چون هر دستگاه فقط یک بک‌اند را اجرا می‌کند بروز نمی‌کند) و `StaticFieldLeak` روی `DownloadRuntime` (context فقط `applicationContext` است؛ false positive).
+- هیچ تست دستگاه/امولاتور اجرا نشده است؛ رفتارهای WebView (FLAG_SECURE، بازیابی تب، دانلود) فقط در سطح compile/unit تأیید شده‌اند.
+
+---
+
+## UI Wiring Pass — 2026-12-14
+
+هدف: بازبینی تازه تغییرات نوبت قبل، رفع نکات ساده باقی‌مانده، و قابل‌استفاده‌کردن تنظیم «صفحه اصلی» به‌همراه بهبودهای مشخص رابط کاربری.
+
+### تغییرات
+
+| مورد | تغییر | شاهد |
+|---|---|---|
+| صفحه اصلی بدون UI | بخش «شروع و صفحه اصلی» در `SettingsSheet`: فیلد متنی + دکمه ذخیره؛ `setHomepageUrl` ورودی را نرمال می‌کند (`example.com` → `https://example.com`) و ورودی خالی آن را پاک می‌کند | `BrowserViewModel.kt` (`setHomepageUrl`)، `LibrarySheets.kt`؛ compile سبز |
+| دکمه Home صفحه اصلی را نادیده می‌گرفت | `goHomeActiveTab()` اگر `homepageUrl` تنظیم شده باشد همان را باز می‌کند، وگرنه صفحه شروع داخلی | همان فایل؛ compile سبز |
+| بزرگ‌نمایی متن بی‌اثر بود | `textZoomPercent` در `WebViewConfigurator.configure` به `WebSettings.textZoom` می‌رسد (۵۰–۲۰۰٪) و در امضای کش تنظیمات هست تا تغییرش دوباره اعمال شود؛ اسلایدر در تنظیمات | `WebViewConfigurator.kt`، هر ۴ call site، `LibrarySheets.kt` |
+| تنظیمات امنیتی ناشناس فقط از کد | دو سوییچ در بخش «سخت‌سازی حالت ناشناس» به `setIncognitoSecureScreen` / `setIncognitoHideFromRecents` وصل شد | `MainActivity.kt`، `LibrarySheets.kt` |
+| مرورگر پیش‌فرض بدون UI | ردیف «مرورگر پیش‌فرض» با دکمه؛ وقتی از قبل پیش‌فرض است غیرفعال و برچسب «هم‌اکنون مرورگر پیش‌فرض است» | `requestDefaultBrowserRole` / `isDefaultBrowser` |
+| شلوغی بصری صفحه | دکمه شناور چاپ حذف شد و «چاپ / ذخیره PDF» به منوی سرریز `BrowserMenuSheet` منتقل شد | `WebViewContainer.kt`، `BrowserTopBar.kt`، `MainActivity.kt` |
+| رشته‌های hardcoded | `Startup`، `Recently closed`، برچسب‌های `[Whitelist]/[Block]` و برچسب‌های رفتار شروع به `AppStrings` (EN+FA) منتقل شدند؛ `startupLabel()` اضافه شد | `AppStrings.kt` |
+| اکشن‌های تب بی‌استفاده | دکمه «بستن تب‌های دیگر» در هدر تب‌سوییچر (وقتی بیش از یک تب نمایش داده می‌شود) و دکمه پاک‌کردن «اخیراً بسته‌شده» | `TabSwitcherScreen.kt`، `MainActivity.kt` |
+| نشست ذخیره‌شده با intent بازنویسی می‌شد | `persistTabSessions()` تا پایان بازیابی نشست اجرا نمی‌شود؛ در حالت CONTINUE تب بازشده با intent با نشست بازیابی‌شده merge می‌شود و تب شروع دست‌نخورده حذف می‌شود | `BrowserViewModel.kt` (`sessionRestoreCompleted`، `restoreTabsIfNeeded`) |
+| baseline کهنه | `:app:detektBaseline` و `:app:ktlintGenerateBaseline` طبق رویه مستند؛ diff فقط امضاهای تغییر‌یافته/جابه‌جایی خط است | `config/detekt/baseline.xml`، `config/ktlint/baseline.xml` |
+
+### اجرای محلی (JDK 21 · Gradle 9.9.3 · SDK 37.0)
+
+```text
+./gradlew :app:testDebugUnitTest :app:ktlintCheck :app:detekt → BUILD SUCCESSFUL · tests=278 failures=0 errors=0 skipped=0
+./gradlew :app:lintDebug :app:assembleDebug             → BUILD SUCCESSFUL · 0 Error · 89 Warning · app-debug.apk 21,983,367 bytes
+```
+
+### باقی‌مانده
+
+- `duplicateTab` و `searchTabs` هنوز در UI نیستند.
+- هیچ‌کدام از موارد UI این پاس روی دستگاه/امولاتور دیده نشده‌اند؛ فقط compile/unit/lint شاهد است.
+- `AppContainer`، `res/values/colors.xml` و چند رشته بی‌استفاده هنوز پاک نشده‌اند.
+
+---
+
+## Review & UI Completion Pass — 2026-12-14 (نوبت دوم)
+
+بازبینی تازه + تکمیل اتصال‌ها + رفع باگ تست:
+
+| مورد | تغییر | شاهد |
+|---|---|---|
+| پیام چاپ اشتباه | وقتی `WebView`/`PrintManager` در دسترس نیست دوباره `printUnavailable` نشان داده می‌شود؛ خطای واقعی شروع چاپ → `printFailed`. منطق در `printPage()` در `MainActivity` جمع شد | `MainActivity.kt` |
+| رشته‌های بی‌استفاده | `printContentDesc` و `settingsHomepageCleared` از data class/getter/EN/FA حذف شدند | `AppStrings.kt` |
+| **تست‌ها با `ClassFormatError` قرمز شدند** | سازندهٔ `AppStrings` به سقف پارامتر JVM رسیده بود (خطای `Too many arguments in method signature` در Robolectric برای `copy$default`)؛ پنج رشتهٔ جدید به `AppStringsExtra` منتقل و با getter در `AppStrings` ارائه شدند (سازنده ۲۴۶ → ۲۴۱ پارامتر) | `:app:testDebugUnitTest` → tests=278 failures=0 |
+| Voice search بدون ورودی | میکروفن فقط در صفحه شروع؛ `voiceSearchIntent()` جای `launchVoiceSearch()` را گرفت و نتیجه با launcher خوانده می‌شود؛ بدون مجوز میکروفن | `MainActivity.kt`، `BrowserViewModel.kt`، `BrowserTopBar.kt` |
+| جست‌وجوی تب‌ها | فیلد جست‌وجو در تب‌سوییچر (وقتی بیش از دو تب است)، با منطق مشترک `TabQuery.matches` (همان منطق `searchTabs` در ViewModel) و پیام «تبی پیدا نشد»؛ ۵ تست جدید | `TabSwitcherScreen.kt`، `engine/TabQuery.kt`، `TabQueryTest.kt` |
+| چاپ در صفحه شروع | گزینهٔ چاپ از منوی سرریز صفحه شروع حذف شد؛ «بستن تب‌های دیگر» فقط وقتی تب فعال در فهرست است نمایش داده می‌شود؛ هدف لمس دکمهٔ پاک‌کردن اخیراً بسته‌شده به ۴۸dp رسید | `BrowserTopBar.kt`، `TabSwitcherScreen.kt` |
+| ساده‌سازی تنظیمات | `HomepageEditor` و `TextZoomSetting` به فایل کوچک `AppearanceSettings.kt` منتقل شدند (LibrarySheets ۹ تابع) | `LibrarySheets.kt`، `AppearanceSettings.kt` |
+
+### اجرای محلی
+
+```text
+./gradlew :app:testDebugUnitTest        → BUILD SUCCESSFUL · tests=283 failures=0 errors=0 skipped=0
+./gradlew :app:ktlintCheck :app:detekt  → BUILD SUCCESSFUL (baseline بازتولید‌شده)
+./gradlew :app:lintDebug :app:assembleDebug :app:koverXmlReportDebug → BUILD SUCCESSFUL · 0 Error (89 Warning) · app-debug.apk 23,008,597 bytes
+```

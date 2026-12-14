@@ -46,6 +46,8 @@ import com.salisalvia.salviabrowxer.engine.MseNetworkAttributionPolicy
 import com.salisalvia.salviabrowxer.engine.PlatformMediaExtractors
 import com.salisalvia.salviabrowxer.engine.SearchEngineRegistry
 import com.salisalvia.salviabrowxer.engine.SitePermissionStore
+import com.salisalvia.salviabrowxer.engine.StartupRestorePolicy
+import com.salisalvia.salviabrowxer.engine.TabQuery
 import com.salisalvia.salviabrowxer.engine.TabRetentionPolicy
 import com.salisalvia.salviabrowxer.engine.UrlInputNormalizer
 import com.salisalvia.salviabrowxer.engine.WebViewConfigurator
@@ -57,6 +59,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -94,6 +97,9 @@ class BrowserViewModel(
     private var devToolsTrailingSyncJob: kotlinx.coroutines.Job? = null
     private var incognitoSessionGeneration: Long = 0L
     private var incognitoCleanupJob: kotlinx.coroutines.Job? = null
+
+    @Volatile
+    private var sessionRestoreCompleted: Boolean = false
 
     private val maxLiveWebViews: Int =
         runCatching {
@@ -154,16 +160,33 @@ class BrowserViewModel(
             // process-start cutoff. Deleting every private row here could remove a transfer that
             // is still running while this ViewModel is being recreated.
             repository.ensureSeeded()
-            restoreTabsIfNeeded()
+            try {
+                // Read the persisted behaviour instead of `settings.value`: the DataStore emission
+                // is asynchronous, so the state holder can still hold its default at this point.
+                restoreTabsIfNeeded(prefsRepository.settingsFlow.first())
+            } finally {
+                // Persisting is meaningless before the saved session has been read: an incoming
+                // share/view intent creates a tab immediately, and writing it here would replace
+                // the user's stored session before it could be restored.
+                sessionRestoreCompleted = true
+                persistTabSessions()
+            }
         }
     }
 
     /**
      * Restores persisted tabs on startup according to the user's startup behavior setting.
      * Incognito tabs are never persisted and are not restored.
+     *
+     * The startup behaviour only ever applies to an untouched session. A share/view intent is
+     * handled before the database read finishes, so replacing the tabs here would silently drop
+     * the page the user just asked to open.
      */
-    private suspend fun restoreTabsIfNeeded() {
-        val behavior = settings.value.startupBehavior
+    private suspend fun restoreTabsIfNeeded(startupSettings: BrowserSettings) {
+        val current = _tabs.value
+        val untouchedSession =
+            StartupRestorePolicy.canApplyStartupBehavior(current.size, current.firstOrNull()?.isStartPage == true)
+        val behavior = startupSettings.startupBehavior
         when (behavior) {
             StartupBehavior.CONTINUE -> {
                 val saved = repository.loadTabSessions()
@@ -181,17 +204,26 @@ class BrowserViewModel(
                                     tabGroupId = entity.tabGroupId,
                                 )
                             }
-                        _tabs.value = restored
-                        _activeTabId.value = restored.firstOrNull()?.id ?: initialTab.id
-                        restored.forEach { touchTabMru(it.id) }
+                        // A tab opened by a share/view intent arrived before this read finished.
+                        // Restore the saved session and keep that tab instead of discarding either
+                        // side; the pristine placeholder start page is the only tab dropped.
+                        val openedEarlier =
+                            if (untouchedSession) {
+                                emptyList()
+                            } else {
+                                current.filterNot { it.id == initialTab.id && it.isStartPage }
+                            }
+                        _tabs.value = restored + openedEarlier
+                        _activeTabId.value = openedEarlier.lastOrNull()?.id ?: restored.first().id
+                        _tabs.value.forEach { touchTabMru(it.id) }
                         syncWebViewLifecycleAndMemory(_activeTabId.value)
                     }
                 }
             }
 
             StartupBehavior.HOMEPAGE -> {
-                val homepage = settings.value.homepageUrl
-                if (homepage.isNotBlank()) {
+                val homepage = startupSettings.homepageUrl
+                if (untouchedSession && homepage.isNotBlank()) {
                     withContext(Dispatchers.Main) {
                         val newTab =
                             BrowserTab(
@@ -351,6 +383,7 @@ class BrowserViewModel(
      * after a restart or process death. Incognito tabs are never persisted.
      */
     fun persistTabSessions() {
+        if (!sessionRestoreCompleted) return
         viewModelScope.launch(Dispatchers.IO) {
             val entities =
                 _tabs.value
@@ -498,13 +531,7 @@ class BrowserViewModel(
 
     // --- Tab search ---
 
-    fun searchTabs(query: String): List<BrowserTab> {
-        if (query.isBlank()) return _tabs.value
-        val lower = query.lowercase()
-        return _tabs.value.filter { tab ->
-            tab.title.lowercase().contains(lower) || tab.url.lowercase().contains(lower)
-        }
-    }
+    fun searchTabs(query: String): List<BrowserTab> = _tabs.value.filter { TabQuery.matches(it.title, it.url, query) }
 
     fun closeAllIncognitoTabs() {
         val incognitoIds = _tabs.value.filter { it.isIncognito }.map { it.id }
@@ -726,6 +753,12 @@ class BrowserViewModel(
     }
 
     fun goHomeActiveTab() {
+        // An explicitly configured homepage replaces the built-in start page for the Home button.
+        val homepage = settings.value.homepageUrl
+        if (homepage.isNotBlank()) {
+            navigateActiveTab(homepage)
+            return
+        }
         val tabId = _activeTabId.value
         webViews[tabId]?.stopLoading()
         val strings = s()
@@ -805,6 +838,7 @@ class BrowserViewModel(
                 desktopMode = nextDesktop,
                 javaScriptEnabled = settings.value.javaScriptEnabled,
                 blockThirdPartyCookiesIncognito = settings.value.blockThirdPartyCookiesIncognito,
+                textZoomPercent = settings.value.textZoomPercent,
             )
             if (!tab.isStartPage) wv.reload()
         }
@@ -841,26 +875,19 @@ class BrowserViewModel(
 
     // --- Voice search (Wave 2) ---
 
-    fun launchVoiceSearch(
-        activity: android.app.Activity,
-        requestCode: Int = 1002,
-    ) {
-        val intent =
-            android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                putExtra(
-                    android.speech.RecognizerIntent.EXTRA_PROMPT,
-                    getApplication<Application>().getString(com.salisalvia.salviabrowxer.R.string.voice_search_prompt),
-                )
-                putExtra(android.speech.RecognizerIntent.EXTRA_MAX_RESULTS, 1)
-            }
-        try {
-            activity.startActivityForResult(intent, requestCode)
-        } catch (e: android.content.ActivityNotFoundException) {
-            _statusToast.value =
-                getApplication<Application>().getString(com.salisalvia.salviabrowxer.R.string.toast_voice_search_unavailable)
+    /** Intent for the system speech recognizer; the caller starts it and navigates on RESULT_OK. */
+    fun voiceSearchIntent(): android.content.Intent =
+        android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(
+                android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM,
+            )
+            putExtra(
+                android.speech.RecognizerIntent.EXTRA_PROMPT,
+                getApplication<Application>().getString(com.salisalvia.salviabrowxer.R.string.voice_search_prompt),
+            )
+            putExtra(android.speech.RecognizerIntent.EXTRA_MAX_RESULTS, 1)
         }
-    }
 
     fun normalizeInputToUrl(input: String): String {
         val currentSettings = settings.value
@@ -1864,7 +1891,23 @@ class BrowserViewModel(
 
     fun setStartupBehavior(behavior: StartupBehavior) = viewModelScope.launch { prefsRepository.setStartupBehavior(behavior) }
 
-    fun setHomepageUrl(url: String) = viewModelScope.launch { prefsRepository.setHomepageUrl(url) }
+    /** Stores a normalized homepage; blank input clears it. Accepts bare hosts like example.com. */
+    fun setHomepageUrl(url: String) {
+        val normalized = url.trim().let { if (it.isBlank()) "" else normalizeInputToUrl(it) }
+        viewModelScope.launch {
+            prefsRepository.setHomepageUrl(normalized)
+        }
+    }
+
+    fun setIncognitoSecureScreen(enabled: Boolean) {
+        viewModelScope.launch { prefsRepository.setIncognitoSecureScreen(enabled) }
+    }
+
+    fun setIncognitoHideFromRecents(enabled: Boolean) {
+        viewModelScope.launch { prefsRepository.setIncognitoHideFromRecents(enabled) }
+    }
+
+    fun setTextZoomPercent(percent: Int) = viewModelScope.launch { prefsRepository.setTextZoomPercent(percent) }
 
     fun setPullToRefreshEnabled(enabled: Boolean) = viewModelScope.launch { prefsRepository.setPullToRefreshEnabled(enabled) }
 

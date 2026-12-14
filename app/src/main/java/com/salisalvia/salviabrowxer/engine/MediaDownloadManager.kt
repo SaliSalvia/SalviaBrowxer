@@ -670,37 +670,16 @@ class MediaDownloadManager(
                         if (existingBytes > 0L) header("Range", "bytes=$existingBytes-")
                     }.build()
 
-            executeWithProfileCookies(request, sessionCookieManager, allowGlobalCookieFallback).use { response ->
-                val append = existingBytes > 0L && response.code == 206
-                if (append &&
-                    !RangeResponseParser.resumesFrom(
-                        response.header("Content-Range"),
-                        existingBytes,
-                        knownTotalBytes,
+            expectedTotal =
+                executeWithProfileCookies(request, sessionCookieManager, allowGlobalCookieFallback).use { response ->
+                    writeSingleStreamResponse(
+                        response = response,
+                        singleFile = singleFile,
+                        existingBytes = existingBytes,
+                        knownTotalBytes = knownTotalBytes,
+                        reporter = reporter,
                     )
-                ) {
-                    throw NonRetryableDownloadException("Unexpected resume Content-Range")
                 }
-                if (!append && !response.isSuccessful) {
-                    throw HttpStatusException(response.code)
-                }
-                if (!append) reporter.reset(0L)
-
-                val body = response.body ?: throw IOException("Empty download response body")
-                val responseLength = body.contentLength()
-                expectedTotal =
-                    when {
-                        knownTotalBytes > 0L -> knownTotalBytes
-                        responseLength > 0L -> (if (append) existingBytes else 0L) + responseLength
-                        else -> -1L
-                    }
-                reporter.totalBytes = expectedTotal
-                if (!append) ensureStorageFor(expectedTotal, 0L)
-
-                FileOutputStream(singleFile, append).use { output ->
-                    body.byteStream().use { input -> copyWithProgress(input, output, reporter) }
-                }
-            }
             if (expectedTotal > 0L && singleFile.length() != expectedTotal) {
                 throw IOException("Incomplete download: ${singleFile.length()} of $expectedTotal bytes")
             }
@@ -714,6 +693,72 @@ class MediaDownloadManager(
         tempDir.deleteRecursively()
         completeDownload(downloadId, fileName, published, completedBytes, supportsResume = rangesUsable)
     }
+
+    /**
+     * Validates one single-stream response and appends (or restarts) the staged file from it.
+     * Returns the total size the finished file must have, or -1 when the server did not say.
+     */
+    private suspend fun writeSingleStreamResponse(
+        response: okhttp3.Response,
+        singleFile: File,
+        existingBytes: Long,
+        knownTotalBytes: Long,
+        reporter: ProgressReporter,
+    ): Long {
+        val append = isAppendableSingleStreamResponse(response, existingBytes, knownTotalBytes)
+        if (!append) reporter.reset(0L)
+        val body = response.body ?: throw IOException("Empty download response body")
+        val expectedTotal =
+            expectedSingleStreamTotal(
+                knownTotalBytes = knownTotalBytes,
+                responseLength = body.contentLength(),
+                append = append,
+                existingBytes = existingBytes,
+            )
+        reporter.totalBytes = expectedTotal
+        if (!append) ensureStorageFor(expectedTotal, 0L)
+
+        FileOutputStream(singleFile, append).use { output ->
+            body.byteStream().use { input -> copyWithProgress(input, output, reporter) }
+        }
+        return expectedTotal
+    }
+
+    /**
+     * Validates one non-manifest response and returns true when it continues the staged bytes.
+     * A 206 that does not resume exactly where the file ends is rejected instead of appended.
+     */
+    private fun isAppendableSingleStreamResponse(
+        response: okhttp3.Response,
+        existingBytes: Long,
+        knownTotalBytes: Long,
+    ): Boolean {
+        val append = existingBytes > 0L && response.code == 206
+        if (append) {
+            val resumes =
+                RangeResponseParser.resumesFrom(
+                    response.header("Content-Range"),
+                    existingBytes,
+                    knownTotalBytes,
+                )
+            if (!resumes) throw NonRetryableDownloadException("Unexpected resume Content-Range")
+        } else if (!response.isSuccessful) {
+            throw HttpStatusException(response.code)
+        }
+        return append
+    }
+
+    private fun expectedSingleStreamTotal(
+        knownTotalBytes: Long,
+        responseLength: Long,
+        append: Boolean,
+        existingBytes: Long,
+    ): Long =
+        when {
+            knownTotalBytes > 0L -> knownTotalBytes
+            responseLength > 0L -> (if (append) existingBytes else 0L) + responseLength
+            else -> -1L
+        }
 
     /**
      * Downloads HLS (.m3u8) with native AES-128 decryption (#EXT-X-KEY), #EXT-X-MAP init segment,
@@ -2016,8 +2061,8 @@ class MediaDownloadManager(
         val ext =
             when {
                 quality.isHls || quality.isDash -> {
-                    if (quality.mimeType.startsWith("audio/") || quality.resolutionHeight == 0 &&
-                        quality.label.contains("audio", ignoreCase = true)
+                    if (quality.mimeType.startsWith("audio/") ||
+                        (quality.resolutionHeight == 0 && quality.label.contains("audio", ignoreCase = true))
                     ) {
                         "m4a"
                     } else {

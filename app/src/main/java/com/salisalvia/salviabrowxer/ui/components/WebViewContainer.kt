@@ -16,8 +16,6 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.Message
-import android.print.PrintAttributes
-import android.print.PrintManager
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.ConsoleMessage
@@ -37,7 +35,6 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -450,6 +447,7 @@ fun WebViewContainer(
                     desktopMode = tab.isDesktopMode,
                     javaScriptEnabled = settings.javaScriptEnabled,
                     blockThirdPartyCookiesIncognito = settings.blockThirdPartyCookiesIncognito,
+                    textZoomPercent = settings.textZoomPercent,
                 )
             },
         )
@@ -505,34 +503,7 @@ fun WebViewContainer(
             )
         }
 
-        // Native Android print pipeline; the system print UI also exposes "Save as PDF".
-        IconButton(
-            onClick = {
-                val activity = context.findActivity()
-                val activeWebView = viewModel.getWebView(tab.id)
-                val printManager = activity?.getSystemService(Context.PRINT_SERVICE) as? PrintManager
-                if (activity == null || activeWebView == null || printManager == null) {
-                    Toast.makeText(context, s.printUnavailable, Toast.LENGTH_SHORT).show()
-                } else {
-                    runCatching {
-                        printManager.print(
-                            "SalviaBrowser-${tab.id.take(8)}",
-                            activeWebView.createPrintDocumentAdapter("SalviaBrowser"),
-                            PrintAttributes.Builder().build(),
-                        )
-                    }.onFailure {
-                        Toast.makeText(context, s.printFailed, Toast.LENGTH_SHORT).show()
-                    }
-                }
-            },
-            modifier =
-                Modifier.align(Alignment.TopEnd).padding(8.dp).background(
-                    MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
-                    RoundedCornerShape(24.dp),
-                ),
-        ) {
-            Icon(Icons.Default.Print, contentDescription = s.printContentDesc)
-        }
+        // Printing lives in the browser overflow menu, so the page keeps its full width.
 
         // OAuth / Google Sign-In / Multi-Window Popup Overlay
         popupWebView?.let { popup ->
@@ -821,6 +792,7 @@ private fun createConfiguredWebView(
                 desktopMode = tab.isDesktopMode,
                 javaScriptEnabled = settings.javaScriptEnabled,
                 blockThirdPartyCookiesIncognito = settings.blockThirdPartyCookiesIncognito,
+                textZoomPercent = settings.textZoomPercent,
             )
         if (tab.isIncognito && !privateProfileReady) {
             viewModel.onIncognitoIsolationUnavailable()
@@ -1266,6 +1238,7 @@ private fun createPopupWebView(
                 desktopMode = tab.isDesktopMode,
                 javaScriptEnabled = settings.javaScriptEnabled,
                 blockThirdPartyCookiesIncognito = settings.blockThirdPartyCookiesIncognito,
+                textZoomPercent = settings.textZoomPercent,
             )
         if (tab.isIncognito && !privateProfileReady) {
             viewModel.onIncognitoIsolationUnavailable()

@@ -22,6 +22,10 @@ import java.util.WeakHashMap
 object WebViewConfigurator {
     private const val PRIVATE_PROFILE_NAME = "salvia_incognito"
 
+    /** Same bounds the preferences layer enforces, so WebSettings never sees an out-of-range value. */
+    const val MIN_TEXT_ZOOM_PERCENT = 50
+    const val MAX_TEXT_ZOOM_PERCENT = 200
+
     private const val DESKTOP_UA =
         "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
     private const val FALLBACK_MOBILE_UA =
@@ -78,8 +82,10 @@ object WebViewConfigurator {
         desktopMode: Boolean,
         javaScriptEnabled: Boolean,
         blockThirdPartyCookiesIncognito: Boolean,
+        textZoomPercent: Int = 100,
     ): Boolean {
-        val signature = "$isIncognito|$desktopMode|$javaScriptEnabled|$blockThirdPartyCookiesIncognito"
+        val zoom = textZoomPercent.coerceIn(MIN_TEXT_ZOOM_PERCENT, MAX_TEXT_ZOOM_PERCENT)
+        val signature = "$isIncognito|$desktopMode|$javaScriptEnabled|$blockThirdPartyCookiesIncognito|$zoom"
         val isolated =
             synchronized(lastAppliedConfigs) {
                 val previous = lastAppliedConfigs[webView]
@@ -108,6 +114,8 @@ object WebViewConfigurator {
         val settings = webView.settings
 
         settings.javaScriptEnabled = javaScriptEnabled
+        // The stored accessibility setting only has an effect when it reaches WebSettings.
+        settings.textZoom = zoom
         // Chromium-level popup blocker: window.open() needs a user gesture. Gesture popups
         // (OAuth / sign-in windows) still reach onCreateWindow.
         settings.javaScriptCanOpenWindowsAutomatically = false

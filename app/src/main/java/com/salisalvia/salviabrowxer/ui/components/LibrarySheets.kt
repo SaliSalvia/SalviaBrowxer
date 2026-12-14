@@ -39,7 +39,6 @@ import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
@@ -739,6 +738,12 @@ fun SettingsSheet(
     onSelectLanguage: (AppLanguage) -> Unit,
     onAddAdRule: (String, Boolean) -> Unit,
     onDeleteAdRule: (Long) -> Unit,
+    onSaveHomepage: (String) -> Unit,
+    onToggleIncognitoSecureScreen: (Boolean) -> Unit,
+    onToggleIncognitoHideFromRecents: (Boolean) -> Unit,
+    onSetTextZoomPercent: (Int) -> Unit,
+    onRequestDefaultBrowser: () -> Unit,
+    isDefaultBrowser: Boolean,
     onClearAllBrowsingData: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -817,6 +822,21 @@ fun SettingsSheet(
             SettingsSwitchRow(s.settingPullToRefreshTitle, s.settingPullToRefreshSub, settings.pullToRefreshEnabled, onTogglePullToRefresh)
 
             HorizontalDivider()
+            SectionTitle(s.settingsIncognitoSection)
+            SettingsSwitchRow(
+                s.settingSecureScreenTitle,
+                s.settingSecureScreenSub,
+                settings.incognitoSecureScreen,
+                onToggleIncognitoSecureScreen,
+            )
+            SettingsSwitchRow(
+                s.settingHideRecentsTitle,
+                s.settingHideRecentsSub,
+                settings.incognitoHideFromRecents,
+                onToggleIncognitoHideFromRecents,
+            )
+
+            HorizontalDivider()
             SectionTitle(s.settingsSearchEngineSection)
             SearchEngine.entries.forEach { engine ->
                 Row(
@@ -834,7 +854,7 @@ fun SettingsSheet(
             }
 
             HorizontalDivider()
-            SectionTitle("Startup")
+            SectionTitle(s.settingsStartupSection)
             StartupBehavior.entries.forEach { behavior ->
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -845,10 +865,14 @@ fun SettingsSheet(
                             .clickable { onSelectStartupBehavior(behavior) }
                             .padding(vertical = 4.dp),
                 ) {
-                    RadioButton(selected = settings.startupBehavior == behavior, onClick = { onSelectStartupBehavior(behavior) })
-                    Text(behavior.label, style = MaterialTheme.typography.bodyMedium)
+                    RadioButton(
+                        selected = settings.startupBehavior == behavior,
+                        onClick = { onSelectStartupBehavior(behavior) },
+                    )
+                    Text(s.startupLabel(behavior), style = MaterialTheme.typography.bodyMedium)
                 }
             }
+            HomepageEditor(currentUrl = settings.homepageUrl, onSave = onSaveHomepage)
 
             HorizontalDivider()
             SectionTitle(s.settingsThemeSection)
@@ -862,10 +886,14 @@ fun SettingsSheet(
                             .clickable { onSelectTheme(theme) }
                             .padding(vertical = 4.dp),
                 ) {
-                    RadioButton(selected = settings.themePreference == theme, onClick = { onSelectTheme(theme) })
+                    RadioButton(
+                        selected = settings.themePreference == theme,
+                        onClick = { onSelectTheme(theme) },
+                    )
                     Text(s.themeLabel(theme), style = MaterialTheme.typography.bodyMedium)
                 }
             }
+            TextZoomSetting(percent = settings.textZoomPercent, onPercentChange = onSetTextZoomPercent)
 
             HorizontalDivider()
             SectionTitle(s.settingsCustomRulesSection)
@@ -907,14 +935,33 @@ fun SettingsSheet(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
+                    val ruleTag = if (rule.isWhitelist) s.ruleWhitelistTag else s.ruleBlockTag
                     Text(
-                        text = (if (rule.isWhitelist) "[Whitelist] " else "[Block] ") + rule.pattern,
+                        text = "$ruleTag · ${rule.pattern}",
                         style = MaterialTheme.typography.labelMedium.copy(fontFamily = JetBrainsMonoFontFamily),
                     )
                     IconButton(onClick = { onDeleteAdRule(rule.id) }) {
                         Icon(Icons.Default.Delete, contentDescription = s.deleteRuleDesc)
                     }
                 }
+            }
+
+            HorizontalDivider()
+            SectionTitle(s.settingsDefaultBrowserTitle)
+            Text(
+                s.settingsDefaultBrowserSub,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            OutlinedButton(
+                onClick = onRequestDefaultBrowser,
+                enabled = !isDefaultBrowser,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth().height(48.dp).testTag("set_default_browser_button"),
+            ) {
+                Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null)
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(if (isDefaultBrowser) s.settingsDefaultBrowserActive else s.settingsDefaultBrowserButton)
             }
 
             HorizontalDivider()
