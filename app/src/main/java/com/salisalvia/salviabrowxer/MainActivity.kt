@@ -531,6 +531,7 @@ fun SalviaBrowserApp(viewModel: BrowserViewModel) {
                                 onResume = { viewModel.resumeDownload(it) },
                                 onCancel = { viewModel.cancelDownload(it) },
                                 onDelete = { viewModel.deleteDownload(it) },
+                                onRename = { download, name -> viewModel.renameDownload(download, name) },
                                 onClearFinished = { viewModel.clearFinishedDownloads() },
                                 onDismiss = { viewModel.closeSheet() },
                             )

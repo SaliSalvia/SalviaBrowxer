@@ -309,6 +309,22 @@ data class AppStrings(
     val tabPinDesc: String get() = extra.tabPinDesc
     val tabUnpinDesc: String get() = extra.tabUnpinDesc
     val tabDuplicateDesc: String get() = extra.tabDuplicateDesc
+    val downloadsSearchHint: String get() = extra.downloadsSearchHint
+    val downloadsFilterAll: String get() = extra.downloadsFilterAll
+    val downloadsFilterActive: String get() = extra.downloadsFilterActive
+    val downloadsFilterPaused: String get() = extra.downloadsFilterPaused
+    val downloadsFilterCompleted: String get() = extra.downloadsFilterCompleted
+    val downloadsFilterFailed: String get() = extra.downloadsFilterFailed
+    val downloadsEmptyFilteredTitle: String get() = extra.downloadsEmptyFilteredTitle
+    val downloadsEmptyFilteredSubtitle: String get() = extra.downloadsEmptyFilteredSubtitle
+    val renameDownloadDesc: String get() = extra.renameDownloadDesc
+    val renameDownloadTitle: String get() = extra.renameDownloadTitle
+    val renameDownloadLabel: String get() = extra.renameDownloadLabel
+    val renameDownloadSave: String get() = extra.renameDownloadSave
+    val toastDownloadRenamed: String get() = extra.toastDownloadRenamed
+    val toastDownloadRenameFailed: String get() = extra.toastDownloadRenameFailed
+    val bookmarkSearchHint: String get() = extra.bookmarkSearchHint
+    val bookmarksNoMatchTitle: String get() = extra.bookmarksNoMatchTitle
     val httpAuthTitleFormat: String get() = extra.httpAuthTitleFormat
     val httpAuthUsername: String get() = extra.httpAuthUsername
     val httpAuthPassword: String get() = extra.httpAuthPassword
@@ -516,6 +532,22 @@ data class AppStringsExtra(
     val tabPinDesc: String,
     val tabUnpinDesc: String,
     val tabDuplicateDesc: String,
+    val downloadsSearchHint: String,
+    val downloadsFilterAll: String,
+    val downloadsFilterActive: String,
+    val downloadsFilterPaused: String,
+    val downloadsFilterCompleted: String,
+    val downloadsFilterFailed: String,
+    val downloadsEmptyFilteredTitle: String,
+    val downloadsEmptyFilteredSubtitle: String,
+    val renameDownloadDesc: String,
+    val renameDownloadTitle: String,
+    val renameDownloadLabel: String,
+    val renameDownloadSave: String,
+    val toastDownloadRenamed: String,
+    val toastDownloadRenameFailed: String,
+    val bookmarkSearchHint: String,
+    val bookmarksNoMatchTitle: String,
 )
 
 val EnglishStrings =
@@ -830,6 +862,22 @@ val EnglishStrings =
                 tabPinDesc = "Pin tab",
                 tabUnpinDesc = "Unpin tab",
                 tabDuplicateDesc = "Duplicate tab",
+                downloadsSearchHint = "Search downloads",
+                downloadsFilterAll = "All",
+                downloadsFilterActive = "Active",
+                downloadsFilterPaused = "Paused",
+                downloadsFilterCompleted = "Completed",
+                downloadsFilterFailed = "Failed",
+                downloadsEmptyFilteredTitle = "Nothing matches this filter",
+                downloadsEmptyFilteredSubtitle = "Change the search text or pick another status.",
+                renameDownloadDesc = "Rename download",
+                renameDownloadTitle = "Rename file",
+                renameDownloadLabel = "File name",
+                renameDownloadSave = "Save",
+                toastDownloadRenamed = "File name updated",
+                toastDownloadRenameFailed = "The file could not be renamed",
+                bookmarkSearchHint = "Search bookmarks",
+                bookmarksNoMatchTitle = "No bookmark matches this search",
             ),
     )
 
@@ -1145,6 +1193,22 @@ val PersianStrings =
                 tabPinDesc = "سنجاق کردن تب",
                 tabUnpinDesc = "برداشتن سنجاق تب",
                 tabDuplicateDesc = "تکرار تب",
+                downloadsSearchHint = "جست‌وجو در دانلودها",
+                downloadsFilterAll = "همه",
+                downloadsFilterActive = "در جریان",
+                downloadsFilterPaused = "متوقف",
+                downloadsFilterCompleted = "کامل‌شده",
+                downloadsFilterFailed = "ناموفق",
+                downloadsEmptyFilteredTitle = "چیزی با این فیلتر پیدا نشد",
+                downloadsEmptyFilteredSubtitle = "متن جست‌وجو را تغییر دهید یا وضعیت دیگری را انتخاب کنید.",
+                renameDownloadDesc = "تغییر نام دانلود",
+                renameDownloadTitle = "تغییر نام فایل",
+                renameDownloadLabel = "نام فایل",
+                renameDownloadSave = "ذخیره",
+                toastDownloadRenamed = "نام فایل به‌روز شد",
+                toastDownloadRenameFailed = "تغییر نام فایل ممکن نشد",
+                bookmarkSearchHint = "جست‌وجو در نشانک‌ها",
+                bookmarksNoMatchTitle = "نشانکی با این جست‌وجو پیدا نشد",
             ),
     )
 

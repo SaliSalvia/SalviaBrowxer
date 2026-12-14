@@ -36,6 +36,8 @@ import com.salisalvia.salviabrowxer.engine.BridgeGuard
 import com.salisalvia.salviabrowxer.engine.BrowserScripts
 import com.salisalvia.salviabrowxer.engine.CookieBannerEngine
 import com.salisalvia.salviabrowxer.engine.DirectDownloadRequestPolicy
+import com.salisalvia.salviabrowxer.engine.DownloadFileAccess
+import com.salisalvia.salviabrowxer.engine.DownloadFilePolicy
 import com.salisalvia.salviabrowxer.engine.DownloadRuntime
 import com.salisalvia.salviabrowxer.engine.ExtensionEngine
 import com.salisalvia.salviabrowxer.engine.HttpsUpgradePolicy
@@ -1501,6 +1503,35 @@ class BrowserViewModel(
             if (deleteFile && !removed) {
                 withContext(Dispatchers.Main) { _statusToast.value = s().toastDownloadFileDeleteFailed }
             }
+        }
+    }
+
+    /**
+     * Renames a download record and, for a finished download, its published file.
+     * The record is only changed when the file rename succeeded, so the stored name and the
+     * file on disk never disagree.
+     */
+    fun renameDownload(
+        download: DownloadEntity,
+        rawName: String,
+    ) {
+        val extension = download.fileName.substringAfterLast('.', "").ifBlank { "bin" }
+        val newName = DownloadFilePolicy.sanitizeFileName(rawName, extension)
+        if (newName.equals(download.fileName, ignoreCase = true)) return
+        val context = getApplication<Application>()
+        DownloadRuntime.launchMaintenance {
+            val renamed =
+                if (download.status == "COMPLETED" && download.localUri.isNotBlank()) {
+                    DownloadFileAccess.renamePublishedFile(context, download.localUri, newName)
+                } else {
+                    true
+                }
+            if (!renamed) {
+                withContext(Dispatchers.Main) { _statusToast.value = s().toastDownloadRenameFailed }
+                return@launchMaintenance
+            }
+            repository.updateDownloadFileName(download.id, newName)
+            withContext(Dispatchers.Main) { _statusToast.value = s().toastDownloadRenamed }
         }
     }
 

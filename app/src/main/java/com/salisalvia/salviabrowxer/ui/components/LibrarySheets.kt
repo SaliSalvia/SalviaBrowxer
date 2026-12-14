@@ -6,6 +6,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,6 +36,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.History
@@ -51,6 +53,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -85,6 +88,9 @@ import com.salisalvia.salviabrowxer.data.local.HistoryEntity
 import com.salisalvia.salviabrowxer.data.local.SearchEngine
 import com.salisalvia.salviabrowxer.data.local.StartupBehavior
 import com.salisalvia.salviabrowxer.data.local.ThemePreference
+import com.salisalvia.salviabrowxer.engine.BookmarkSearch
+import com.salisalvia.salviabrowxer.engine.DownloadListFilter
+import com.salisalvia.salviabrowxer.engine.DownloadStatusFilter
 import com.salisalvia.salviabrowxer.engine.HistoryGrouping
 import com.salisalvia.salviabrowxer.ui.BrowserTab
 import com.salisalvia.salviabrowxer.ui.i18n.LocalAppStrings
@@ -101,15 +107,20 @@ fun DownloadsSheet(
     onResume: (DownloadEntity) -> Unit,
     onCancel: (DownloadEntity) -> Unit,
     onDelete: (DownloadEntity) -> Unit,
+    onRename: (DownloadEntity, String) -> Unit,
     onClearFinished: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     BackHandler(onBack = onDismiss)
     val s = LocalAppStrings.current
     val context = LocalContext.current
+    var searchQuery by remember { mutableStateOf("") }
+    var statusFilter by remember { mutableStateOf(DownloadStatusFilter.ALL) }
+    var renameTarget by remember { mutableStateOf<DownloadEntity?>(null) }
+    val visibleDownloads = DownloadListFilter.apply(downloads, statusFilter, searchQuery)
 
     FullSheetScaffold(
-        title = String.format(s.downloadsTitleFormat, downloads.size),
+        title = String.format(s.downloadsTitleFormat, visibleDownloads.size),
         icon = Icons.Default.Download,
         onDismiss = onDismiss,
         trailingAction = {
@@ -130,7 +141,42 @@ fun DownloadsSheet(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.fillMaxSize(),
             ) {
-                items(downloads, key = { it.id }) { dl ->
+                item(key = "downloads_toolbar") {
+                    DownloadsToolbar(
+                        query = searchQuery,
+                        onQueryChange = { searchQuery = it },
+                        filter = statusFilter,
+                        onFilterChange = { statusFilter = it },
+                    )
+                }
+                if (visibleDownloads.isEmpty()) {
+                    item(key = "downloads_no_results") {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 32.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Search,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Text(
+                                text = s.downloadsEmptyFilteredTitle,
+                                style = MaterialTheme.typography.titleSmall,
+                            )
+                            Text(
+                                text = s.downloadsEmptyFilteredSubtitle,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+                items(visibleDownloads, key = { it.id }) { dl ->
                     Box(
                         modifier =
                             Modifier
@@ -239,6 +285,12 @@ fun DownloadsSheet(
                                                     Icon(Icons.Default.Share, contentDescription = s.ctxShareLink, tint = ElectricCyan)
                                                 }
                                             }
+                                            IconButton(
+                                                onClick = { renameTarget = dl },
+                                                modifier = Modifier.testTag("rename_download_button"),
+                                            ) {
+                                                Icon(Icons.Default.Edit, contentDescription = s.renameDownloadDesc)
+                                            }
                                             IconButton(onClick = { onDelete(dl) }) {
                                                 Icon(Icons.Default.Delete, contentDescription = s.deleteButton)
                                             }
@@ -307,6 +359,108 @@ fun DownloadsSheet(
             }
         }
     }
+
+    renameTarget?.let { target ->
+        RenameDownloadDialog(
+            currentName = target.fileName,
+            onDismiss = { renameTarget = null },
+            onConfirm = { name ->
+                onRename(target, name)
+                renameTarget = null
+            },
+        )
+    }
+}
+
+@Composable
+private fun DownloadsToolbar(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    filter: DownloadStatusFilter,
+    onFilterChange: (DownloadStatusFilter) -> Unit,
+) {
+    val s = LocalAppStrings.current
+    Column(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(vertical = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        OutlinedTextField(
+            value = query,
+            onValueChange = onQueryChange,
+            singleLine = true,
+            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+            placeholder = { Text(s.downloadsSearchHint) },
+            shape = RoundedCornerShape(14.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .testTag("downloads_search_field"),
+        )
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+        ) {
+            DownloadStatusFilter.entries.forEach { entry ->
+                val label =
+                    when (entry) {
+                        DownloadStatusFilter.ALL -> s.downloadsFilterAll
+                        DownloadStatusFilter.ACTIVE -> s.downloadsFilterActive
+                        DownloadStatusFilter.PAUSED -> s.downloadsFilterPaused
+                        DownloadStatusFilter.COMPLETED -> s.downloadsFilterCompleted
+                        DownloadStatusFilter.FAILED -> s.downloadsFilterFailed
+                    }
+                FilterChip(
+                    selected = filter == entry,
+                    onClick = { onFilterChange(entry) },
+                    label = { Text(label) },
+                    modifier =
+                        Modifier
+                            .height(40.dp)
+                            .testTag("downloads_filter_${entry.name.lowercase()}"),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun RenameDownloadDialog(
+    currentName: String,
+    onDismiss: () -> Unit,
+    onConfirm: (String) -> Unit,
+) {
+    val s = LocalAppStrings.current
+    var draft by remember(currentName) { mutableStateOf(currentName) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(s.renameDownloadTitle) },
+        text = {
+            OutlinedTextField(
+                value = draft,
+                onValueChange = { draft = it },
+                singleLine = true,
+                label = { Text(s.renameDownloadLabel) },
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .testTag("rename_download_field"),
+            )
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { onConfirm(draft) },
+                enabled = draft.isNotBlank(),
+                modifier = Modifier.testTag("rename_download_confirm"),
+            ) { Text(s.renameDownloadSave) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(s.dialogCancel) } },
+    )
 }
 
 @Composable
@@ -322,6 +476,8 @@ fun BookmarksSheet(
     BackHandler(onBack = onDismiss)
     val s = LocalAppStrings.current
     var showAddDialog by remember { mutableStateOf(false) }
+    var query by remember { mutableStateOf("") }
+    val visibleBookmarks = remember(bookmarks, query) { BookmarkSearch.apply(bookmarks, query) }
 
     FullSheetScaffold(
         title = String.format(s.bookmarksTitleFormat, bookmarks.size),
@@ -353,7 +509,31 @@ fun BookmarksSheet(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.fillMaxSize(),
             ) {
-                items(bookmarks, key = { it.id }) { bm ->
+                item(key = "bookmarks_search") {
+                    OutlinedTextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        singleLine = true,
+                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                        placeholder = { Text(s.bookmarkSearchHint) },
+                        shape = RoundedCornerShape(14.dp),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .testTag("bookmarks_search_field"),
+                    )
+                }
+                if (visibleBookmarks.isEmpty()) {
+                    item(key = "bookmarks_no_results") {
+                        Text(
+                            text = s.bookmarksNoMatchTitle,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 24.dp),
+                        )
+                    }
+                }
+                items(visibleBookmarks, key = { it.id }) { bm ->
                     Box(
                         modifier =
                             Modifier

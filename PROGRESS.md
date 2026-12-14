@@ -126,10 +126,10 @@ gradle :app:testDebugUnitTest   (پس از افزودن تست‌های characte
 | مورد | وضعیت | شاهد |
 |---|---|---|
 | پوشه‌های Bookmark (tree) | ✅ | `BookmarkEntity.parentId/isFolder`; `BookmarkDao.getRootBookmarks/getBookmarksInFolder`; `BrowserRepository.createBookmarkFolder()`; migration v7→v8; compile+tests green |
-| Bookmark import/export (Netscape/JSON) | 🟡 | `BookmarkIo` (export/parse Netscape با پوشه، JSON lossless، HTML escaping، `buildTree` برای ردیف‌های Room) + 10 تست؛ دکمه‌های import/export در `BookmarksSheet` با SAF (`CreateDocument`/`OpenDocument`) و درون‌ریزی سلسله‌مراتبی پوشه‌ها · جست‌وجوی بوکمارک ❌ |
+| Bookmark import/export (Netscape/JSON) + جست‌وجو | ✅ (کد) | `BookmarkIo` (export/parse Netscape با پوشه، JSON lossless، HTML escaping، `buildTree` برای ردیف‌های Room) + 10 تست؛ دکمه‌های import/export در `BookmarksSheet` با SAF (`CreateDocument`/`OpenDocument`) و درون‌ریزی سلسله‌مراتبی پوشه‌ها؛ جست‌وجوی نشانک با `BookmarkSearch` (عنوان/نشانی/دسته، ۴ تست) و فیلد جست‌وجو (testTag `bookmarks_search_field`) · **روی دستگاه دیده نشده** |
 | History: گروه‌بندی روز، حذف بازه‌ای، جست‌وجو | ✅ | `HistoryGrouping` (گروه‌بندی روزانهٔ timezone-aware، Today/Yesterday، جست‌وجو، topHosts، range) + 8 تست؛ `HistorySheet` اکنون با فیلد جست‌وجو (testTag `history_search_field`) و سرفصل‌های روز (امروز/دیروز/تاریخ) نمایش می‌دهد · حذف بازه‌ای در UI ❌ |
 | Reading list + offline pages (`saveWebArchive`) | ❌ | |
-| Downloads UI کامل (filter/search/rename/open-with/SAF) | 🟡 | بابل و رکوردها موجود |
+| Downloads UI کامل (filter/search/rename/open-with/SAF) | ✅ (کد) | `DownloadListFilter` (فیلتر وضعیت + جست‌وجو، ۷ تست)؛ `DownloadsSheet` با فیلد جست‌وجو (testTag `downloads_search_field`)، چیپ‌های فیلتر (`downloads_filter_*`) و تغییر نام با دیالوگ (`rename_download_button`)؛ `DownloadFileAccess.renamePublishedFile` نام فایل منتشرشده را در MediaStore یا پوشهٔ خود برنامه تغییر می‌دهد و رکورد فقط در صورت موفقیت عوض می‌شود · باز کردن با برنامهٔ دیگر و اشتراک‌گذاری از قبل بود؛ محل ذخیرهٔ SAF ❌ · **روی دستگاه دیده نشده** |
 | Autofill platform + passkeys (spike) | ❌ | |
 
 ## Wave 6 — Media intelligence & downloader
@@ -303,3 +303,31 @@ gradle :app:testDebugUnitTest   (پس از افزودن تست‌های characte
 ```
 
 باقی‌مانده: اتصال‌های UI کامل شد؛ هنوز روی دستگاه/امولاتور دیده نشده و قابلیت‌های بزرگ جدول‌های Wave (کارت QR، لیست مطالعه، جست‌وجوی سفارشی، سینک و …) پیاده‌سازی نشده‌اند.
+
+---
+
+## Downloads & Bookmarks Library Pass — 2026-12-14 (نوبت چهارم)
+
+هدف: تکمیل Wave 5 در بخش «مدیریت دانلودها» و «جست‌وجوی نشانک‌ها».
+
+| مورد | تغییر | شاهد |
+|---|---|---|
+| فیلتر و جست‌وجوی دانلودها نبود | `engine/DownloadListFilter.kt` (فیلتر ALL/ACTIVE/PAUSED/COMPLETED/FAILED + جست‌وجوی نام/کیفیت/صفحهٔ مبدأ، حفظ ترتیب، شمارش هر فیلتر) + ۷ تست | `DownloadListFilterTest` |
+| UI دانلودها فقط فهرست ساده بود | `DownloadsSheet`: فیلد جست‌وجو (`downloads_search_field`)، چیپ‌های فیلتر (`downloads_filter_*`)، حالت «نتیجه‌ای نیست»، شمارش عنوان بر اساس نتیجهٔ فیلتر | `LibrarySheets.kt`؛ compile سبز |
+| تغییر نام دانلود وجود نداشت | دیالوگ تغییر نام (`rename_download_button`، `rename_download_field`، `rename_download_confirm`) → `BrowserViewModel.renameDownload()` → `DownloadFileAccess.renamePublishedFile()` (MediaStore `DISPLAY_NAME` یا تغییر نام فایل قدیمی داخل پوشهٔ برنامه)؛ اگر تغییر نام فایل شکست بخورد رکورد دست‌نخورده می‌ماند | `BrowserViewModel.kt`، `DownloadFileAccess.kt`، `MainActivity.kt` |
+| جست‌وجوی نشانک نبود | `engine/BookmarkSearch.kt` (عنوان/نشانی/دسته، حد ۵۰۰ نتیجه) + ۴ تست؛ فیلد جست‌وجو در `BookmarksSheet` (`bookmarks_search_field`) با پیام «نتیجه‌ای نیست» | `BookmarkSearchTest` |
+| رشته‌ها | ۱۴ رشتهٔ دانلود + ۲ رشتهٔ نشانک در `AppStringsExtra` (EN + FA) با getter در `AppStrings` | `AppStrings.kt` |
+| baseline | بازتولید detekt/ktlint طبق رویهٔ مستند؛ پنج ایراد تازهٔ ktlint در `DownloadFileAccess` پیش از بازتولید رفع شدند (ترتیب import، بریس‌های `when`) | `config/detekt/baseline.xml`، `config/ktlint/baseline.xml` |
+
+### اجرای محلی (JDK 21.0.13 · Gradle 9.9.3 · SDK 37.0)
+
+```text
+./gradlew :app:testDebugUnitTest                → BUILD SUCCESSFUL · tests=294 failures=0 errors=0 skipped=0
+./gradlew :app:ktlintCheck :app:detekt          → BUILD SUCCESSFUL (baseline)
+./gradlew :app:lintDebug :app:assembleDebug     → BUILD SUCCESSFUL · 0 Error · app-debug.apk 23,048,988 bytes
+```
+
+### تأیید نشده
+
+- هیچ‌کدام از این UIها روی دستگاه/امولاتور دیده نشده‌اند (محیط بدون امولاتور). تغییر نام فایل در MediaStore فقط در سطح کد و کامپایل تأیید شده، نه روی دستگاه.
+- محل ذخیرهٔ دلخواه با SAF و «باز کردن با» برای دانلودها هنوز پیاده نشده است.

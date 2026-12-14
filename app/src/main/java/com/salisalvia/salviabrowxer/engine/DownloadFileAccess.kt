@@ -1,9 +1,11 @@
 package com.salisalvia.salviabrowxer.engine
 
 import android.content.ContentResolver
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.provider.MediaStore
 import androidx.core.content.FileProvider
 import java.io.File
 
@@ -116,6 +118,74 @@ object DownloadFileAccess {
                 }
             }
         }.getOrDefault(false)
+    }
+
+    /**
+     * Renames the published file behind a download record.
+     *
+     * MediaStore rows are updated through the resolver (this app owns the row it published) and
+     * legacy files are renamed inside this app's download folder. Returns false when the stored
+     * location cannot be renamed, so the caller can keep the old record untouched.
+     */
+    fun renamePublishedFile(
+        context: Context,
+        storedUri: String,
+        newFileName: String,
+    ): Boolean {
+        val target = renameTarget(storedUri, newFileName) ?: return storedUri.isBlank()
+        return runCatching { applyRename(context, target) }.getOrDefault(false)
+    }
+
+    private class RenameTarget(
+        val uri: Uri,
+        val fileName: String,
+    )
+
+    private fun renameTarget(
+        storedUri: String,
+        newFileName: String,
+    ): RenameTarget? {
+        val safeName = newFileName.trim()
+        if (safeName.isBlank() || safeName.contains('/') || safeName.contains('\\')) return null
+        val parsed = runCatching { Uri.parse(storedUri) }.getOrNull() ?: return null
+        return RenameTarget(parsed, safeName)
+    }
+
+    private fun applyRename(
+        context: Context,
+        target: RenameTarget,
+    ): Boolean =
+        when (target.uri.scheme) {
+            ContentResolver.SCHEME_CONTENT -> {
+                if (target.uri.authority == authority(context)) {
+                    renameLegacyFile(context, target)
+                } else {
+                    val values = ContentValues().apply { put(MediaStore.MediaColumns.DISPLAY_NAME, target.fileName) }
+                    context.contentResolver.update(target.uri, values, null, null) > 0
+                }
+            }
+
+            ContentResolver.SCHEME_FILE -> {
+                renameLegacyFile(context, target)
+            }
+
+            else -> {
+                false
+            }
+        }
+
+    private fun renameLegacyFile(
+        context: Context,
+        target: RenameTarget,
+    ): Boolean {
+        val file =
+            if (target.uri.scheme == ContentResolver.SCHEME_CONTENT) {
+                legacyFileFor(context, target.uri) ?: return false
+            } else {
+                File(target.uri.path ?: return false)
+            }
+        if (!file.exists() || !isInsideDownloadFolder(context, file)) return false
+        return file.renameTo(File(file.parentFile, target.fileName))
     }
 
     private fun downloadRoots(context: Context): List<File> =
