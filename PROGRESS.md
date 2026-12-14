@@ -394,3 +394,34 @@ gradle :app:testDebugUnitTest   (پس از افزودن تست‌های characte
 ### تأیید نشده
 
 - همان محدودیت قبلی: بدون دستگاه/امولاتور. مسیر رِیسِیم با intent واقعی روی process-death، rename در MediaStore واقعی، FLAG_SECURE/Recents و چاپ روی سخت‌افزار — اسکریپت کامل در `docs/manual-tests/wave-2.md`.
+
+## Navigation Crash Fix Pass — 2026-12-14 (نوبت ششم، رفع کرش ناوبری از گزارش دستگاه واقعی)
+
+گزارش دستگاه (Xiaomi Redmi Note 14 Pro 4G، APK ریلیز امضادار از artifact همان شاخه): صفحهٔ شروع بالا می‌آمد اما نخستین ناوبری — اینتر در نوار آدرس یا آیکون‌های سریع Google/Aparat/GitHub — برنامه را با `java.lang.ClassCastException: zs cannot be cast to android.widget.FrameLayout` می‌بست.
+
+ریشه‌یابی قطعی با بازتولید mapping ریلیز همان کامیت (R8 9.5.29، خروجی `minifyReleaseWithR8`):
+
+- `zs` → `androidx.swiperefreshlayout.widget.CircleImageView`
+- `w2.f(SourceFile:70)` → `WebViewContainerKt$WebViewContainer$lambda$60$1$0` در خط 585 — دقیقاً `swipe.getChildAt(0) as FrameLayout`
+- بقیهٔ فریم‌ها هم‌خوان: `mb`→`AndroidViewHolder`، `o51`→`LayoutNode`، `hb`/`tl2`→dispatch اسنپ‌شات در onAttachedToWindow — یعنی بلاک update در همان نخستین فریمِ چسباندن interop view اجرا شده و cast روی spinner شکسته است.
+
+علت: SwipeRefreshLayout 1.2.0 در سازندهٔ خود، spinner (CircleImageView) را به‌عنوان فرزند صفر درج می‌کند؛ فریم محتوا همیشه فرزند ۱ است. بلاک update با `getChildAt(0)` فریم را می‌گرفت → همیشه به spinner می‌رسید. صفحهٔ شروع `StartPageScreen` است (بدون WebViewContainer)، پس کرش دقیقاً با اولین خروج از صفحهٔ شروع شلیک می‌شد. باگ از `main` ارث رسیده (ریلیز v2.0.9 هم همین را دارد)؛ تست‌های واحد هرگز WebViewContainer را compose نمی‌کنند و CI سبز مانده بود.
+
+| مورد | تغییر | شاهد |
+|---|---|---|
+| کرش ClassCastException در نخستین ناوبری (P0) | تابع `SwipeRefreshLayout.contentFrame()` — یافتن فریم محتوا با نوع (`filterIsInstance`) به‌جای موقعیت فرزند؛ اگر فریم غایب بود self-heal می‌کند تا بلاک update نه کرش بدهد و نه WebView را بی‌صدا بیندازد | `SwipeRefreshContentFrameTest` (۳ تست Robolectric: spinner=فرزند صفر، حل با نوع، self-heal) |
+| چک‌های cancelled روی PR | گروه concurrency مشترک باعث می‌شد ران pull_request، ران push همان کامیت را لغو کند («2 cancelled» در gh pr checks)؛ گروه per-event شد تا هر دو ران کامل و سبز بمانند | `.github/workflows/build-apk.yml` |
+
+### اجرای محلی (JDK 21.0.13 Temurin · Gradle 9.9.3 · SDK 37.1/36.1)
+
+```text
+:app:ktlintCheck :app:detekt (baseline)  → BUILD SUCCESSFUL (ktlint با rerun کامل بررسی شد؛ baseline نیازی به بازتولید نداشت)
+:app:testDebugUnitTest                   → BUILD SUCCESSFUL · tests=330 failures=0 errors=0 skipped=0 (شامل ۳ تست جدید این پاس)
+:app:lintDebug                           → BUILD SUCCESSFUL · 0 Error / 92 Warning (هیچ هشدار جدیدی از کد این پاس)
+:app:assembleDebug                       → app-debug.apk 25,532,266 bytes
+:app:minifyReleaseWithR8                 → BUILD SUCCESSFUL (خروجی mapping برای ردیابی stack)
+```
+
+### تأیید نشده
+
+- تست دستگاهِ خودِ کرش در این محیط ممکن نیست؛ سناریوی ۱۵ در `docs/manual-tests/wave-2.md` برای گوشی نوشته شد: ناوبری از صفحهٔ شروع با هر دو APK دیباگ/ریلیز + کارکرد pull-to-refresh.
