@@ -151,6 +151,10 @@ data class BrowserTab(
     val canBookmark: Boolean
         get() = !isIncognito
 
+    /** Private tabs never record history; page loads in incognito are not persisted. */
+    val canRecordHistory: Boolean
+        get() = !isIncognito
+
     val totalBlockedOnTab: Int
         get() = blockedAdsCount + blockedTrackersCount
 }

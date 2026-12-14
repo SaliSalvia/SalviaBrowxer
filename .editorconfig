@@ -1,0 +1,6 @@
+root = true
+
+[*.{kt,kts}]
+# Jetpack Compose UI functions conventionally use PascalCase.
+# Keep KtLint's naming rule enabled for ordinary functions, but exempt @Composable declarations.
+ktlint_function_naming_ignore_when_annotated_with = Composable

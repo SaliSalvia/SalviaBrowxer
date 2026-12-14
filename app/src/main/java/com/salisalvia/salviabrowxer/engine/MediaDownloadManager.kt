@@ -634,6 +634,7 @@ class MediaDownloadManager(
      * Single-connection transfer with automatic resume when the server supports ranges, and a
      * clean restart otherwise. Retries transient failures with exponential backoff.
      */
+    @Suppress("LongMethod", "CyclomaticComplexMethod", "ThrowsCount")
     private suspend fun downloadSingleStream(
         downloadId: Long,
         fileName: String,

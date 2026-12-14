@@ -38,7 +38,8 @@ class SalviaApplication : Application() {
     /** Debug-only diagnostics: disk, network and leaked-closeable warnings in logcat. */
     private fun enableStrictMode() {
         StrictMode.setThreadPolicy(
-            StrictMode.ThreadPolicy.Builder()
+            StrictMode.ThreadPolicy
+                .Builder()
                 .detectDiskReads()
                 .detectDiskWrites()
                 .detectNetwork()
@@ -47,7 +48,8 @@ class SalviaApplication : Application() {
                 .build(),
         )
         StrictMode.setVmPolicy(
-            StrictMode.VmPolicy.Builder()
+            StrictMode.VmPolicy
+                .Builder()
                 .detectLeakedClosableObjects()
                 .detectLeakedSqlLiteObjects()
                 .apply {

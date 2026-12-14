@@ -1,11 +1,26 @@
 # SalviaBrowxer — وضعیت پیشرفت (Progress)
 
-**آخرین به‌روزرسانی:** 2026-12-14 (بازبینی و سخت‌سازی PR #52: رفع رِیسِیم بازیابی نشست، ایمنی تغییر نام فایل، محدودهٔ تب‌ها، i18n صوتی، a11y)
-**مبنا:** `2a140f5` · **شاخه:** `freebuff/wave-0-hygiene`
+**آخرین به‌روزرسانی:** 2026-12-14 (بازبینی و سخت‌سازی PR #52: رفع رِیسِیم بازیابی نشست، ایمنی تغییر نام فایل، محدودهٔ تب‌ها، i18n صوتی، a11y؛ سپس ادغام main در برنچ PR و رفع تعارض‌ها)
+**مبنا:** `main@74f1dab` (2.0.9، Kotlin 2.5.0، ktlint 15.0.0) ادغام‌شده در برنچ PR #52
 
 راهنما: ✅ انجام و **تأییدشده با شاهد** · 🟡 ناقص/محدود · ❌ شروع نشده
 
 > قاعده: هر ردیف باید شاهد داشته باشد (دستور اجراشده، CI run یا مسیر تست). «CI سبز جایگزین تست دستگاه نیست.»
+
+---
+
+## بازبینی پایداری 2026-12-10 — آماده‌سازی 2.0.3
+
+| مورد | وضعیت | شاهد / یادداشت |
+|---|---|---|
+| جلوگیری از تعویض هم‌زمان صفحهٔ شروع و خروج فوکوس فیلد جست‌وجو | 🟡 پیاده‌سازی شده؛ تست اجرا نشده | `StartPageScreen.kt`: پاک‌کردن فوکوس، انتظار برای فریم بعدی Compose با `withFrameNanos` و سپس `onNavigate`؛ در زمان درخواست، ارسال تکراری مسدود می‌شود. |
+| تست واحد گیت فریم ناوبری | 🟡 افزوده شده؛ اجرا نشده | `StartPageNavigationFrameTest.kt`: بررسی می‌کند callback پیش از فریم بعدی اجرا نشود. |
+| نسخهٔ برنامه | 🟡 آماده‌سازی | `app/build.gradle.kts`: `versionName=2.0.3` و `versionCode=5`. |
+| هم‌ترازی SDK در CI با `compileSdk 37` | 🟡 پیکربندی اصلاح شد؛ CI اجرا نشده | Workflow اکنون Android SDK Platform 37.0 را با نام بستهٔ درست `platforms;android-37.0` نصب می‌کند و alias سازگار `android-37` را برای resolverهای major-only می‌سازد؛ Target SDK پروژه 36 باقی مانده است. |
+| نگهداری R8 mapping برای عیب‌یابی Release | 🟡 پیکربندی افزوده شد؛ CI اجرا نشده | `build-apk.yml`: فایل `mapping.txt` به‌صورت Artifact مجزا، با ماندگاری ۹۰ روز آپلود می‌شود و در فایل APK یا Release عمومی قرار نمی‌گیرد. |
+| اجرای تست و بیلد محلی | ❌ مسدود | `./gradlew :app:testDebugUnitTest --no-daemon --console=plain` شروع نشد؛ Wrapper نتوانست `services.gradle.org` را resolve کند (`UnknownHostException`). در این محیط Android SDK نیز تنظیم/نصب نشده است. هیچ ادعایی دربارهٔ تست سبز، Lint یا APK تولیدشده وجود ندارد. |
+
+**محدودیت تأیید:** تغییر فریمی، فرضیهٔ چرخه‌عمر Compose را هدف می‌گیرد؛ تا اجرای تست روی دستگاه واقعی و تکرار هر دو مسیر Search و دکمهٔ ارسال، رفع قطعی کرش تأییدشده محسوب نمی‌شود.
 
 ---
 
@@ -28,7 +43,21 @@
 | به‌روزرسانی OkHttp و Compose BOM | ❌ | PR جدا؛ ارتقای major بدون تأیید رفتار و تست دستگاه پذیرفته نیست |
 | Characterization tests | 🟡 | موجود: `TabRetentionPolicyTest`، `MseNetworkAttributionPolicyTest`، `DirectDownloadRequestPolicyTest`، `DownloadRecoveryPolicyTest`، `WebPermissionPolicyTest`، `BrowserEnginesTest` (OAuth redirect). **افزوده:** `HistoryRetentionCharacterizationTest` (سقف ۳۰۰ + ترتیب newest-first) و `UserAgentCharacterizationTest` (بدون `; wv)` و بدون `Version/4.0`). شکاف باقی: گارد Incognito→History/Bookmark فقط در کد است و تست ندارد |
 
-### آخرین اجرای محلی (2026-12-04)
+### آخرین اجرای محلی (2026-12-09، نسخه 2.0.2 / versionCode 4)
+
+```text
+./gradlew :app:assembleDebug :app:testDebugUnitTest :app:detekt :app:ktlintCheck
+  → BUILD SUCCESSFUL (exit 0)
+
+KEYSTORE_PATH=<keystore موقت تست> ./gradlew :app:assembleRelease :app:lintDebug
+  → BUILD SUCCESSFUL in 5m 15s (exit 0)
+  → app/build/outputs/apk/release/app-release.apk (3,589,995 bytes، R8 فعال)
+  → lint severity="Error" count = 0 · warnings = 88
+```
+
+> یادداشت: keystore واقعی upload در محیط محلی نبود؛ برای بررسی مسیر release یک keystore موقت در `/tmp` ساخته شد و در مخزن قرار نگرفت. امضای ریلیز واقعی در CI با secretها انجام می‌شود.
+
+### اجرای پیشین (2026-12-04)
 
 ```text
 ./gradlew --version
@@ -125,8 +154,8 @@ gradle :app:testDebugUnitTest   (پس از افزودن تست‌های characte
 
 | مورد | وضعیت | شاهد |
 |---|---|---|
-| پوشه‌های Bookmark (tree) | ✅ | `BookmarkEntity.parentId/isFolder`; `BookmarkDao.getRootBookmarks/getBookmarksInFolder`; `BrowserRepository.createBookmarkFolder()`; migration v7→v8; compile+tests green |
-| Bookmark import/export (Netscape/JSON) + جست‌وجو | ✅ (کد) | `BookmarkIo` (export/parse Netscape با پوشه، JSON lossless، HTML escaping، `buildTree` برای ردیف‌های Room) + 10 تست؛ دکمه‌های import/export در `BookmarksSheet` با SAF (`CreateDocument`/`OpenDocument`) و درون‌ریزی سلسله‌مراتبی پوشه‌ها؛ جست‌وجوی نشانک با `BookmarkSearch` (عنوان/نشانی/دسته، ۴ تست) و فیلد جست‌وجو (testTag `bookmarks_search_field`) · **روی دستگاه دیده نشده** |
+| پوشه‌های Bookmark (tree) | ✅ | `BookmarkEntity.parentId/isFolder`; `BookmarkDao.getRootBookmarks/getBookmarksInFolder`; `BrowserRepository.createBookmarkFolder()`; migration v7→v8؛ `BookmarkFolders` (childrenOf/folderPath/bookmarkCount بدون نوع Android) + ۶ تست؛ `BookmarksSheet` پوشه‌ها را با breadcrumb و دکمهٔ بازگشت نشان می‌دهد (پس از ادغام main)؛ compile+tests green |
+| Bookmark import/export (Netscape/JSON) + جست‌وجو | ✅ (کد) | `BookmarkIo` (export/parse Netscape با پوشه، JSON lossless، HTML escaping، `buildTree` برای ردیف‌های Room) + ۱۰ تست؛ دکمه‌های import/export در `BookmarksSheet` با SAF (`CreateDocument`/`OpenDocument`) و درون‌ریزی سلسله‌مراتبی پوشه‌ها؛ جست‌وجوی آفلاین همهٔ پوشه‌ها با `BookmarkSearch` (عنوان/نشانی/دسته، Locale.ROOT، ۴ تست) در فیلد جست‌وجو (testTag `bookmarks_search_field`) · **روی دستگاه دیده نشده** |
 | History: گروه‌بندی روز، حذف بازه‌ای، جست‌وجو | ✅ | `HistoryGrouping` (گروه‌بندی روزانهٔ timezone-aware، Today/Yesterday، جست‌وجو، topHosts، range) + 8 تست؛ `HistorySheet` اکنون با فیلد جست‌وجو (testTag `history_search_field`) و سرفصل‌های روز (امروز/دیروز/تاریخ) نمایش می‌دهد · حذف بازه‌ای در UI ❌ |
 | Reading list + offline pages (`saveWebArchive`) | ❌ | |
 | Downloads UI کامل (filter/search/rename/open-with/SAF) | ✅ (کد) | `DownloadListFilter` (فیلتر وضعیت + جست‌وجو، ۷ تست)؛ `DownloadsSheet` با فیلد جست‌وجو (testTag `downloads_search_field`)، چیپ‌های فیلتر (`downloads_filter_*`) و تغییر نام با دیالوگ (`rename_download_button`)؛ `DownloadFileAccess.renamePublishedFile` نام فایل منتشرشده را در MediaStore یا پوشهٔ خود برنامه تغییر می‌دهد و رکورد فقط در صورت موفقیت عوض می‌شود · باز کردن با برنامهٔ دیگر و اشتراک‌گذاری از قبل بود؛ محل ذخیرهٔ SAF ❌ · **روی دستگاه دیده نشده** |

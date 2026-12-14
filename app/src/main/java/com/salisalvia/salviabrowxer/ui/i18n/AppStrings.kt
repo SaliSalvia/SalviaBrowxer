@@ -82,6 +82,7 @@ data class AppStrings(
     val blockedCountFormat: String,
     val tabActiveLabel: String,
     val tabHibernatedLabel: String,
+    val tabRecentlyClosedTitle: String,
     // Media Downloader Sheet
     val mediaDetectorTitle: String,
     val mediaDetectorSubtitle: String,
@@ -240,7 +241,6 @@ data class AppStrings(
     val settingsDefaultBrowserButton: String,
     val settingsDefaultBrowserActive: String,
     val menuPrintPage: String,
-    val recentlyClosedTitle: String,
     val clearRecentlyClosedDesc: String,
     val closeOtherTabsDesc: String,
     // SSL Warning Dialog
@@ -327,7 +327,6 @@ data class AppStrings(
     val toastVoiceSearchUnavailable: String get() = extra.toastVoiceSearchUnavailable
     val toastAlreadyDefaultBrowser: String get() = extra.toastAlreadyDefaultBrowser
     val toastDefaultBrowserUnsupported: String get() = extra.toastDefaultBrowserUnsupported
-    val bookmarkSearchHint: String get() = extra.bookmarkSearchHint
     val bookmarksNoMatchTitle: String get() = extra.bookmarksNoMatchTitle
     val httpAuthTitleFormat: String get() = extra.httpAuthTitleFormat
     val httpAuthUsername: String get() = extra.httpAuthUsername
@@ -344,6 +343,9 @@ data class AppStrings(
     val startProtectionActive: String get() = extra.startProtectionActive
     val bookmarksEmptyTitle: String get() = extra.bookmarksEmptyTitle
     val bookmarksEmptySubtitle: String get() = extra.bookmarksEmptySubtitle
+    val bookmarksSearchPlaceholder: String get() = extra.bookmarksSearchPlaceholder
+    val bookmarksFolderBackAction: String get() = extra.bookmarksFolderBackAction
+    val bookmarksFolderItemsFormat: String get() = extra.bookmarksFolderItemsFormat
 
     // Wave 2 — omnibox suggestions
     val omniboxHistoryDesc: String get() = extra.omniboxHistoryDesc
@@ -359,6 +361,14 @@ data class AppStrings(
     val toastBookmarksImportedFormat: String get() = extra.toastBookmarksImportedFormat
     val toastBookmarksExported: String get() = extra.toastBookmarksExported
     val toastLibraryIoFailed: String get() = extra.toastLibraryIoFailed
+    val webPermissionTitle: String get() = extra.webPermissionTitle
+    val webPermissionBodyFormat: String get() = extra.webPermissionBodyFormat
+    val webPermissionCamera: String get() = extra.webPermissionCamera
+    val webPermissionMicrophone: String get() = extra.webPermissionMicrophone
+    val webPermissionCameraMicrophone: String get() = extra.webPermissionCameraMicrophone
+    val webPermissionLocation: String get() = extra.webPermissionLocation
+    val webPermissionAllow: String get() = extra.webPermissionAllow
+    val webPermissionDeny: String get() = extra.webPermissionDeny
 
     fun devToolsTabLabel(tab: DevToolsTab): String =
         when (tab) {
@@ -395,13 +405,37 @@ data class AppStrings(
             ext.name
         } else {
             when (ext.id) {
-                "ext_dark_reader_pro" -> if (isPersian) "Dark Reader Pro (حالت شب هوشمند)" else "Dark Reader Pro (Smart Night Mode)"
-                "ext_ublock_script_shield" -> if (isPersian) "uBlock Script Shield (محافظ پاپ‌آپ و ضد تبلیغ)" else "uBlock Script Shield (Popup & Ad Shield)"
-                "ext_video_ad_skipper" -> if (isPersian) "Video Ad Auto-Skipper (رد خودکار تبلیغ ویدیویی)" else "Video Ad Auto-Skipper"
-                "ext_force_copy" -> if (isPersian) "Force Copy & Context Menu (آزادسازی کپی متن)" else "Force Copy & Context Menu"
-                "ext_video_speed" -> if (isPersian) "Video Speed Controller (کنترلر سرعت پخش)" else "Video Speed Controller"
-                "ext_json_prettifier" -> if (isPersian) "JSON Formatter Pro (نمایشگر زیبای JSON)" else "JSON Formatter Pro"
-                else -> ext.name
+                "ext_dark_reader_pro" -> {
+                    if (isPersian) "Dark Reader Pro (حالت شب هوشمند)" else "Dark Reader Pro (Smart Night Mode)"
+                }
+
+                "ext_ublock_script_shield" -> {
+                    if (isPersian) {
+                        "uBlock Script Shield (محافظ پاپ‌آپ و ضد تبلیغ)"
+                    } else {
+                        "uBlock Script Shield (Popup & Ad Shield)"
+                    }
+                }
+
+                "ext_video_ad_skipper" -> {
+                    if (isPersian) "Video Ad Auto-Skipper (رد خودکار تبلیغ ویدیویی)" else "Video Ad Auto-Skipper"
+                }
+
+                "ext_force_copy" -> {
+                    if (isPersian) "Force Copy & Context Menu (آزادسازی کپی متن)" else "Force Copy & Context Menu"
+                }
+
+                "ext_video_speed" -> {
+                    if (isPersian) "Video Speed Controller (کنترلر سرعت پخش)" else "Video Speed Controller"
+                }
+
+                "ext_json_prettifier" -> {
+                    if (isPersian) "JSON Formatter Pro (نمایشگر زیبای JSON)" else "JSON Formatter Pro"
+                }
+
+                else -> {
+                    ext.name
+                }
             }
         }
 
@@ -515,6 +549,9 @@ data class AppStringsExtra(
     val startProtectionActive: String,
     val bookmarksEmptyTitle: String,
     val bookmarksEmptySubtitle: String,
+    val bookmarksSearchPlaceholder: String,
+    val bookmarksFolderBackAction: String,
+    val bookmarksFolderItemsFormat: String,
     // Wave 2 — omnibox suggestions
     val omniboxHistoryDesc: String,
     val omniboxBookmarkDesc: String,
@@ -554,8 +591,15 @@ data class AppStringsExtra(
     val toastVoiceSearchUnavailable: String,
     val toastAlreadyDefaultBrowser: String,
     val toastDefaultBrowserUnsupported: String,
-    val bookmarkSearchHint: String,
     val bookmarksNoMatchTitle: String,
+    val webPermissionTitle: String,
+    val webPermissionBodyFormat: String,
+    val webPermissionCamera: String,
+    val webPermissionMicrophone: String,
+    val webPermissionCameraMicrophone: String,
+    val webPermissionLocation: String,
+    val webPermissionAllow: String,
+    val webPermissionDeny: String,
 )
 
 val EnglishStrings =
@@ -627,12 +671,15 @@ val EnglishStrings =
         blockedCountFormat = "%d blocked",
         tabActiveLabel = "Active",
         tabHibernatedLabel = "Low RAM",
+        tabRecentlyClosedTitle = "Recently closed",
         mediaDetectorTitle = "Smart Video & Media Detector",
         mediaDetectorSubtitle = "Auto-filters pre-roll ads • Main page video prioritized",
         rescanMediaDesc = "Rescan media",
         closeDesc = "Close",
         noMediaTitle = "No main video detected on this page yet",
-        noMediaBody = "Start playing the video on the page; the floating bubble lights up as soon as MP4, HLS, or DASH streams are captured while short ad clips are filtered out.",
+        noMediaBody =
+            "Start playing the video on the page; the floating bubble lights up as soon as " +
+                "MP4, HLS, or DASH streams are captured while short ad clips are filtered out.",
         deepRescanButton = "Deep Rescan Page",
         mainVideoBadge = "Main Page Video",
         selectQualityLabel = "Select Download Quality:",
@@ -641,7 +688,9 @@ val EnglishStrings =
         downloadWithQualityFormat = "Download (%s)",
         unknownSize = "Unknown",
         qualitiesCountFormat = "%d qualities",
-        mseReferenceNotice = "This player exposes a browser-managed MSE/blob reference, not a direct media URL. Download is unavailable for this item.",
+        mseReferenceNotice =
+            "This player exposes a browser-managed MSE/blob reference, not a direct media URL. " +
+                "Download is unavailable for this item.",
         liveMediaReferenceNotice = "A live media reference was detected. Live-stream capture is not supported by this download path yet.",
         unavailableMediaSourceNotice = "A downloadable HTTP(S) media source could not be verified for this item.",
         extensionsTitle = "Extensions (Add-ons)",
@@ -778,7 +827,6 @@ val EnglishStrings =
         settingsDefaultBrowserButton = "Set as default",
         settingsDefaultBrowserActive = "Already the default browser",
         menuPrintPage = "Print / Save as PDF",
-        recentlyClosedTitle = "Recently closed",
         clearRecentlyClosedDesc = "Clear recently closed tabs",
         closeOtherTabsDesc = "Close other tabs",
         sslDialogIconDesc = "SSL Security Warning",
@@ -830,7 +878,9 @@ val EnglishStrings =
                 externalAppOpen = "Open",
                 externalAppFailed = "No app can open this link",
                 toastLinkCopied = "Link copied",
-                extAllSitesWarning = "This script will run on every website you visit and can read and change their content, including signed-in pages. Only install code you trust, or restrict the match pattern.",
+                extAllSitesWarning =
+                    "This script will run on every website you visit and can read and change their content, " +
+                        "including signed-in pages. Only install code you trust, or restrict the match pattern.",
                 toastNotificationsDenied = "Notifications are off: download progress will only show inside the app",
                 toastOpenFileFailed = "No app can open this file",
                 toastPopupBlocked = "Popup blocked: a direct user gesture is required.",
@@ -851,6 +901,9 @@ val EnglishStrings =
                 startProtectionActive = "Active",
                 bookmarksEmptyTitle = "No bookmarks yet",
                 bookmarksEmptySubtitle = "Bookmark important pages to keep them close.",
+                bookmarksSearchPlaceholder = "Search bookmarks",
+                bookmarksFolderBackAction = "Back",
+                bookmarksFolderItemsFormat = "%d items",
                 omniboxHistoryDesc = "From history",
                 omniboxBookmarkDesc = "Bookmark",
                 omniboxOpenTabDesc = "Open tab",
@@ -888,8 +941,17 @@ val EnglishStrings =
                 toastVoiceSearchUnavailable = "Voice search is not available on this device.",
                 toastAlreadyDefaultBrowser = "SalviaBrowxer is already your default browser.",
                 toastDefaultBrowserUnsupported = "Default browser role requires Android 10 or later.",
-                bookmarkSearchHint = "Search bookmarks",
                 bookmarksNoMatchTitle = "No bookmark matches this search",
+                webPermissionTitle = "Website permission request",
+                webPermissionBodyFormat =
+                    "%1\$s access is requested by %2\$s. " +
+                        "Continue only if you trust this site.",
+                webPermissionCamera = "Camera",
+                webPermissionMicrophone = "Microphone",
+                webPermissionCameraMicrophone = "Camera and microphone",
+                webPermissionLocation = "Location",
+                webPermissionAllow = "Allow",
+                webPermissionDeny = "Deny",
             ),
     )
 
@@ -962,12 +1024,15 @@ val PersianStrings =
         blockedCountFormat = "%d مسدود",
         tabActiveLabel = "فعال",
         tabHibernatedLabel = "کم‌مصرف",
+        tabRecentlyClosedTitle = "به‌تازگی بسته‌شده",
         mediaDetectorTitle = "تشخیص هوشمند ویدیو و مدیا",
         mediaDetectorSubtitle = "فیلتر خودکار کلیپ‌های تبلیغاتی پیش از ویدیو • اولویت با ویدیو اصلی",
         rescanMediaDesc = "اسکن مجدد مدیا",
         closeDesc = "بستن",
         noMediaTitle = "هنوز ویدیوی اصلی در این صفحه شناسایی نشده است",
-        noMediaBody = "پخش ویدیو را در صفحه شروع کنید؛ حباب دانلود به محض تشخیص استریم (MP4 / HLS / DASH) روشن می‌شود و کلیپ‌های تبلیغاتی کوتاه نادیده گرفته می‌شوند.",
+        noMediaBody =
+            "پخش ویدیو را در صفحه شروع کنید؛ حباب دانلود به محض تشخیص استریم (MP4 / HLS / DASH) " +
+                "روشن می‌شود و کلیپ‌های تبلیغاتی کوتاه نادیده گرفته می‌شوند.",
         deepRescanButton = "اسکن عمیق مجدد صفحه",
         mainVideoBadge = "ویدیو اصلی صفحه",
         selectQualityLabel = "انتخاب کیفیت دانلود:",
@@ -976,7 +1041,9 @@ val PersianStrings =
         downloadWithQualityFormat = "دانلود (%s)",
         unknownSize = "نامشخص",
         qualitiesCountFormat = "%d کیفیت",
-        mseReferenceNotice = "این پخش‌کننده فقط یک ارجاع داخلی MSE/Blob ارائه کرده و نشانی مستقیم فایل در دسترس نیست؛ دانلود این مورد ممکن نیست.",
+        mseReferenceNotice =
+            "این پخش‌کننده فقط یک ارجاع داخلی MSE/Blob ارائه کرده و نشانی مستقیم فایل در دسترس نیست؛ " +
+                "دانلود این مورد ممکن نیست.",
         liveMediaReferenceNotice = "ارجاع به جریان زنده شناسایی شد؛ دریافت جریان زنده در مسیر دانلود فعلی پشتیبانی نمی‌شود.",
         unavailableMediaSourceNotice = "نشانی قابل‌تأیید HTTP(S) برای دانلود این مدیا در دسترس نیست.",
         extensionsTitle = "افزونه‌ها (Add-ons)",
@@ -1113,7 +1180,6 @@ val PersianStrings =
         settingsDefaultBrowserButton = "تنظیم به‌عنوان پیش‌فرض",
         settingsDefaultBrowserActive = "هم‌اکنون مرورگر پیش‌فرض است",
         menuPrintPage = "چاپ / ذخیره به‌صورت PDF",
-        recentlyClosedTitle = "اخیراً بسته‌شده",
         clearRecentlyClosedDesc = "پاک کردن تب‌های اخیراً بسته‌شده",
         closeOtherTabsDesc = "بستن تب‌های دیگر",
         sslDialogIconDesc = "هشدار امنیتی گواهی SSL",
@@ -1165,7 +1231,11 @@ val PersianStrings =
                 externalAppOpen = "باز کردن",
                 externalAppFailed = "هیچ برنامه‌ای قادر به باز کردن این پیوند نیست",
                 toastLinkCopied = "پیوند کپی شد",
-                extAllSitesWarning = "این اسکریپت روی همه وب‌سایت‌هایی که باز می‌کنید اجرا می‌شود و می‌تواند محتوای آن‌ها (حتی صفحات واردشده به حساب) را بخواند و تغییر دهد. فقط کدی را نصب کنید که به آن اعتماد دارید، یا الگوی تطبیق را محدود کنید.",
+                extAllSitesWarning =
+                    "این اسکریپت روی همه وب‌سایت‌هایی که باز می‌کنید اجرا می‌شود و می‌تواند محتوای آن‌ها " +
+                        "(حتی صفحات واردشده به حساب) را بخواند و تغییر دهد. " +
+                        "فقط کدی را نصب کنید که به آن اعتماد دارید، " +
+                        "یا الگوی تطبیق را محدود کنید.",
                 toastNotificationsDenied = "اعلان‌ها خاموش است؛ پیشرفت دانلود فقط داخل برنامه نمایش داده می‌شود",
                 toastOpenFileFailed = "هیچ برنامه‌ای قادر به باز کردن این فایل نیست",
                 toastPopupBlocked = "پنجره پاپ‌آپ مسدود شد: نیاز به اقدام مستقیم کاربر است.",
@@ -1186,6 +1256,9 @@ val PersianStrings =
                 startProtectionActive = "فعال",
                 bookmarksEmptyTitle = "هنوز نشانکی نداری",
                 bookmarksEmptySubtitle = "صفحه‌های مهم را نشانک کن تا همیشه دم دست باشند.",
+                bookmarksSearchPlaceholder = "جست‌وجو در نشانک‌ها",
+                bookmarksFolderBackAction = "بازگشت",
+                bookmarksFolderItemsFormat = "%d مورد",
                 omniboxHistoryDesc = "از تاریخچه",
                 omniboxBookmarkDesc = "نشانک",
                 omniboxOpenTabDesc = "تب باز",
@@ -1223,8 +1296,17 @@ val PersianStrings =
                 toastVoiceSearchUnavailable = "جست‌وجوی صوتی در این دستگاه در دسترس نیست.",
                 toastAlreadyDefaultBrowser = "سالویا براوزر پیش‌فرض شماست.",
                 toastDefaultBrowserUnsupported = "نقش مرورگر پیش‌فرض نیاز به اندروید ۱۰ یا بالاتر دارد.",
-                bookmarkSearchHint = "جست‌وجو در نشانک‌ها",
                 bookmarksNoMatchTitle = "نشانکی با این جست‌وجو پیدا نشد",
+                webPermissionTitle = "درخواست دسترسی وب‌سایت",
+                webPermissionBodyFormat =
+                    "وب‌سایت %2\$s درخواست دسترسی به %1\$s را دارد." +
+                        " فقط در صورت اعتماد به این وب‌سایت ادامه دهید.",
+                webPermissionCamera = "دوربین",
+                webPermissionMicrophone = "میکروفون",
+                webPermissionCameraMicrophone = "دوربین و میکروفون",
+                webPermissionLocation = "موقعیت مکانی",
+                webPermissionAllow = "اجازه دادن",
+                webPermissionDeny = "رد کردن",
             ),
     )
 

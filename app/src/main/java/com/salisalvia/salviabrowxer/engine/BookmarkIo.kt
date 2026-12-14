@@ -69,7 +69,13 @@ object BookmarkIo {
     /** Number of real bookmarks (folders excluded) in an imported/exported tree. */
     fun countBookmarks(nodes: List<BookmarkNode>): Int =
         nodes.sumOf { node ->
-            if (node.isFolder) countBookmarks(node.children) else if (node.url.isBlank()) 0 else 1
+            if (node.isFolder) {
+                countBookmarks(node.children)
+            } else if (node.url.isBlank()) {
+                0
+            } else {
+                1
+            }
         }
 
     // --- Netscape HTML -----------------------------------------------------

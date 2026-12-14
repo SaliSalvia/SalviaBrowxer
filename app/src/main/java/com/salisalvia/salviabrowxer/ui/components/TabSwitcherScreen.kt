@@ -310,7 +310,7 @@ fun TabSwitcherScreen(
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Text(
-                            text = s.recentlyClosedTitle,
+                            text = s.tabRecentlyClosedTitle,
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.weight(1f),
