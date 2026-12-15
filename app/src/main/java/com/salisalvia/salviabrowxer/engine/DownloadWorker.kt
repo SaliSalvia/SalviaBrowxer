@@ -10,7 +10,9 @@ import com.salisalvia.salviabrowxer.data.local.DownloadEntity
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.collect
@@ -51,8 +53,10 @@ class DownloadWorker(
                     applicationContext,
                     desktopMode = download.isDesktopMode,
                 )
+            // A supervisor child: a notification/collector failure (for example a rejected
+            // foreground update) must never cancel the download itself.
             val progressJob =
-                CoroutineScope(currentCoroutineContext()).launch {
+                CoroutineScope(SupervisorJob(currentCoroutineContext()[Job]) + Dispatchers.Default).launch {
                     // Throttled: Room emits on every progress write, but the notification is only
                     // refreshed when the visible state changes, at most once per second.
                     var lastUpdateAt = 0L
@@ -67,7 +71,7 @@ class DownloadWorker(
                                 lastUpdateAt = now
                                 lastStatus = latest.status
                                 lastPercent = percent
-                                setForeground(createForegroundInfo(latest))
+                                runCatching { setForeground(createForegroundInfo(latest)) }
                             }
                         }
                     }

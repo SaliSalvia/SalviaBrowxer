@@ -200,8 +200,8 @@ interface DownloadDao {
         localUri: String,
     )
 
-    @Query("DELETE FROM downloads WHERE status IN ('COMPLETED', 'FAILED', 'CANCELLED')")
-    suspend fun clearFinished()
+    @Query("SELECT * FROM downloads WHERE status IN ('COMPLETED', 'FAILED', 'CANCELLED')")
+    suspend fun getFinished(): List<DownloadEntity>
 }
 
 @Dao

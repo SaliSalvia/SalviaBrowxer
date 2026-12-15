@@ -307,6 +307,10 @@ data class AppStrings(
     val settingsDefaultBrowserTitle: String get() = extra.settingsDefaultBrowserTitle
     val settingsDefaultBrowserSub: String get() = extra.settingsDefaultBrowserSub
     val tabPinDesc: String get() = extra.tabPinDesc
+    val clearAllDataConfirmTitle: String get() = extra.clearAllDataConfirmTitle
+    val clearAllDataConfirmBody: String get() = extra.clearAllDataConfirmBody
+    val clearAllDataConfirmAction: String get() = extra.clearAllDataConfirmAction
+    val toastDownloadsCleared: String get() = extra.toastDownloadsCleared
     val tabUnpinDesc: String get() = extra.tabUnpinDesc
     val tabDuplicateDesc: String get() = extra.tabDuplicateDesc
     val downloadsSearchHint: String get() = extra.downloadsSearchHint
@@ -600,6 +604,10 @@ data class AppStringsExtra(
     val webPermissionLocation: String,
     val webPermissionAllow: String,
     val webPermissionDeny: String,
+    val clearAllDataConfirmTitle: String,
+    val clearAllDataConfirmBody: String,
+    val clearAllDataConfirmAction: String,
+    val toastDownloadsCleared: String,
 )
 
 val EnglishStrings =
@@ -952,6 +960,12 @@ val EnglishStrings =
                 webPermissionLocation = "Location",
                 webPermissionAllow = "Allow",
                 webPermissionDeny = "Deny",
+                clearAllDataConfirmTitle = "Clear all browsing data?",
+                clearAllDataConfirmBody =
+                    "History, cookies, cache and saved site permissions will be deleted. " +
+                        "This cannot be undone.",
+                clearAllDataConfirmAction = "Clear data",
+                toastDownloadsCleared = "Finished downloads cleared",
             ),
     )
 
@@ -1307,6 +1321,12 @@ val PersianStrings =
                 webPermissionLocation = "موقعیت مکانی",
                 webPermissionAllow = "اجازه دادن",
                 webPermissionDeny = "رد کردن",
+                clearAllDataConfirmTitle = "همه داده‌های مرور پاک شوند؟",
+                clearAllDataConfirmBody =
+                    "تاریخچه، کوکی‌ها، کش و مجوزهای ذخیره‌شدهٔ سایت‌ها حذف می‌شوند. " +
+                        "این کار برگشت‌پذیر نیست.",
+                clearAllDataConfirmAction = "پاک کردن داده‌ها",
+                toastDownloadsCleared = "دانلودهای پایان‌یافته پاک شدند",
             ),
     )
 

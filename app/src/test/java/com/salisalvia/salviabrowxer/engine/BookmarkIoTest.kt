@@ -151,6 +151,24 @@ class BookmarkIoTest {
     }
 
     @Test
+    fun `buildTree breaks cyclic parent links without dropping bookmarks`() {
+        val rows =
+            listOf(
+                FlatBookmark(id = 1, title = "A", url = "", isFolder = true, parentId = 2),
+                FlatBookmark(id = 2, title = "B", url = "", isFolder = true, parentId = 1),
+                FlatBookmark(id = 3, title = "Leaf", url = "https://leaf.test", parentId = 2),
+            )
+        val tree = BookmarkIo.buildTree(rows)
+        assertEquals(1, tree.size)
+        val folder = tree.single()
+        assertTrue(folder.isFolder)
+        val inner = folder.children.single()
+        assertEquals("B", inner.title)
+        assertEquals("https://leaf.test", inner.children.single().url)
+        assertEquals(1, BookmarkIo.countBookmarks(tree))
+    }
+
+    @Test
     fun `html escaping round-trips`() {
         val value = "<a href=\"x\">&'"
         assertEquals(value, BookmarkIo.unescapeHtml(BookmarkIo.escapeHtml(value)))

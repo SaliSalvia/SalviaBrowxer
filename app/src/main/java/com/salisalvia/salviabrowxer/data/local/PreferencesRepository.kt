@@ -5,11 +5,14 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
+import java.io.IOException
 
 private val Context.browserDataStore: DataStore<Preferences> by preferencesDataStore(name = "nava_browser_prefs")
 
@@ -95,8 +98,15 @@ class PreferencesRepository(
         val LIFETIME_TRACKERS = longPreferencesKey("lifetime_trackers_blocked")
     }
 
+    // A corrupt or unreadable preferences file must not kill the stream: fall back to
+    // defaults so the UI still starts and later writes can repair the file.
+    private val preferencesFlow: Flow<Preferences> =
+        context.browserDataStore.data.catch { error ->
+            if (error is IOException) emit(emptyPreferences()) else throw error
+        }
+
     val settingsFlow: Flow<BrowserSettings> =
-        context.browserDataStore.data.map { prefs ->
+        preferencesFlow.map { prefs ->
             val engine =
                 prefs[Keys.SEARCH_ENGINE]?.let { name ->
                     SearchEngine.entries.firstOrNull { it.name == name }

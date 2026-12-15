@@ -38,6 +38,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -50,6 +51,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.salisalvia.salviabrowxer.data.local.AppLanguage
 import com.salisalvia.salviabrowxer.data.local.ThemePreference
@@ -194,6 +198,22 @@ fun SalviaBrowserApp(viewModel: BrowserViewModel) {
     // FLAG_SECURE blocks screenshots and recents thumbnails while a private tab is in front, and
     // API 33+ can additionally suppress the task snapshot.
     val hostActivity = context.findActivity()
+    // The default-browser role changes in system UI outside this process, so re-read it every
+    // time the app resumes instead of only when this composition first runs.
+    var isDefaultBrowser by remember(hostActivity) {
+        mutableStateOf(hostActivity?.let { viewModel.isDefaultBrowser(it) } == true)
+    }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, hostActivity) {
+        val observer =
+            LifecycleEventObserver { _, event ->
+                if (event == Lifecycle.Event.ON_RESUME) {
+                    isDefaultBrowser = hostActivity?.let { viewModel.isDefaultBrowser(it) } == true
+                }
+            }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     LaunchedEffect(
         activeTab.isIncognito,
         settings.incognitoSecureScreen,
@@ -408,7 +428,6 @@ fun SalviaBrowserApp(viewModel: BrowserViewModel) {
                                 onHome = { viewModel.goHomeActiveTab() },
                                 onOpenExtensions = { viewModel.openSheet(ActiveSheet.EXTENSIONS) },
                                 onOpenTabSwitcher = { viewModel.openSheet(ActiveSheet.TABS) },
-                                onOpenDevTools = { viewModel.openSheet(ActiveSheet.DEVTOOLS) },
                             )
                         },
                     ) { innerPadding ->
@@ -611,7 +630,7 @@ fun SalviaBrowserApp(viewModel: BrowserViewModel) {
                                 onRequestDefaultBrowser = {
                                     hostActivity?.let { viewModel.requestDefaultBrowserRole(it) }
                                 },
-                                isDefaultBrowser = hostActivity?.let { viewModel.isDefaultBrowser(it) } == true,
+                                isDefaultBrowser = isDefaultBrowser,
                                 onClearAllBrowsingData = { viewModel.clearAllBrowsingData() },
                                 onDismiss = { viewModel.closeSheet() },
                             )

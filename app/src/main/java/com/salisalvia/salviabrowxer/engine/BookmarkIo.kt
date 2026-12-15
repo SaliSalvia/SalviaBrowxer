@@ -44,10 +44,28 @@ object BookmarkIo {
      */
     fun buildTree(items: List<FlatBookmark>): List<BookmarkNode> {
         val knownIds = items.mapTo(HashSet()) { it.id }
-        val byParent =
-            items.groupBy { item ->
-                if (item.parentId != null && item.parentId in knownIds && item.parentId != item.id) item.parentId else null
+        // Effective parent of each row: unknown parents and self-parents fall back to the root.
+        val parentOf =
+            items
+                .associate { item ->
+                    val parent = item.parentId
+                    item.id to if (parent != null && parent in knownIds && parent != item.id) parent else null
+                }.toMutableMap()
+        // Break longer cycles (A -> B -> A) at the row where the loop closes, so every bookmark
+        // still reaches the exported tree exactly once instead of vanishing from the export.
+        for (item in items) {
+            val seen = HashSet<Long>()
+            seen.add(item.id)
+            var current = parentOf[item.id]
+            while (current != null) {
+                if (!seen.add(current)) {
+                    parentOf[item.id] = null
+                    break
+                }
+                current = parentOf[current]
             }
+        }
+        val byParent = items.groupBy { item -> parentOf[item.id] }
 
         fun childrenOf(parentId: Long?): List<BookmarkNode> =
             byParent[parentId].orEmpty().map { item ->
