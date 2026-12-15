@@ -6,6 +6,19 @@
 
 ---
 
+## 📥 دانلود
+
+<table>
+<thead>
+<tr><th>سیستم‌عامل</th><th>دانلود</th></tr>
+</thead>
+<tbody>
+<tr><td>اندروید</td><td><a href="https://github.com/SaliSalvia/SalviaBrowxer/releases/latest/download/SalviaBrowxer-release.apk"><img src="https://img.shields.io/badge/APK-SalviaBrowxer-1a7f37?logo=android&logoColor=white" alt="SalviaBrowxer APK"></a></td></tr>
+</tbody>
+</table>
+
+فایل بالا با کلید امضای رسمی مخزن امضا شده است و این لینک همیشه **آخرین نسخهٔ پایدار** را از [بخش Releases](https://github.com/SaliSalvia/SalviaBrowxer/releases) دانلود می‌کند؛ نیازمند اندروید ۷ به بالا است.
+
 ## ویژگی‌های اصلی
 
 - **موتور کرومیوم با سازگاری کامل ورود (Sign-In)**: تنظیم User-Agent استاندارد کروم (بدون توکن محدودکننده `wv`) و پشتیبانی از کوکی‌ها و پنجره‌های بازشوی OAuth برای ورود بدون خطا به Gmail، حساب گوگل و تمامی وب‌سایت‌ها.
@@ -35,14 +48,29 @@
 
 ## ساخت خودکار APK در GitHub Actions
 
-این مخزن دارای ورکفلو آماده در مسیر `.github/workflows/build-apk.yml` است که با هر `push` به شاخه‌های `main`، `master` و `freebuff/**`، اجرای دستی (`workflow_dispatch`)، یا ثبت تگ نسخه (`v1.0.0`) به صورت خودکار روی **JDK 21** (همراه با Android SDK Platform 37.0 و Build-Tools 37.0.0) اجرا می‌شود:
+این مخزن دارای ورکفلو آماده در مسیر `.github/workflows/build-apk.yml` است که با هر `push` به شاخه‌های `main`، `master` و `freebuff/**`، اجرای دستی (`workflow_dispatch`)، یا ثبت تگ نسخه (`v2.1.1`) به صورت خودکار روی **JDK 21** (همراه با Android SDK Platform 37.1/36.1 و Build-Tools 36.1.0) اجرا می‌شود:
 
-1. تست‌های واحد (`:app:testDebugUnitTest`) را اجرا می‌کند.
-2. فایل نصب اندروید (`SalviaBrowxer-debug.apk`) را می‌سازد و در بخش **Actions → Artifacts** مخزن برای دانلود قرار می‌دهد.
-3. در صورت انتشار تگ (مانند `v1.0.0`)، یک **GitHub Release** خودکار همراه با فایل APK ضمیمه‌شده منتشر می‌کند.
+1. **دروازهٔ نسخه:** در آغاز اجرا `versionCode` و `versionName` از `app/build.gradle.kts` خوانده می‌شوند؛ اگر اجرا روی تگ باشد و نام تگ دقیقاً `v<versionName>` نباشد، اجرا پیش از هر ساخت با خطا متوقف می‌شود تا نام Release و شمارهٔ نسخهٔ داخلی APK هرگز از هم جدا نیفتند (همان الگوی SalviaVPN).
+2. تست‌های واحد (`:app:testDebugUnitTest`)، تحلیل استاتیک (detekt و ktlint)، پوشش Kover و Android Lint اجرا می‌شوند و فایل نصب اندروید (`SalviaBrowxer-debug.apk`) در **Actions → Artifacts** قرار می‌گیرد.
+3. در اجرای روی تگ، نسخهٔ Release با کلید امضای مخزن ساخته می‌شود؛ امضای آن با `apksigner` اعتبارسنجی و `versionCode`/`versionName` درون APK با `app/build.gradle.kts` تطبیق داده می‌شود.
+4. در پایان یک **GitHub Release** با عنوان «SalviaBrowxer x.y.z» منتشر می‌شود که فقط فایل `SalviaBrowxer-release.apk` (امضاشده) در آن پیوست شده و متن آن جدول دانلود همین README است (تولیدش با `tools/release-notes.sh`).
 
-### ساخت نسخه Release امضاشده (اختیاری)
-در صورت تمایل به ساخت خودکار `SalviaBrowxer-release.apk` در ورکفلو، سه Secret زیر را در **Settings → Secrets and variables → Actions** مخزن گیت‌هاب خود تعریف کنید:
+### فرآیند انتشار نسخهٔ جدید (همان الگوی SalviaVPN)
+
+1. `versionCode` و `versionName` را در `app/build.gradle.kts` از طریق یک PR با عنوان `chore(release): prepare SalviaBrowxer X.Y.Z` افزایش دهید و پس از سبزشدن CI در `main` ادغام کنید.
+2. تگ متناظر را بزنید و پوش کنید:
+
+   ```bash
+   git checkout main && git pull
+   git tag vX.Y.Z
+   git push origin vX.Y.Z
+   ```
+
+3. ورکفلو ساخت، امضا، اعتبارسنجی (`apksigner` + تطبیق `versionCode`/`versionName` درون APK) و انتشار را به‌صورت خودکار انجام می‌دهد؛ لینک دانلود مستقیم در بخش «دانلود» بالای همین سند همیشه آخرین نسخهٔ پایدار را می‌گیرد.
+
+### کلیدهای لازم برای امضای Release
+
+اجرای روی تگ به سه Secret زیر در **Settings → Secrets and variables → Actions** نیاز دارد؛ بدون آن‌ها اجرا پیش از انتشار متوقف می‌شود:
 - `RELEASE_KEYSTORE_BASE64`: خروجی Base64 فایل keystore امضا
 - `STORE_PASSWORD`: رمز keystore
 - `KEY_PASSWORD`: رمز کلید (`upload`)
