@@ -425,3 +425,62 @@ gradle :app:testDebugUnitTest   (پس از افزودن تست‌های characte
 ### تأیید نشده
 
 - تست دستگاهِ خودِ کرش در این محیط ممکن نیست؛ سناریوی ۱۵ در `docs/manual-tests/wave-2.md` برای گوشی نوشته شد: ناوبری از صفحهٔ شروع با هر دو APK دیباگ/ریلیز + کارکرد pull-to-refresh.
+
+## Deep Debug Pass — 2026-12-15 (نوبت هفتم، ممیزی کامل و رفع باگ‌های واقعی)
+
+بازبینی کد، جریان‌های UI و موتور دانلود با اجرای واقعی Gradle روی این محیط (JDK 21 + Android SDK 37.1/36.1 + Gradle 9.9.3). وضعیت پیش از تغییر: ۳۳۰ تست سبز، detekt/ktlint سبز؛ با این حال باگ‌های زیر در کد وجود داشت:
+
+| مورد | شدت | تغییر | شاهد |
+|---|---|---|---|
+| منوی مرورگر (`BrowserMenuSheet`) هیچ راه بازشدنی نداشت: `menuExpanded` هیچ‌جا `true` نمی‌شد و آیکن `MoreVert` فقط import شده بود؛ در نتیجه Settings، Bookmarks، History، Downloads، Find in page، Share، Print، Reader mode و New incognito tab از UI در دسترس نبودند | P0 | دکمهٔ سرریز در نوار آدرس (`testTag("browser_menu_button")`) که `menuExpanded = true` می‌کند | `BrowserTopBar.kt`؛ compile + ktlint + detekt سبز |
+| ذخیرهٔ نشست تب‌ها (`deleteAll` + `upsertAll`) و ثبت تاریخچه (`deleteByUrl` + `insert` + `trimTo`) بدون تراکنش بودند و چند `persistTabSessions` هم‌زمان می‌توانستند اسنپ‌شات قدیمی را روی جدید بنویسند | P1 | هر دو در `db.withTransaction`؛ نوشتن نشست با `Mutex` + آخرین اسنپ‌شات (`AtomicReference`) | `BrowserRepository.kt`، `BrowserViewModel.kt` |
+| «پاکسازی کامل داده‌های مرور» با یک لمس و بدون تأیید همهٔ کوکی/تاریخچه/کش را حذف می‌کرد | P1 | دیالوگ تأیید (`clear_all_browsing_data_confirm` / `_cancel`) با رشته‌های fa/en جدید | `LibrarySheets.kt`، `AppStrings.kt` |
+| «پاکسازی دانلودهای پایان‌یافته» فقط ردیف‌ها را حذف می‌کرد؛ فایل‌های staging دانلودهای FAILED/CANCELLED و کارهای زمان‌بندی‌شده باقی می‌ماندند | P2 | اجرا از مسیر `DownloadCoordinator.delete(deleteFile = false)` برای هر ردیف پایان‌یافته (فایل COMPLETED در Downloads می‌ماند) | `BrowserViewModel.kt`، `Daos.kt`، `BrowserRepository.kt` |
+| جمع‌کنندهٔ پیشرفت در `DownloadWorker` فرزند مستقیم Job ورکر بود؛ خطای `setForeground`/جمع‌آوری، خود دانلود را لغو می‌کرد | P2 | اسکوپ فرزند با `SupervisorJob` و `runCatching` روی `setForeground` | `DownloadWorker.kt` |
+| `duplicateTab` حالت دسکتاپ را حفظ می‌کرد ولی «بازگشایی تب بسته‌شدهٔ اخیر» آن را از دست می‌داد | P3 | `createNewTab(..., isDesktopMode = closedTab.isDesktopMode)` | `BrowserViewModel.kt` |
+| `closeAllIncognitoTabs` ورودی‌های `BridgeGuard` تب‌های ناشناس را پاک نمی‌کرد | P3 | `bridgeGuard.forgetTab(id)` | `BrowserViewModel.kt` |
+
+### اجرای محلی (JDK 21 Temurin · Gradle 9.9.3 · SDK 37.1/36.1)
+
+```text
+./gradlew --no-daemon --max-workers=1 :app:testDebugUnitTest :app:ktlintCheck :app:detekt :app:assembleDebug
+  → BUILD SUCCESSFUL (exit 0)
+  → tests=330 failures=0 errors=0 skipped=0
+  → lint correctness gates: ktlintCheck سبز، detekt (baseline) سبز
+  → app/build/outputs/apk/debug/app-debug.apk 26,599,553 bytes
+```
+
+> نکتهٔ محیط: با تنظیم پیش‌فرض `org.gradle.jvmargs=-Xmx4g` روی VM با ۴ گیگابایت رم، دیمن Gradle در `testDebugUnitTest` با OOM کشته شد؛ اجرای موفق با `-Xmx1400m` و `--max-workers=1` انجام شد.
+
+### تأیید نشده
+
+- بدون دستگاه/امولاتور: بازشدن منوی سرریز، دیالوگ تأیید پاکسازی و «پاکسازی دانلودهای پایان‌یافته» فقط با کامپایل/تست‌های واحد تأیید شده‌اند، نه با اجرای واقعی روی گوشی.
+
+## Second-Pass Review — 2026-12-15 (نوبت هشتم، بازبینی تازه و باکیفیت‌سازی)
+
+بازبینی کامل تغییرات نوبت هفتم و سپس کل کد از منظر مسیرهای بی‌دسترس UI، تراکنش‌های دیتابیس و درستی قابلیت‌ها. نتیجهٔ ممیزی: هیچ DAO بیرون از `data/local` استفاده نمی‌شود؛ همهٔ حالت‌های `ActiveSheet` در `MainActivity` سیم‌کشی شده‌اند و آیتم‌های `BrowserMenuSheet`/`BrowserOverlays`/`FloatingDownloadBubble`/شیت‌های DevTools/Extensions/MediaDownloader همگی به callback معتبر می‌رسند؛ نوشتن‌های چندمرحله‌ای دیتابیس (نشست تب، تاریخچه، نشانک، تب بسته‌شدهٔ اخیر) اکنون همه در تراکنش‌اند. موارد واقعی زیر در این پاس اصلاح شد:
+
+| مورد | شدت | تغییر | شاهد |
+|---|---|---|---|
+| `settingsFlow` در DataStore خطای `IOException` (فایل تنظیمات خراب/ناخوانا) را می‌داد و جریان تنظیمات برای همیشه قطع می‌شد | P1 | `preferencesFlow` با `.catch` و بازگشت به `emptyPreferences()` تا UI با پیش‌فرض بالا بیاید و نوشتن‌های بعدی فایل را ترمیم کنند | `PreferencesRepository.kt` |
+| تب فعال پس از راه‌اندازی دوباره بازیابی نمی‌شد: `lastActiveAt` برای همهٔ تب‌ها یکسان (`now`) ذخیره می‌شد و `restoreContinueSession` همیشه `saved.first()` را فعال می‌کرد | P1 | فقط تب فعال نشانهٔ `lastActiveAt = now` می‌گیرد (بقیه 0) و بازیابی همان را فعال می‌کند؛ نشست‌های قدیمی با مقادیر یکسان به اولین تب برمی‌گردند | `BrowserViewModel.kt` |
+| `toggleSiteAdBlock` بلافاصله و پیش از به‌روزشدن جریان `customAdRules` صفحه را reload می‌کرد (ممکن بود با وضعیت قدیمی سپر بارگذاری شود) و حتی روی صفحهٔ شروع هم reload می‌زد | P2 | نوشتن در Room، سپس انتظار کران‌دار (۱ ثانیه) برای انعکاس قانون در StateFlow، سپس reload فقط اگر تب فعال صفحهٔ شروع نباشد | `BrowserViewModel.kt` |
+| `addBookmark` (جست‌وجوی تکراری + درج) و `recordRecentlyClosed` (درج + حذف قدیمی‌ها) چندمرحله‌ای و بدون تراکنش بودند | P2 | هر دو در `db.withTransaction` | `BrowserRepository.kt` |
+| دکمه‌های میان‌بر صفحهٔ شروع پوشه‌ها/نشانک‌های بدون URL را هم نشان می‌دادند و لمس آن‌ها URL خالی را باز می‌کرد | P2 | فیلتر `!isFolder && url.isNotBlank()` برای هر دو حالت pinned و fallback | `StartPageScreen.kt` |
+| `BookmarkIo.buildTree` در چرخهٔ والد (A→B→A) کل زیردرخت را بی‌صدا از خروجی/ورودی حذف می‌کرد | P3 | شکستن چرخه در ردیفی که حلقه را می‌بندد + تست جدید (چرخه با برگ) | `BookmarkIo.kt`، `BookmarkIoTest.kt` |
+| وضعیت «مرورگر پیش‌فرض» فقط هنگام نخستین کامپوزیشن خوانده می‌شد؛ پس از بازگشت از دیالوگ نقش سیستم، دکمه/برچسب قدیمی می‌ماند | P3 | حالت `isDefaultBrowser` با ناظر `ON_RESUME` تازه می‌شود | `MainActivity.kt` |
+| کد/پارامتر مرده: `DownloadDao.clearFinished`، `BrowserRepository.clearFinishedDownloads`، `BrowserViewModel.isPrivacySignalEnabled`، پارامتر بی‌استفادهٔ `onOpenDevTools` در `BrowserBottomBar` | P3 | حذف شدند؛ `BrowserBottomBar` طبق قرار پروژه `@Suppress(\"LongParameterList\", \"LongMethod\", \"FunctionNaming\")` گرفت | `Daos.kt`، `BrowserRepository.kt`، `BrowserViewModel.kt`، `BrowserBottomBar.kt`، `MainActivity.kt` |
+
+### اجرای محلی (JDK 21 Temurin · Gradle 9.9.3 · SDK 37.1/36.1)
+
+```text
+./gradlew --no-daemon --max-workers=1 :app:testDebugUnitTest :app:ktlintCheck :app:detekt :app:assembleDebug
+  → BUILD SUCCESSFUL (exit 0)
+  → tests=331 failures=0 errors=0 skipped=0 (۳۳۰ قبلی + تست چرخهٔ BookmarkIo)
+  → ktlintCheck سبز، detekt (baseline) سبز
+  → app/build/outputs/apk/debug/app-debug.apk 26,600,957 bytes
+```
+
+### تأیید نشده
+
+- بدون دستگاه/امولاتور: بازیابی تب فعال پس از kill شدن پروسه، ترتیب reload سپر پس از تغییر whitelist، تازه‌شدن وضعیت مرورگر پیش‌فرض بعد از دیالوگ سیستم و فیلتر میان‌برهای صفحه شروع فقط با کامپایل و تست‌های واحد تأیید شده‌اند، نه با اجرای واقعی روی گوشی.

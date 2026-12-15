@@ -1,5 +1,6 @@
 package com.salisalvia.salviabrowxer.data.local
 
+import androidx.room.withTransaction
 import com.salisalvia.salviabrowxer.engine.ExtensionEngine
 import kotlinx.coroutines.flow.Flow
 
@@ -68,27 +69,30 @@ class BrowserRepository(
         parentId: Long? = null,
     ) {
         // De-duplicate by URL: re-adding an existing bookmark updates it instead of cloning it.
-        val existing = bookmarkDao.findByUrl(url)
-        if (existing != null) {
-            bookmarkDao.insert(
-                existing.copy(
-                    title = title.ifBlank { existing.title },
-                    category = category,
-                    isPinnedSpeedDial = pinned || existing.isPinnedSpeedDial,
-                    parentId = existing.parentId ?: parentId,
-                ),
-            )
-            return
+        // The lookup and the write share one transaction so two quick adds cannot both insert.
+        db.withTransaction {
+            val existing = bookmarkDao.findByUrl(url)
+            if (existing != null) {
+                bookmarkDao.insert(
+                    existing.copy(
+                        title = title.ifBlank { existing.title },
+                        category = category,
+                        isPinnedSpeedDial = pinned || existing.isPinnedSpeedDial,
+                        parentId = existing.parentId ?: parentId,
+                    ),
+                )
+            } else {
+                bookmarkDao.insert(
+                    BookmarkEntity(
+                        title = title.ifBlank { url },
+                        url = url,
+                        category = category,
+                        isPinnedSpeedDial = pinned,
+                        parentId = parentId,
+                    ),
+                )
+            }
         }
-        bookmarkDao.insert(
-            BookmarkEntity(
-                title = title.ifBlank { url },
-                url = url,
-                category = category,
-                isPinnedSpeedDial = pinned,
-                parentId = parentId,
-            ),
-        )
     }
 
     suspend fun removeBookmarkByUrl(url: String) = bookmarkDao.deleteByUrl(url)
@@ -101,10 +105,13 @@ class BrowserRepository(
     ) {
         if (url.isBlank() || url.startsWith("about:") || url.startsWith("salvia://")) return
         if (url.startsWith("data:") || url.startsWith("javascript:")) return
-        // A revisit moves the entry to the top instead of creating a duplicate row.
-        historyDao.deleteByUrl(url)
-        historyDao.insert(HistoryEntity(title = title.ifBlank { url }, url = url))
-        historyDao.trimTo(MAX_HISTORY_ENTRIES)
+        // A revisit moves the entry to the top instead of creating a duplicate row. The
+        // delete/insert/trim sequence runs in one transaction so a crash cannot drop the entry.
+        db.withTransaction {
+            historyDao.deleteByUrl(url)
+            historyDao.insert(HistoryEntity(title = title.ifBlank { url }, url = url))
+            historyDao.trimTo(MAX_HISTORY_ENTRIES)
+        }
     }
 
     suspend fun deleteHistoryItem(id: Long) = historyDao.deleteById(id)
@@ -184,13 +191,16 @@ class BrowserRepository(
         localUri: String,
     ) = downloadDao.updateFileNameAndUri(id, fileName, localUri)
 
-    suspend fun clearFinishedDownloads() = downloadDao.clearFinished()
+    suspend fun getFinishedDownloads(): List<DownloadEntity> = downloadDao.getFinished()
 
     // --- Tab sessions (Wave 1) ---
 
     suspend fun saveTabSessions(tabs: List<TabSessionEntity>) {
-        tabSessionDao.deleteAll()
-        tabSessionDao.upsertAll(tabs)
+        // Atomic replace: a crash between delete and insert must not leave the user without tabs.
+        db.withTransaction {
+            tabSessionDao.deleteAll()
+            tabSessionDao.upsertAll(tabs)
+        }
     }
 
     suspend fun loadTabSessions(): List<TabSessionEntity> = tabSessionDao.getAllTabs()
@@ -198,8 +208,10 @@ class BrowserRepository(
     suspend fun clearTabSessions() = tabSessionDao.deleteAll()
 
     suspend fun recordRecentlyClosed(tab: RecentlyClosedTabEntity) {
-        recentlyClosedTabDao.insert(tab)
-        recentlyClosedTabDao.deleteOlderThan(System.currentTimeMillis() - 7L * 24 * 60 * 60 * 1000)
+        db.withTransaction {
+            recentlyClosedTabDao.insert(tab)
+            recentlyClosedTabDao.deleteOlderThan(System.currentTimeMillis() - 7L * 24 * 60 * 60 * 1000)
+        }
     }
 
     suspend fun getRecentlyClosedTabs(): List<RecentlyClosedTabEntity> = recentlyClosedTabDao.getRecent()

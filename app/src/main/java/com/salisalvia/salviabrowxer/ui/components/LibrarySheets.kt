@@ -1020,6 +1020,7 @@ fun SettingsSheet(
     val s = LocalAppStrings.current
     var newRuleText by remember { mutableStateOf("") }
     var newRuleIsWhitelist by remember { mutableStateOf(false) }
+    var showClearAllConfirm by remember { mutableStateOf(false) }
 
     FullSheetScaffold(
         title = s.settingsTitle,
@@ -1235,7 +1236,9 @@ fun SettingsSheet(
 
             HorizontalDivider()
             Button(
-                onClick = onClearAllBrowsingData,
+                // Destructive and irreversible: always ask before wiping cookies, history and
+                // cache instead of clearing everything on a single accidental tap.
+                onClick = { showClearAllConfirm = true },
                 colors = ButtonDefaults.buttonColors(containerColor = RoseDanger),
                 shape = RoundedCornerShape(14.dp),
                 modifier =
@@ -1249,6 +1252,30 @@ fun SettingsSheet(
                 Text(s.clearAllDataButton)
             }
         }
+    }
+
+    if (showClearAllConfirm) {
+        AlertDialog(
+            onDismissRequest = { showClearAllConfirm = false },
+            title = { Text(s.clearAllDataConfirmTitle) },
+            text = { Text(s.clearAllDataConfirmBody) },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showClearAllConfirm = false
+                        onClearAllBrowsingData()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = RoseDanger),
+                    modifier = Modifier.testTag("clear_all_browsing_data_confirm"),
+                ) { Text(s.clearAllDataConfirmAction) }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { showClearAllConfirm = false },
+                    modifier = Modifier.testTag("clear_all_browsing_data_cancel"),
+                ) { Text(s.dialogCancel) }
+            },
+        )
     }
 }
 

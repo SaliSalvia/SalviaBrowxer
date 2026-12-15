@@ -47,6 +47,7 @@ import com.salisalvia.salviabrowxer.ui.theme.SalviaMotion
 import com.salisalvia.salviabrowxer.ui.theme.SalviaTokens
 import com.salisalvia.salviabrowxer.ui.theme.rememberReduceMotion
 
+@Suppress("LongParameterList", "LongMethod", "FunctionNaming")
 @Composable
 fun BrowserBottomBar(
     tab: BrowserTab,
@@ -56,7 +57,6 @@ fun BrowserBottomBar(
     onHome: () -> Unit,
     onOpenExtensions: () -> Unit,
     onOpenTabSwitcher: () -> Unit,
-    onOpenDevTools: () -> Unit,
 ) {
     val s = LocalAppStrings.current
     val reduceMotion = rememberReduceMotion()

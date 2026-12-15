@@ -394,6 +394,20 @@ fun BrowserTopBar(
                             )
                         }
                     }
+
+                    // Overflow menu (bookmarks, history, downloads, share, print, settings…).
+                    // BrowserMenuSheet has no other entry point, so without this button the
+                    // whole menu, including Settings, was unreachable.
+                    IconButton(
+                        onClick = { menuExpanded = true },
+                        modifier = Modifier.testTag("browser_menu_button"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.MoreVert,
+                            contentDescription = s.browserMenuDesc,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
 
                 // Omnibox completion dropdown (local history, bookmarks and open tabs)

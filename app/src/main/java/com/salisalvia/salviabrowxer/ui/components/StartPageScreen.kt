@@ -133,8 +133,10 @@ fun StartPageScreen(
     var entranceStage by rememberSaveable { mutableIntStateOf(if (reduceMotion) 9 else 0) }
     val speedDialItems =
         remember(bookmarks) {
-            val pinned = bookmarks.filter { it.isPinnedSpeedDial }
-            (if (pinned.isNotEmpty()) pinned else bookmarks).take(8)
+            // Folders and blank URLs cannot be opened, so they never become speed-dial tiles.
+            val links = bookmarks.filter { !it.isFolder && it.url.isNotBlank() }
+            val pinned = links.filter { it.isPinnedSpeedDial }
+            (if (pinned.isNotEmpty()) pinned else links).take(8)
         }
     val protectionState =
         when {

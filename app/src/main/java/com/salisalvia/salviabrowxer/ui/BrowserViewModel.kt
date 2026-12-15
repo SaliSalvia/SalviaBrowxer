@@ -65,11 +65,18 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 import java.util.ArrayDeque
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicReference
+
+/** Upper bound for waiting on the Room-backed ad-rule flow before reloading a page. */
+private const val AD_BLOCK_RELOAD_TIMEOUT_MS = 1_000L
 
 class BrowserViewModel(
     application: Application,
@@ -93,6 +100,8 @@ class BrowserViewModel(
     private val devToolsLogStore = DevToolsLogStore()
     private val blockedStats = BlockedStatsAccumulator()
     private var statsFlushJob: kotlinx.coroutines.Job? = null
+    private val sessionPersistMutex = Mutex()
+    private val latestSessionSnapshot = AtomicReference<List<TabSessionEntity>>(emptyList())
 
     @Volatile
     private var lastDevToolsSyncMs: Long = 0L
@@ -238,8 +247,12 @@ class BrowserViewModel(
                         { it.isStartPage },
                     )
                 }
+            // The active tab was persisted with a positive lastActiveAt marker; older sessions
+            // where every row carried the same timestamp fall back to the first tab.
+            val restoredActiveId =
+                saved.maxByOrNull { it.lastActiveAt }?.takeIf { it.lastActiveAt > 0L }?.id ?: saved.first().id
             _tabs.value = restored + openedEarlier
-            _activeTabId.value = openedEarlier.lastOrNull()?.id ?: restored.first().id
+            _activeTabId.value = openedEarlier.lastOrNull()?.id ?: restoredActiveId
             _tabs.value.forEach { touchTabMru(it.id) }
             syncWebViewLifecycleAndMemory(_activeTabId.value)
         }
@@ -421,24 +434,34 @@ class BrowserViewModel(
      */
     fun persistTabSessions() {
         if (!sessionRestoreCompleted) return
+        val activeId = _activeTabId.value
+        val now = System.currentTimeMillis()
+        val entities =
+            _tabs.value
+                .filterNot { it.isIncognito }
+                .mapIndexed { index, tab ->
+                    TabSessionEntity(
+                        id = tab.id,
+                        title = tab.title,
+                        url = tab.url,
+                        isStartPage = tab.isStartPage,
+                        isDesktopMode = tab.isDesktopMode,
+                        isPinned = tab.isPinned,
+                        tabGroupId = tab.tabGroupId,
+                        orderIndex = index,
+                        // Only the active tab gets a positive marker so startup can restore it;
+                        // the rest keep 0 so the newest marker is always the active tab.
+                        lastActiveAt = if (tab.id == activeId) now else 0L,
+                    )
+                }
+        // The database write runs on IO and several calls can overlap (onPause + onStop +
+        // tab edits). The mutex serialises those writes and each write stores the newest
+        // snapshot, so an older snapshot that starts late can never overwrite a newer one.
+        latestSessionSnapshot.set(entities)
         viewModelScope.launch(Dispatchers.IO) {
-            val entities =
-                _tabs.value
-                    .filterNot { it.isIncognito }
-                    .mapIndexed { index, tab ->
-                        TabSessionEntity(
-                            id = tab.id,
-                            title = tab.title,
-                            url = tab.url,
-                            isStartPage = tab.isStartPage,
-                            isDesktopMode = tab.isDesktopMode,
-                            isPinned = tab.isPinned,
-                            tabGroupId = tab.tabGroupId,
-                            orderIndex = index,
-                            lastActiveAt = System.currentTimeMillis(),
-                        )
-                    }
-            repository.saveTabSessions(entities)
+            sessionPersistMutex.withLock {
+                repository.saveTabSessions(latestSessionSnapshot.get())
+            }
         }
     }
 
@@ -533,7 +556,7 @@ class BrowserViewModel(
     }
 
     fun reopenRecentlyClosedTab(closedTab: RecentlyClosedTabEntity) {
-        createNewTab(initialUrl = closedTab.url)
+        createNewTab(initialUrl = closedTab.url, isDesktopMode = closedTab.isDesktopMode)
         viewModelScope.launch(Dispatchers.IO) {
             repository.removeRecentlyClosedTab(closedTab.id)
             _recentlyClosedTabs.value = repository.getRecentlyClosedTabs()
@@ -583,6 +606,7 @@ class BrowserViewModel(
             savedTabStates.remove(id)
             devToolsLogStore.forgetTab(id)
             mediaRequestHeaderStore.clearTab(id)
+            bridgeGuard.forgetTab(id)
             synchronized(tabMruOrder) { tabMruOrder.remove(id) }
             pendingProbedUrls.removeIf { it.startsWith("$id|") }
         }
@@ -697,8 +721,6 @@ class BrowserViewModel(
     }
 
     fun privacyRequestHeaders(): Map<String, String> = BrowserScripts.privacyHeaders(settings.value.doNotTrackEnabled)
-
-    fun isPrivacySignalEnabled(): Boolean = settings.value.doNotTrackEnabled
 
     /**
      * HTTPS-First for in-page navigations. Returns the https:// URL the main frame should load
@@ -1538,7 +1560,8 @@ class BrowserViewModel(
     fun toggleSiteAdBlock(host: String) {
         if (host.isBlank()) return
         val currentlyWhitelisted = AdBlockerEngine.isSiteWhitelisted(host, customAdRules.value)
-        viewModelScope.launch(Dispatchers.IO) {
+        val targetWhitelisted = !currentlyWhitelisted
+        viewModelScope.launch {
             if (currentlyWhitelisted) {
                 repository.removeAdBlockRuleByPattern(host, isWhitelist = true)
                 _statusToast.value = String.format(s().toastShieldEnabledHostFormat, host)
@@ -1546,8 +1569,15 @@ class BrowserViewModel(
                 repository.addAdBlockRule(host, isWhitelist = true)
                 _statusToast.value = String.format(s().toastShieldPausedHostFormat, host)
             }
+            // Reload only after the Room-backed whitelist flow reflects the new rule; otherwise
+            // the page would reload with the old shield state. Bounded so a slow write cannot
+            // keep the reload pending forever.
+            withTimeoutOrNull(AD_BLOCK_RELOAD_TIMEOUT_MS) {
+                customAdRules.first { AdBlockerEngine.isSiteWhitelisted(host, it) == targetWhitelisted }
+            }
+            val active = _tabs.value.firstOrNull { it.id == _activeTabId.value } ?: return@launch
+            if (!active.isStartPage) webViews[active.id]?.reload()
         }
-        webViews[_activeTabId.value]?.reload()
     }
 
     fun deleteDownload(
@@ -1615,8 +1645,14 @@ class BrowserViewModel(
     }
 
     fun clearFinishedDownloads() {
-        viewModelScope.launch(Dispatchers.IO) {
-            repository.clearFinishedDownloads()
+        // Route through the coordinator (not the DAO) so staging files and pending platform
+        // jobs of FAILED/CANCELLED rows are cleaned up with the record. Published files of
+        // COMPLETED downloads stay in Downloads, as in the system download manager.
+        DownloadRuntime.launchMaintenance {
+            repository.getFinishedDownloads().forEach { finished ->
+                downloadCoordinator.delete(finished, deleteFile = false)
+            }
+            withContext(Dispatchers.Main) { _statusToast.value = s().toastDownloadsCleared }
         }
     }
 
