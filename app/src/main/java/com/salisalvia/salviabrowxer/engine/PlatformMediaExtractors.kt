@@ -65,12 +65,33 @@ object PlatformMediaExtractors {
     private val vimeoIdRegex = Regex("^/(?:video/)?(\\d+)(?:[/?#].*)?$")
     private val vimeoPlayerRegex = Regex("^/video/(\\d+)(?:[/?#].*)?$")
 
+    // --- New platform URL shapes (Pinterest / Twitch / Imgur / Streamable / VK / OK.ru) ---
+
+    private val pinterestPinRegex = Regex("^/pin/(\\d+)(?:[/?#].*)?$")
+
+    private val twitchVodRegex = Regex("^/videos/(\\d+)(?:[/?#].*)?$")
+    private val twitchClipRegex = Regex("^/(?:[^/]+/)?clip/([A-Za-z0-9_-]+)(?:[/?#].*)?$")
+    private val twitchClipSlugRegex = Regex("^/([A-Za-z0-9_-]+)(?:[/?#].*)?$")
+
+    private val imgurGifvRegex = Regex("^/([A-Za-z0-9]{4,10})\\.gifv/?$")
+    private val imgurGalleryRegex = Regex("^/(?:gallery|a)/([A-Za-z0-9]{4,10})(?:[/?#].*)?$")
+    private val imgurDirectRegex = Regex("^/([A-Za-z0-9]{4,10})\\.(mp4|webm|gif|gifv)$", RegexOption.IGNORE_CASE)
+
+    private val streamablePathRegex = Regex("^/([A-Za-z0-9]{3,12})(?:[/?#].*)?$")
+
+    private val vkVideoPathRegex = Regex("^/video(-?\\d+_\\d+)(?:[/?#].*)?$")
+    private val vkClipZParamRegex = Regex("(?:^|&)(?:z|q)=(?:clip-?)?(-?\\d+_\\d+)")
+
+    private val okRuVideoPathRegex = Regex("^/(?:video|live)/(\\d+)(?:[/?#].*)?$")
+
     // --- URL matching (pure, host/suffix based, mirrors MediaPlatformDetector) ---
 
     fun isSupported(url: String): Boolean =
         matchInstagramPost(url) != null || matchTikTokVideo(url) != null || matchXStatus(url) != null ||
             matchAparatVideo(url) != null || matchDailymotionVideo(url) != null || matchRedditPost(url) != null ||
-            matchVimeoVideo(url) != null || matchFacebookVideo(url) != null || matchSoundCloudTrack(url) != null
+            matchVimeoVideo(url) != null || matchFacebookVideo(url) != null || matchSoundCloudTrack(url) != null ||
+            matchPinterestPin(url) != null || matchTwitchPage(url) != null || matchImgurUrl(url) != null ||
+            matchStreamable(url) != null || matchVkVideo(url) != null || matchOkRuVideo(url) != null
 
     /** Returns the Aparat video hash of a watch or embed page, or null. */
     internal fun matchAparatVideo(url: String): String? {
@@ -161,6 +182,12 @@ object PlatformMediaExtractors {
             matchVimeoVideo(pageUrl)?.let { return@runCatching extractVimeo(pageUrl, it, fetchText) }
             matchFacebookVideo(pageUrl)?.let { return@runCatching extractFacebook(pageUrl, fetchText) }
             matchSoundCloudTrack(pageUrl)?.let { return@runCatching extractSoundCloud(pageUrl, fetchText) }
+            matchPinterestPin(pageUrl)?.let { return@runCatching extractPinterest(pageUrl, fetchText) }
+            matchTwitchPage(pageUrl)?.let { return@runCatching extractTwitch(pageUrl, fetchText) }
+            matchImgurUrl(pageUrl)?.let { return@runCatching extractImgur(pageUrl, fetchText) }
+            matchStreamable(pageUrl)?.let { return@runCatching extractStreamable(it, fetchText) }
+            matchVkVideo(pageUrl)?.let { return@runCatching extractVk(pageUrl, fetchText) }
+            matchOkRuVideo(pageUrl)?.let { return@runCatching extractOkRu(pageUrl, fetchText) }
             // Generic, fail-closed fallback for any other page: OpenGraph / JSON-LD /
             // server-rendered <video>/<source> / inline HLS/DASH URLs. Keeps the established
             // platform-specific parsers authoritative when they apply.
@@ -1138,6 +1165,97 @@ object PlatformMediaExtractors {
 
     internal fun matchSoundCloud(url: String): String? = matchSoundCloudTrack(url)
 
+    /** Returns the numeric pin id of a Pinterest pin page, or the token of a pin.it short link, or null. */
+    internal fun matchPinterestPin(url: String): String? {
+        val uri = safeUri(url) ?: return null
+        val host = uri.host?.lowercase() ?: return null
+        if (hostMatches(host, "pin.it")) {
+            // Short links redirect to the real pin page; the token only gates the probe.
+            return uri.rawPath.trim('/').takeIf { it.isNotBlank() }
+        }
+        if (!hostMatches(host, "pinterest.com")) return null
+        return pinterestPinRegex.matchEntire(uri.rawPath.orEmpty())?.groupValues?.getOrNull(1)
+    }
+
+    /** Returns a clip slug or "v<id>" VOD marker for a Twitch clip/VOD page, or null. */
+    internal fun matchTwitchPage(url: String): String? {
+        val uri = safeUri(url) ?: return null
+        val host = uri.host?.lowercase() ?: return null
+        if (!hostMatches(host, "twitch.tv")) return null
+        val path = uri.rawPath.orEmpty()
+        // Legacy short form: clips.twitch.tv/{slug}.
+        if (host.startsWith("clips.")) {
+            return twitchClipSlugRegex.matchEntire(path)?.groupValues?.getOrNull(1)
+        }
+        twitchVodRegex.matchEntire(path)?.groupValues?.getOrNull(1)?.let { return "v$it" }
+        twitchClipRegex.matchEntire(path)?.groupValues?.getOrNull(1)?.let { return it }
+        return null
+    }
+
+    /**
+     * Returns an Imgur marker: "gifv:{id}", "direct:{url}", "gallery:{id}" or
+     * "simple:{id}"; null for non-Imgur URLs.
+     */
+    internal fun matchImgurUrl(url: String): String? {
+        val uri = safeUri(url) ?: return null
+        val host = uri.host?.lowercase() ?: return null
+        val path = uri.rawPath.orEmpty()
+        val direct = imgurDirectRegex.matchEntire(path)
+        return when {
+            host == "i.imgur.com" || host.endsWith(".i.imgur.com") -> {
+                direct?.let { "direct:${uri.toASCIIString()}" }
+            }
+
+            hostMatches(host, "imgur.com") -> {
+                val gifv = imgurGifvRegex.matchEntire(path)
+                val gallery = imgurGalleryRegex.matchEntire(path)
+                when {
+                    gifv != null -> "gifv:" + gifv.groupValues[1]
+                    gallery != null -> "gallery:" + gallery.groupValues[1]
+                    else -> direct?.let { "direct:${uri.toASCIIString()}" }
+                }
+            }
+
+            else -> {
+                null
+            }
+        }
+    }
+
+    /** Returns the shortcode of a Streamable video page, or null. */
+    internal fun matchStreamable(url: String): String? {
+        val uri = safeUri(url) ?: return null
+        val host = uri.host?.lowercase() ?: return null
+        if (host != "streamable.com" && !host.endsWith(".streamable.com")) return null
+        return streamablePathRegex.matchEntire(uri.rawPath.orEmpty())?.groupValues?.getOrNull(1)
+    }
+
+    /** Returns the owner_id-video_id marker of a VK video/clip/embed page, or null. */
+    internal fun matchVkVideo(url: String): String? {
+        val uri = safeUri(url) ?: return null
+        val host = uri.host?.lowercase() ?: return null
+        if (!hostMatches(host, "vk.com") && !hostMatches(host, "vkvideo.ru") && !hostMatches(host, "vk.ru")) return null
+        val path = uri.rawPath.orEmpty()
+        if (path.startsWith("/video_ext.php")) {
+            val oid = queryParam(uri, "oid")
+            val id = queryParam(uri, "id")
+            if (oid.isNullOrBlank() || id.isNullOrBlank()) return null
+            return "${oid}_$id"
+        }
+        vkVideoPathRegex.matchEntire(path)?.groupValues?.getOrNull(1)?.let { return it }
+        val query = uri.rawQuery.orEmpty()
+        vkClipZParamRegex.find(query)?.groupValues?.getOrNull(1)?.let { return it }
+        return null
+    }
+
+    /** Returns the numeric video/live id of an OK.ru (Odnoklassniki) page, or null. */
+    internal fun matchOkRuVideo(url: String): String? {
+        val uri = safeUri(url) ?: return null
+        val host = uri.host?.lowercase() ?: return null
+        if (!hostMatches(host, "ok.ru") && !hostMatches(host, "odnoklassniki.ru")) return null
+        return okRuVideoPathRegex.matchEntire(uri.rawPath.orEmpty())?.groupValues?.getOrNull(1)
+    }
+
     private suspend fun extractSoundCloud(
         pageUrl: String,
         fetchText: suspend (String) -> String?,
@@ -1173,6 +1291,411 @@ object PlatformMediaExtractors {
         )
     }
 
+    // --- Pinterest ---
+
+    private suspend fun extractPinterest(
+        pageUrl: String,
+        fetchText: suspend (String) -> String?,
+    ): PlatformExtraction? {
+        val html = fetchText(pageUrl)?.capped() ?: return null
+        return parsePinterestPage(html)
+    }
+
+    internal fun parsePinterestPage(html: String): PlatformExtraction? {
+        val qualities = LinkedHashMap<String, MediaQualityOption>()
+        // Video pins inline their delivery URLs under v1.pinimg.com/videos/... in the
+        // hydration payload: /mc/720p/ (progressive), /mc/expMp4/ (expanded), iht/h265 (HLS),
+        // iht/hevcMp4V2 (HEVC variants kept as clearly-labelled alternates, never primary).
+        Regex("""https://v1\.pinimg\.com/videos/[^"'\\\s<>]+""").findAll(html).forEach { match ->
+            if (qualities.size >= MAX_GENERIC_QUALITIES) return@forEach
+            val url = sanitizeMediaUrl(decodeHtmlEntities(match.value)) ?: return@forEach
+            val lower = url.lowercase()
+            when {
+                lower.contains(".m3u8") -> qualities.putIfAbsent(url, hlsQuality(url, 0))
+                lower.contains("/mc/720p/") -> qualities.putIfAbsent(url, videoQuality("720p HD (MP4)", 720, url))
+                lower.contains("/mc/480p/") -> qualities.putIfAbsent(url, videoQuality("480p SD (MP4)", 480, url))
+                lower.contains("/mc/") -> qualities.putIfAbsent(url, videoQuality("Original (MP4)", 0, url))
+                lower.endsWith(".mp4") -> qualities.putIfAbsent(url, videoQuality("Alternate HEVC (MP4)", 0, url))
+            }
+        }
+        val ogVideo =
+            sanitizeMediaUrl(
+                metaContent(html, "og:video:secure_url")
+                    ?: metaContent(html, "og:video:url")
+                    ?: metaContent(html, "og:video"),
+            )
+        ogVideo?.let { url ->
+            if (!url.lowercase().contains(".m3u8")) {
+                qualities.putIfAbsent(url, videoQuality("Original (MP4)", 0, url))
+            }
+        }
+        if (qualities.isEmpty()) return null
+        val progressive = qualities.values.filter { !it.isHls }
+        val best =
+            progressive.maxWithOrNull(
+                compareBy({ !it.label.contains("HEVC") }, { it.resolutionHeight }),
+            ) ?: qualities.values.first()
+        return PlatformExtraction(
+            title = metaContent(html, "og:title").orEmpty().ifBlank { "Pinterest Video" },
+            primaryUrl = best.url,
+            thumbnailUrl = metaContent(html, "og:image").orEmpty(),
+            height = best.resolutionHeight,
+            confidenceScore = 86,
+            qualities =
+                qualities.values.sortedWith(
+                    compareByDescending<MediaQualityOption> { !it.isHls }.thenByDescending { it.resolutionHeight },
+                ),
+        )
+    }
+
+    // --- Twitch ---
+
+    private suspend fun extractTwitch(
+        pageUrl: String,
+        fetchText: suspend (String) -> String?,
+    ): PlatformExtraction? {
+        val html = fetchText(pageUrl)?.capped() ?: return null
+        return parseTwitchPage(html)
+    }
+
+    /**
+     * Twitch renders playback client-side and gates stream tokens behind authenticated
+     * GraphQL, so this parser only promotes evidence the page itself serves (og:video
+     * previews, inline CDN MP4/HLS URLs). It never forges tokened requests; when the
+     * page serves no direct evidence the result is null and the live network-hook layer
+     * remains the detection path while the user plays the video.
+     */
+    internal fun parseTwitchPage(html: String): PlatformExtraction? {
+        val qualities = LinkedHashMap<String, MediaQualityOption>()
+        val ogVideo =
+            sanitizeMediaUrl(
+                metaContent(html, "og:video:secure_url")
+                    ?: metaContent(html, "og:video:url")
+                    ?: metaContent(html, "og:video"),
+            )
+        ogVideo?.let { url ->
+            if (url.lowercase().contains(".m3u8")) {
+                qualities.putIfAbsent(url, hlsQuality(url, 0))
+            } else {
+                qualities.putIfAbsent(url, videoQuality("Preview (MP4)", 0, url))
+            }
+        }
+        Regex("""https?://[^"'<>\s]+\.m3u8[^"'<>\s]*""").findAll(html).forEach { match ->
+            if (qualities.size >= MAX_GENERIC_QUALITIES) return@forEach
+            sanitizeMediaUrl(match.value)?.let { url ->
+                qualities.putIfAbsent(url, hlsQuality(url, 0))
+            }
+        }
+        if (qualities.isEmpty()) return null
+        val best = qualities.values.firstOrNull { !it.isHls } ?: qualities.values.first()
+        return PlatformExtraction(
+            title = metaContent(html, "og:title").orEmpty().ifBlank { "Twitch Video" },
+            primaryUrl = best.url,
+            thumbnailUrl = metaContent(html, "og:image").orEmpty(),
+            confidenceScore = 76,
+            qualities = qualities.values.toList(),
+        )
+    }
+
+    // --- Imgur ---
+
+    private suspend fun extractImgur(
+        pageUrl: String,
+        fetchText: suspend (String) -> String?,
+    ): PlatformExtraction? {
+        val marker = matchImgurUrl(pageUrl) ?: return null
+        // .gifv/.gif links have a deterministic MP4 twin that needs no page fetch at all.
+        when {
+            marker.startsWith("gifv:") -> {
+                val id = marker.removePrefix("gifv:")
+                val direct = sanitizeMediaUrl("https://i.imgur.com/$id.mp4") ?: return null
+                return PlatformExtraction(
+                    title = "Imgur $id",
+                    primaryUrl = direct,
+                    confidenceScore = 90,
+                    qualities = listOf(videoQuality("Original (MP4)", 0, direct)),
+                )
+            }
+
+            marker.startsWith("direct:") -> {
+                val directUrl = marker.removePrefix("direct:")
+                val mp4Twin =
+                    if (directUrl.lowercase().endsWith(".gif")) {
+                        sanitizeMediaUrl(directUrl.substringBeforeLast('.') + ".mp4")
+                    } else {
+                        sanitizeMediaUrl(directUrl)
+                    } ?: return null
+                return PlatformExtraction(
+                    title = "Imgur Video",
+                    primaryUrl = mp4Twin,
+                    confidenceScore = 90,
+                    qualities = listOf(videoQuality("Original (MP4)", 0, mp4Twin)),
+                )
+            }
+        }
+        val html = fetchText(pageUrl)?.capped() ?: return null
+        return parseImgurGallery(html)
+    }
+
+    internal fun parseImgurGallery(html: String): PlatformExtraction? {
+        val qualities = LinkedHashMap<String, MediaQualityOption>()
+        Regex(""""mp4"\s*:\s*"(https?://[^"]+)"""").findAll(html).forEach { match ->
+            if (qualities.size >= MAX_GENERIC_QUALITIES) return@forEach
+            sanitizeMediaUrl(match.groupValues[1].replace("\\/", "/"))?.let { url ->
+                qualities.putIfAbsent(url, videoQuality("Original (MP4)", 0, url))
+            }
+        }
+        val ogVideo =
+            sanitizeMediaUrl(
+                metaContent(html, "og:video:secure_url")
+                    ?: metaContent(html, "og:video:url")
+                    ?: metaContent(html, "og:video"),
+            )
+        ogVideo?.let { url ->
+            if (!url.lowercase().contains(".m3u8")) {
+                qualities.putIfAbsent(url, videoQuality("Original (MP4)", 0, url))
+            }
+        }
+        if (qualities.isEmpty()) return null
+        return PlatformExtraction(
+            title = metaContent(html, "og:title").orEmpty().ifBlank { "Imgur Video" },
+            primaryUrl = qualities.values.first().url,
+            thumbnailUrl = metaContent(html, "og:image").orEmpty(),
+            confidenceScore = 82,
+            qualities = qualities.values.toList(),
+        )
+    }
+
+    // --- Streamable ---
+
+    private suspend fun extractStreamable(
+        shortcode: String,
+        fetchText: suspend (String) -> String?,
+    ): PlatformExtraction? {
+        val json = fetchText("https://api.streamable.com/videos/$shortcode") ?: return null
+        return parseStreamableApi(json)
+    }
+
+    internal fun parseStreamableApi(json: String): PlatformExtraction? {
+        val root = runCatching { JSONObject(json) }.getOrNull() ?: return null
+        val files = root.optJSONObject("files") ?: return null
+        val qualities = LinkedHashMap<String, MediaQualityOption>()
+        for (key in listOf("mp4", "mp4-mobile")) {
+            val file = files.optJSONObject(key) ?: continue
+            val rawUrl = file.optString("url")
+            if (rawUrl.isBlank()) continue
+            val url =
+                sanitizeMediaUrl(
+                    if (rawUrl.startsWith("//")) "https:$rawUrl" else rawUrl,
+                ) ?: continue
+            val height = file.optInt("height", 0)
+            qualities.putIfAbsent(
+                url,
+                videoQuality(labelForHeight(height), height, url).copy(
+                    resolutionWidth = file.optInt("width", 0),
+                    sizeBytes = file.optLong("size", -1L).takeIf { it > 0L } ?: -1L,
+                ),
+            )
+        }
+        if (qualities.isEmpty()) return null
+        val best = qualities.values.maxByOrNull { it.resolutionHeight } ?: return null
+        return PlatformExtraction(
+            title = root.optString("title").trim().ifBlank { "Streamable Video" },
+            primaryUrl = best.url,
+            thumbnailUrl = sanitizeMediaUrl(root.optString("thumbnail_url")).orEmpty(),
+            durationSeconds = root.optDouble("duration", 0.0).takeIf { !it.isNaN() } ?: 0.0,
+            width = best.resolutionWidth,
+            height = best.resolutionHeight,
+            confidenceScore = 90,
+            qualities = qualities.values.sortedByDescending { it.resolutionHeight },
+        )
+    }
+
+    // --- VK ---
+
+    private suspend fun extractVk(
+        pageUrl: String,
+        fetchText: suspend (String) -> String?,
+    ): PlatformExtraction? {
+        val html = fetchText(pageUrl)?.capped() ?: return null
+        return parseVkPage(html)
+    }
+
+    /** Bounded node budget for the initial-state walk; fail-closed guard against deep payloads. */
+    private const val MAX_VK_JSON_NODES = 6_000
+
+    private val vkFormatHeights =
+        mapOf(
+            "tiny" to 144,
+            "lowest" to 240,
+            "low" to 360,
+            "medium" to 480,
+            "high" to 720,
+            "full_hd" to 1080,
+            "quad_hd" to 1440,
+        )
+
+    internal fun parseVkPage(html: String): PlatformExtraction? {
+        val qualities = LinkedHashMap<String, MediaQualityOption>()
+        // vkvideo.ru / vk.com hydration payload: <script id="initial-state"> JSON with
+        // data[].playerUrls entries of { type: "hls"|"mp4-name", url }.
+        scriptJson(html, "initial-state")?.let { json ->
+            runCatching { JSONObject(json) }.getOrNull()?.let { root ->
+                collectVkPlayerUrls(root, qualities, visited = 0)
+            }
+        }
+        // Older embeds carry explicit "url240"/"url360"… fields or userapi.com links.
+        Regex(""""url(\d{3,4})"\s*:\s*"(https?://[^"]+)"""").findAll(html).forEach { match ->
+            if (qualities.size >= MAX_GENERIC_QUALITIES) return@forEach
+            val height = match.groupValues[1].toIntOrNull() ?: return@forEach
+            val url = sanitizeMediaUrl(match.groupValues[2].replace("\\/", "/")) ?: return@forEach
+            qualities.putIfAbsent(url, videoQuality(labelForHeight(height), height, url))
+        }
+        Regex("""https?://[^"'<>\s]+\.m3u8[^"'<>\s]*""").findAll(html).forEach { match ->
+            if (qualities.size >= MAX_GENERIC_QUALITIES) return@forEach
+            sanitizeMediaUrl(match.value)?.let { url ->
+                qualities.putIfAbsent(url, hlsQuality(url, 0))
+            }
+        }
+        if (qualities.isEmpty()) return null
+        val progressive = qualities.values.filter { !it.isHls }
+        val best = progressive.maxByOrNull { it.resolutionHeight } ?: qualities.values.first()
+        return PlatformExtraction(
+            title = metaContent(html, "og:title").orEmpty().ifBlank { "VK Video" },
+            primaryUrl = best.url,
+            thumbnailUrl = metaContent(html, "og:image").orEmpty(),
+            height = best.resolutionHeight,
+            confidenceScore = 84,
+            qualities =
+                qualities.values.sortedWith(
+                    compareByDescending<MediaQualityOption> { !it.isHls }.thenByDescending { it.resolutionHeight },
+                ),
+        )
+    }
+
+    private fun collectVkPlayerUrls(
+        node: Any,
+        qualities: LinkedHashMap<String, MediaQualityOption>,
+        visited: Int,
+    ) {
+        if (visited > MAX_VK_JSON_NODES || qualities.size >= MAX_GENERIC_QUALITIES) return
+        when (node) {
+            is JSONObject -> {
+                node.optJSONArray("playerUrls")?.let { entries ->
+                    for (i in 0 until entries.length()) {
+                        val entry = entries.optJSONObject(i) ?: continue
+                        val url = sanitizeMediaUrl(entry.optString("url")) ?: continue
+                        val type = entry.optString("type").lowercase()
+                        when {
+                            type.contains("hls") || url.contains(".m3u8") ->
+                                qualities.putIfAbsent(url, hlsQuality(url, 0))
+
+                            url.contains(".mpd") ->
+                                qualities.putIfAbsent(url, videoQuality("DASH", 0, url))
+
+                            else -> {
+                                val height = vkFormatHeights[type] ?: 0
+                                qualities.putIfAbsent(url, videoQuality(labelForHeight(height), height, url))
+                            }
+                        }
+                    }
+                }
+                val keys = node.keys()
+                while (keys.hasNext() && qualities.size < MAX_GENERIC_QUALITIES) {
+                    val value = node.opt(keys.next()) ?: continue
+                    if (value is JSONObject || value is JSONArray) {
+                        collectVkPlayerUrls(value, qualities, visited + 1)
+                    }
+                }
+            }
+
+            is JSONArray -> {
+                for (i in 0 until node.length()) {
+                    if (qualities.size >= MAX_GENERIC_QUALITIES) break
+                    val value = node.opt(i) ?: continue
+                    if (value is JSONObject || value is JSONArray) {
+                        collectVkPlayerUrls(value, qualities, visited + 1)
+                    }
+                }
+            }
+        }
+    }
+
+    // --- OK.ru (Odnoklassniki) ---
+
+    private suspend fun extractOkRu(
+        pageUrl: String,
+        fetchText: suspend (String) -> String?,
+    ): PlatformExtraction? {
+        val html = fetchText(pageUrl)?.capped() ?: return null
+        return parseOkRuPage(html)
+    }
+
+    private val okRuHeights =
+        mapOf(
+            "mobile" to 144,
+            "lowest" to 240,
+            "low" to 360,
+            "main" to 480,
+            "full" to 720,
+            "hd" to 1080,
+            "quad_hd" to 1440,
+        )
+
+    internal fun parseOkRuPage(html: String): PlatformExtraction? {
+        val attr =
+            Regex("""data-options\s*=\s*"([^"]+)"""")
+                .find(html)
+                ?.groupValues
+                ?.getOrNull(1) ?: return null
+        val json = decodeHtmlEntities(attr)
+        val root = runCatching { JSONObject(json) }.getOrNull() ?: return null
+        val metadata = root.optJSONObject("flashvars")?.optJSONObject("metadata") ?: return null
+        val movie = metadata.optJSONObject("movie")
+        val qualities = LinkedHashMap<String, MediaQualityOption>()
+        metadata.optJSONArray("videos")?.let { videos ->
+            for (i in 0 until videos.length()) {
+                val entry = videos.optJSONObject(i) ?: continue
+                if (entry.optBoolean("disallowed", false)) continue
+                val url = sanitizeMediaUrl(entry.optString("url")) ?: continue
+                val height = okRuHeights[entry.optString("name")] ?: 0
+                qualities.putIfAbsent(url, videoQuality(labelForHeight(height), height, url))
+            }
+        }
+        var hlsUrl = ""
+        sanitizeMediaUrl(metadata.optString("hlsManifestUrl"))
+            ?.takeIf { it.lowercase().contains(".m3u8") }
+            ?.let { url ->
+                hlsUrl = url
+                qualities.putIfAbsent(url, hlsQuality(url, 0))
+            }
+        if (qualities.isEmpty()) return null
+        val progressive = qualities.values.filter { !it.isHls }
+        val best = progressive.maxByOrNull { it.resolutionHeight } ?: qualities.values.first()
+        val width = movie?.optInt("width", 0) ?: 0
+        val height = movie?.optInt("height", 0) ?: 0
+        return PlatformExtraction(
+            title =
+                movie
+                    ?.optString("title")
+                    ?.trim()
+                    .orEmpty()
+                    .ifBlank { metaContent(html, "og:title").orEmpty() }
+                    .ifBlank { "OK.ru Video" },
+            primaryUrl = best.url,
+            thumbnailUrl = sanitizeMediaUrl(movie?.optString("poster")).orEmpty(),
+            durationSeconds = movie?.optDouble("duration", 0.0)?.takeIf { !it.isNaN() } ?: 0.0,
+            width = width,
+            height = maxOf(height, best.resolutionHeight),
+            confidenceScore = 88,
+            qualities =
+                qualities.values.sortedWith(
+                    compareByDescending<MediaQualityOption> { !it.isHls }.thenByDescending { it.resolutionHeight },
+                ),
+            hlsManifestUrl = hlsUrl,
+        )
+    }
+
     // --- Generic fallback for any page ---
 
     private suspend fun extractGeneric(
@@ -1201,6 +1724,21 @@ object PlatformMediaExtractors {
             } else {
                 qualities.putIfAbsent(url, videoQuality("Original (MP4)", 0, url))
             }
+        }
+        // Universal player-config and hydration-JSON scan (jwplayer / Video.js / Flowplayer /
+        // Kaltura / __NEXT_DATA__ / initial-state families) — the "almost every website"
+        // layer. Everything it returns is a plain, already-sanitized http(s) URL that still
+        // has to pass the engine's normal probe/manifest verification downstream.
+        UniversalPlayerConfigs.extractSources(html, pageUrl).forEach { source ->
+            if (qualities.size >= MAX_GENERIC_QUALITIES) return@forEach
+            qualities.putIfAbsent(
+                source.url,
+                when {
+                    source.isHls -> hlsQuality(source.url, source.height)
+                    source.isDash -> videoQuality("DASH", source.height, source.url)
+                    else -> videoQuality(labelForHeight(source.height), source.height, source.url)
+                },
+            )
         }
         // OpenGraph / Twitter.
         val ogVideo =

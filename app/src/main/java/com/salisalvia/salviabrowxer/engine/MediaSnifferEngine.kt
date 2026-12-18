@@ -1515,7 +1515,42 @@ class MediaSnifferEngine {
                     if (list.length > 0 && mediaBridge()) {
                         mediaBridge().onMediaFound(JSON.stringify(list));
                     }
+                    scanInlineSources(false);
                 } catch (err) {}
+            }
+
+            // Universal inline-source scan: the page's own HTML — including inline player
+            // configs (jwplayer/Video.js/Flowplayer) and hydration JSON (__NEXT_DATA__ and
+            // friends) — frequently carries the real media URLs even when no <video> element
+            // exposes them. Reported URLs flow through the same verified native probe as
+            // every other hooked URL (MIME check / manifest expansion), never straight into
+            // the download list.
+            window.__salviaInlineSeen = window.__salviaInlineSeen || {};
+            var inlineSeen = window.__salviaInlineSeen;
+            var lastInlineScan = 0;
+            function scanInlineSources(force) {
+                try {
+                    var now = Date.now();
+                    if (!force && now - lastInlineScan < 15000) return;
+                    lastInlineScan = now;
+                    if (!mediaBridge()) return;
+                    var html = '';
+                    try { html = document.documentElement.outerHTML || ''; } catch (e) { return; }
+                    if (!html || html.length < 24) return;
+                    if (html.length > 2500000) html = html.slice(0, 2500000);
+                    var re = /https?:\/\/[^\s"'<>]+?\.(?:m3u8|mpd|mp4|m4v|webm)(?:\?[^\s"'<>]+)?/gi;
+                    var matches = html.match(re);
+                    if (!matches || matches.length === 0) return;
+                    var reported = 0;
+                    var adRx = /(doubleclick|googlesyndication|imasdk|vast|vmap|preroll|midroll|bumper|adserver|ad-break|sponsored)/i;
+                    for (var i = 0; i < matches.length && reported < 8; i++) {
+                        var clean = matches[i].replace(/\\u002[fF]/g, '/').replace(/\\u0026/g, '&').replace(/\\\//g, '/');
+                        if (inlineSeen[clean] || adRx.test(clean)) continue;
+                        if (!/^https?:\/\//i.test(clean)) continue;
+                        inlineSeen[clean] = 1;
+                        try { mediaBridge().onHookedUrl(clean, document.title || ''); reported++; } catch (e) {}
+                    }
+                } catch (e) {}
             }
 
             window.__salviaScanMediaNow = scanMedia;
@@ -1526,6 +1561,7 @@ class MediaSnifferEngine {
 
             document.addEventListener('play', scanMedia, true);
             document.addEventListener('loadedmetadata', scanMedia, true);
+            document.addEventListener('play', function() { scanInlineSources(true); }, true);
             if (window.MutationObserver && document.documentElement) {
                 var timer = null;
                 var mo = new MutationObserver(function(mutations) {

@@ -535,4 +535,314 @@ class PlatformMediaExtractorsTest {
 
             assertNull(PlatformMediaExtractors.parseGenericPage(html, "https://example.com/watch/3"))
         }
+
+    // --- New platforms: URL matching ---
+
+    @Test
+    fun `new platform urls are matched and rejected precisely`() {
+        // Pinterest
+        assertEquals("3508626657143948899", PlatformMediaExtractors.matchPinterestPin("https://www.pinterest.com/pin/3508626657143948899/"))
+        assertEquals("4kOV9H0", PlatformMediaExtractors.matchPinterestPin("https://pin.it/4kOV9H0"))
+        assertNull(PlatformMediaExtractors.matchPinterestPin("https://www.pinterest.com/ideas/"))
+        assertNull(PlatformMediaExtractors.matchPinterestPin("https://example.com/pin/123"))
+        // Twitch clips and VODs
+        assertEquals("PlacidAlertFruit", PlatformMediaExtractors.matchTwitchPage("https://www.twitch.tv/somechannel/clip/PlacidAlertFruit"))
+        assertEquals("PlacidAlertFruit", PlatformMediaExtractors.matchTwitchPage("https://clips.twitch.tv/PlacidAlertFruit"))
+        assertEquals("v192400166", PlatformMediaExtractors.matchTwitchPage("https://www.twitch.tv/videos/192400166"))
+        assertNull(PlatformMediaExtractors.matchTwitchPage("https://www.twitch.tv/directory"))
+        assertNull(PlatformMediaExtractors.matchTwitchPage("https://example.com/videos/1"))
+        // Imgur
+        assertEquals("gifv:Fh9yRZj", PlatformMediaExtractors.matchImgurUrl("https://imgur.com/Fh9yRZj.gifv"))
+        assertEquals(
+            "direct:https://i.imgur.com/Fh9yRZj.mp4",
+            PlatformMediaExtractors.matchImgurUrl("https://i.imgur.com/Fh9yRZj.mp4"),
+        )
+        assertEquals("gallery:dGy3R", PlatformMediaExtractors.matchImgurUrl("https://imgur.com/gallery/dGy3R"))
+        assertNull(PlatformMediaExtractors.matchImgurUrl("https://example.com/gallery/xyz"))
+        // Streamable
+        assertEquals("moo", PlatformMediaExtractors.matchStreamable("https://streamable.com/moo"))
+        assertNull(PlatformMediaExtractors.matchStreamable("https://streamable.com/"))
+        assertNull(PlatformMediaExtractors.matchStreamable("https://example.com/moo"))
+        // VK
+        assertEquals("-18403220_456239696", PlatformMediaExtractors.matchVkVideo("https://vkvideo.ru/video-18403220_456239696"))
+        assertEquals("-77521_162222515", PlatformMediaExtractors.matchVkVideo("https://vk.com/video-77521_162222515"))
+        assertEquals(
+            "-18403220_456239696",
+            PlatformMediaExtractors.matchVkVideo("https://vk.com/video_ext.php?oid=-18403220&id=456239696&hash=abc"),
+        )
+        assertNull(PlatformMediaExtractors.matchVkVideo("https://vk.com/feed"))
+        assertNull(PlatformMediaExtractors.matchVkVideo("https://example.com/video-1_2"))
+        // OK.ru
+        assertEquals("947875089023", PlatformMediaExtractors.matchOkRuVideo("https://ok.ru/video/947875089023"))
+        assertEquals("947875089024", PlatformMediaExtractors.matchOkRuVideo("https://m.ok.ru/live/947875089024"))
+        assertNull(PlatformMediaExtractors.matchOkRuVideo("https://ok.ru/videoTop"))
+        assertNull(PlatformMediaExtractors.matchOkRuVideo("https://example.com/video/123"))
+    }
+
+    @Test
+    fun `isSupported accepts the new platforms`() {
+        assertTrue(PlatformMediaExtractors.isSupported("https://www.pinterest.com/pin/3508626657143948899/"))
+        assertTrue(PlatformMediaExtractors.isSupported("https://www.twitch.tv/videos/192400166"))
+        assertTrue(PlatformMediaExtractors.isSupported("https://imgur.com/Fh9yRZj.gifv"))
+        assertTrue(PlatformMediaExtractors.isSupported("https://streamable.com/moo"))
+        assertTrue(PlatformMediaExtractors.isSupported("https://vk.com/video-18403220_456239696"))
+        assertTrue(PlatformMediaExtractors.isSupported("https://ok.ru/video/947875089023"))
+    }
+
+    // --- Pinterest parsing ---
+
+    @Test
+    fun `pinterest video pin yields progressive hls and hevc qualities`() =
+        runTest {
+            val html =
+                """
+                <html><head>
+                <meta property="og:title" content="Cool DIY craft" />
+                <meta property="og:image" content="https://i.pinimg.com/originals/ab.jpg" />
+                <meta property="og:video" content="https://v1.pinimg.com/videos/mc/720p/d8/af/45/d8af45.mp4" />
+                </head><body>
+                <script id="__PWS_DATA__" type="application/json">{"videos": [
+                  "https://v1.pinimg.com/videos/iht/hevcMp4V2/d8/af/45/d8af45_t3.mp4",
+                  "https://v1.pinimg.com/videos/mc/720p/d8/af/45/d8af45.mp4",
+                  "https://v1.pinimg.com/videos/mc/expMp4/d8/af/45/d8af45.mp4",
+                  "https://v1.pinimg.com/videos/iht/h265/d8/af/45/d8af45.m3u8"
+                ]}</script>
+                </body></html>
+                """.trimIndent()
+
+            val extraction = PlatformMediaExtractors.extract("https://www.pinterest.com/pin/3508626657143948899/") { html }
+
+            assertNotNull(extraction)
+            val urls = extraction!!.qualities.map { it.url }
+            assertTrue(urls.contains("https://v1.pinimg.com/videos/mc/720p/d8/af/45/d8af45.mp4"))
+            assertTrue(urls.contains("https://v1.pinimg.com/videos/mc/expMp4/d8/af/45/d8af45.mp4"))
+            assertTrue(urls.contains("https://v1.pinimg.com/videos/iht/h265/d8/af/45/d8af45.m3u8"))
+            // HEVC variants stay listed but never become primary.
+            assertFalse(extraction.primaryUrl.contains("hevcMp4V2"))
+            assertEquals(720, extraction.height)
+            val hlsLabel = extraction.qualities.first { it.isHls }.label
+            assertTrue(hlsLabel.contains("HLS"))
+        }
+
+    @Test
+    fun `pinterest image-only pin returns null`() =
+        runTest {
+            val html = "<html><head><title>Pinterest</title></head><body>image only</body></html>"
+            assertNull(PlatformMediaExtractors.extract("https://www.pinterest.com/pin/111222333/") { html })
+        }
+
+    // --- Twitch parsing ---
+
+    @Test
+    fun `twitch page with og video and inline manifests is extracted`() =
+        runTest {
+            val html =
+                """
+                <html><head>
+                <meta property="og:title" content="Best clip ever" />
+                <meta property="og:video" content="https://clips-media-assets2.twitch.tv/AT-123.mp4" />
+                </head><body>
+                <script>var settings = {"manifest":"https://usher.ttvnw.net/vod/192400166.m3u8?token=abc"}</script>
+                </body></html>
+                """.trimIndent()
+
+            val extraction = PlatformMediaExtractors.extract("https://www.twitch.tv/videos/192400166") { html }
+
+            assertNotNull(extraction)
+            assertTrue(extraction!!.qualities.any { it.url.endsWith(".mp4") })
+            assertTrue(extraction.qualities.any { it.isHls && it.url.contains("192400166.m3u8") })
+        }
+
+    @Test
+    fun `twitch client-rendered shell without evidence returns null`() =
+        runTest {
+            val html = "<html><head><title>Twitch</title></head><body>spa shell, no media evidence</body></html>"
+            assertNull(PlatformMediaExtractors.extract("https://www.twitch.tv/videos/192400166") { html })
+        }
+
+    // --- Imgur parsing ---
+
+    @Test
+    fun `imgur gifv resolves the deterministic mp4 twin without fetching`() =
+        runTest {
+            var fetched = 0
+            val extraction =
+                PlatformMediaExtractors.extract("https://imgur.com/Fh9yRZj.gifv") {
+                    fetched++
+                    null
+                }
+
+            assertNotNull(extraction)
+            assertEquals("https://i.imgur.com/Fh9yRZj.mp4", extraction!!.primaryUrl)
+            assertEquals(0, fetched)
+        }
+
+    @Test
+    fun `imgur direct gif link resolves its mp4 twin`() =
+        runTest {
+            val extraction = PlatformMediaExtractors.extract("https://i.imgur.com/Fh9yRZj.gif") { null }
+
+            assertNotNull(extraction)
+            assertEquals("https://i.imgur.com/Fh9yRZj.mp4", extraction!!.primaryUrl)
+        }
+
+    @Test
+    fun `imgur gallery page parses embedded mp4 fields`() =
+        runTest {
+            val html =
+                """
+                <html><head>
+                <meta property="og:title" content="Funny cats" />
+                <meta property="og:image" content="https://i.imgur.com/Fh9yRZj.jpeg" />
+                </head><body>
+                <script>window.postData = {"media":[{"mp4":"https://i.imgur.com/Fh9yRZj.mp4"}]};</script>
+                </body></html>
+                """.trimIndent()
+
+            val extraction = PlatformMediaExtractors.extract("https://imgur.com/gallery/Fh9yRZj") { html }
+
+            assertNotNull(extraction)
+            assertEquals("https://i.imgur.com/Fh9yRZj.mp4", extraction!!.primaryUrl)
+            assertTrue(extraction.title.contains("Funny cats"))
+        }
+
+    // --- Streamable parsing ---
+
+    @Test
+    fun `streamable api payload yields full and mobile qualities`() =
+        runTest {
+            val apiJson =
+                """
+                {"shortcode":"moo","title":"Big Moo","thumbnail_url":"https://cdn-st.pxlrepo.com/t.jpg",
+                 "duration":13.4,
+                 "files":{"mp4":{"url":"//streamable.com/moo/full.mp4","width":1280,"height":720,"size":1048576},
+                          "mp4-mobile":{"url":"//streamable.com/moo/moo.mp4","width":640,"height":360,"size":262144}}}
+                """.trimIndent()
+
+            val extraction = PlatformMediaExtractors.extract("https://streamable.com/moo") { apiJson }
+
+            assertNotNull(extraction)
+            val urls = extraction!!.qualities.map { it.url }
+            assertTrue(urls.contains("https://streamable.com/moo/full.mp4"))
+            assertTrue(urls.contains("https://streamable.com/moo/moo.mp4"))
+            assertEquals("https://streamable.com/moo/full.mp4", extraction.primaryUrl)
+            assertEquals(720, extraction.height)
+            assertEquals("Big Moo", extraction.title)
+            assertEquals(13.4, extraction.durationSeconds, 0.01)
+        }
+
+    @Test
+    fun `streamable processing video without files returns null`() =
+        runTest {
+            val apiJson = """{"shortcode":"moo","status":2,"percent":42,"files":null}"""
+            assertNull(PlatformMediaExtractors.extract("https://streamable.com/moo") { apiJson })
+        }
+
+    // --- VK parsing ---
+
+    @Test
+    fun `vk initial state playerUrls yield hls and resolution labels`() =
+        runTest {
+            val html =
+                """
+                <html><head><title>Тестовое видео</title></head><body>
+                <script id="initial-state" type="application/json">{
+                  "entities": {
+                    "videos": {
+                      "data": [{
+                        "title": "Тестовое видео",
+                        "duration": 195,
+                        "playerUrls": [
+                          {"type":"hls","url":"https://userapi.com/manifest.m3u8?sig=1"},
+                          {"type":"high","url":"https://userapi.com/video/720.mp4?sig=1"},
+                          {"type":"low","url":"https://userapi.com/video/360.mp4?sig=1"}
+                        ]
+                      }]
+                    }
+                  }
+                }</script>
+                </body></html>
+                """.trimIndent()
+
+            val extraction = PlatformMediaExtractors.extract("https://vkvideo.ru/video-18403220_456239696") { html }
+
+            assertNotNull(extraction)
+            assertTrue(extraction!!.qualities.any { it.isHls && it.url.contains("manifest.m3u8") })
+            val mp4 = extraction.qualities.first { !it.isHls }
+            assertEquals(720, mp4.resolutionHeight)
+            assertTrue(mp4.label.contains("720p"))
+        }
+
+    @Test
+    fun `vk legacy urlNNN fields are parsed`() =
+        runTest {
+            val html =
+                """
+                <html><head><title>Старый плеер</title></head><body>
+                <script>var player = {"url240":"https://userapi.com/v240.mp4","url480":"https://userapi.com/v480.mp4"};</script>
+                </body></html>
+                """.trimIndent()
+
+            val extraction = PlatformMediaExtractors.parseVkPage(html)
+
+            assertNotNull(extraction)
+            assertTrue(extraction!!.qualities.any { it.url.endsWith("v480.mp4") && it.resolutionHeight == 480 })
+            assertTrue(extraction.qualities.any { it.url.endsWith("v240.mp4") && it.resolutionHeight == 240 })
+        }
+
+    @Test
+    fun `vk login-walled page returns null`() =
+        runTest {
+            val html = "<html><body>login required</body></html>"
+            assertNull(PlatformMediaExtractors.parseVkPage(html))
+        }
+
+    // --- OK.ru parsing ---
+
+    @Test
+    fun `okru data-options yield progressive qualities and the hls master`() =
+        runTest {
+            // Modeled on a real public OK.ru page: data-options is HTML-entity encoded.
+            val html =
+                """
+                <html><head><title>OK.ru</title></head><body>
+                <div class="vp_video" data-options="{&quot;playerId&quot;:&quot;p1&quot;,&quot;flashvars&quot;:{&quot;metadata&quot;:{&quot;movie&quot;:{&quot;id&quot;:&quot;947875089023&quot;,&quot;duration&quot;:&quot;2366&quot;,&quot;width&quot;:&quot;1280&quot;,&quot;height&quot;:&quot;720&quot;,&quot;title&quot;:&quot;Ca_Tsu Ep30&quot;,&quot;poster&quot;:&quot;https://p.okcdn.ru/poster.jpg&quot;},&quot;videos&quot;:[{&quot;name&quot;:&quot;mobile&quot;,&quot;url&quot;:&quot;https://vd503.okcdn.ru/?type=4&amp;sig=m&quot;},{&quot;name&quot;:&quot;low&quot;,&quot;url&quot;:&quot;https://vd503.okcdn.ru/?type=1&amp;sig=l&quot;},{&quot;name&quot;:&quot;hd&quot;,&quot;url&quot;:&quot;https://vd503.okcdn.ru/?type=5&amp;sig=h&quot;}],&quot;hlsManifestUrl&quot;:&quot;https://vd503.okcdn.ru/video.m3u8?cmd=videoPlayerCdn&quot;}}}"></div>
+                </body></html>
+                """.trimIndent()
+
+            val extraction = PlatformMediaExtractors.parseOkRuPage(html)
+
+            assertNotNull(extraction)
+            assertEquals(4, extraction!!.qualities.size)
+            assertTrue(extraction.qualities.any { it.isHls && it.url.contains("video.m3u8") })
+            val hd = extraction.qualities.first { !it.isHls && it.label.contains("1080p") }
+            assertEquals(1080, hd.resolutionHeight)
+            assertTrue(extraction.primaryUrl.startsWith("https://vd503.okcdn.ru/"))
+            assertTrue(extraction.title.contains("Ca_Tsu"))
+            assertEquals(2366.0, extraction.durationSeconds, 0.01)
+        }
+
+    @Test
+    fun `okru page without data-options returns null`() =
+        runTest {
+            assertNull(PlatformMediaExtractors.parseOkRuPage("<html><body>video unavailable</body></html>"))
+        }
+
+    @Test
+    fun `generic page now includes universal player config sources`() =
+        runTest {
+            val html =
+                """
+                <html><head><title>Generic News</title></head><body>
+                <script>jwplayer("player").setup({"file":"https://news.example.com/master.m3u8"});</script>
+                <video src="https://news.example.com/720.mp4"></video>
+                </body></html>
+                """.trimIndent()
+
+            val extraction = PlatformMediaExtractors.parseGenericPage(html, "https://generic.example.org/news/1")
+
+            assertNotNull(extraction)
+            assertTrue(extraction!!.qualities.any { it.url.contains("master.m3u8") && it.isHls })
+            assertTrue(extraction.qualities.any { it.url.endsWith("720.mp4") })
+        }
 }
