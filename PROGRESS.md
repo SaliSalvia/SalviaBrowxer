@@ -1,9 +1,30 @@
 # SalviaBrowxer — وضعیت پیشرفت (Progress)
 
-**آخرین به‌روزرسانی:** 2026-12-14 (بازبینی و سخت‌سازی PR #52: رفع رِیسِیم بازیابی نشست، ایمنی تغییر نام فایل، محدودهٔ تب‌ها، i18n صوتی، a11y؛ سپس ادغام main در برنچ PR و رفع تعارض‌ها)
-**مبنا:** `main@74f1dab` (2.0.9، Kotlin 2.5.0، ktlint 15.0.0) ادغام‌شده در برنچ PR #52
+**آخرین به‌روزرسانی:** 2026-12-19 (موتور تشخیص رسانه در سطح InShot — پلتفرم‌های جدید + لایهٔ عمومی پیکربندی پلیرها؛ تأیید کامل بیلد محلی)
+**مبنا:** `main@7579dd5` (2.1.1، versionCode 9) — شاخهٔ `freebuff/inshot-level-media-engine`
 
 راهنما: ✅ انجام و **تأییدشده با شاهد** · 🟡 ناقص/محدود · ❌ شروع نشده
+
+---
+
+## ارتقای موتور تشخیص رسانه به سطح InShot — 2.2.0 (versionCode 10)
+
+| مورد | وضعیت | شاهد / یادداشت |
+|---|---|---|
+| اکسترکتورهای پلتفرمی جدید: **Pinterest** (URLهای `v1.pinimg.com/videos/` داخل HTML + og:video)، **Twitch** (فقط شواهد سمت سرور: og:video + m3u8؛ بدون جعل توکن GraphQL)، **Imgur** (تبدیل قطعی `.gifv`/`.gif` به MP4 بدون fetch + پارس گالری)، **Streamable** (API عمومی `api.streamable.com`)، **VK** (`initial-state`/playerUrls + فیلدهای legacy `urlNNN`)، **OK.ru** (`data-options` با entityهای HTML → `flashvars.metadata`) | ✅ | `engine/PlatformMediaExtractors.kt`؛ ساختار OK.ru از صفحهٔ عمومی واقعی برداشت و در تست تثبیت شد؛ تست‌ها: `PlatformMediaExtractorsTest` (`pinterest video pin yields progressive hls and hevc qualities`، `okru data-options yield progressive qualities and the hls master`، `streamable api payload yields full and mobile qualities`، `vk initial state playerUrls yield hls and resolution labels`، …) |
+| لایهٔ عمومی «تقریباً همه سایت‌ها»: `engine/UniversalPlayerConfigs.kt` — پارس خالص پیکربندی پلیرهای jwplayer/Video.js/Flowplayer، ساخت playManifest عمومی Kaltura، پیمایش JSON هیدریشن (`__NEXT_DATA__` / `initial-state` / `__PWS_DATA__`) و اسکن کلید–مقدار با سقف و fail-closed | ✅ | ادغام در `PlatformMediaExtractors.parseGenericPage`؛ تست‌های مستقل: `UniversalPlayerConfigsTest` (۱۷ تست شامل resolve نسبی/پروتکل‌نسبی، رد blob/data/credential، سقف و dedup، fail-closed) |
+| اسکن درون‌صفحه‌ای JS بدون fetch اضافه: `scanInlineSources` در `domSnifferScript` — regex محدود (2.5MB) روی outerHTML با dedup، گارد ۱۵ ثانیه، فیلتر تبلیغ و گزارش از همان `onHookedUrl` (pipeline تأیید) | ✅ | `engine/MediaSnifferEngine.kt` `domSnifferScript()`؛ اجرا در scanMedia و رویداد `play` |
+| اسکن عمیق همهٔ صفحات: `rescanActiveTabMedia` اکنون probe صفحه‌ای را برای هر URL http(s) اجرا می‌کند (نه فقط پلتفرم‌های شناخته‌شده)؛ fetch اضافه فقط با این اقدام صریح کاربر | ✅ | `ui/BrowserViewModel.kt` `rescanActiveTabMedia()`؛ گیت `isSupported` فقط برای probe خودکار پس از بارگذاری صفحه حفظ شد |
+| `MediaPlatformDetector`: قواعد میزبان جدید Pinterest/Imgur/Streamable/VK/OK.ru (با CDNdارها: pinimg، userapi، okcdn، mycdn) | ✅ | `engine/MediaPlatformDetector.kt`؛ مرز دقیق میزبان‌ها با تست‌های matcher |
+| تست‌های واحد | ✅ | `tests=365 failures=0 errors=0 skipped=0` (پایه: ۳۳۱؛ +۳۴ تست جدید) — `:app:testDebugUnitTest --no-daemon -Pkover.disable=true` → BUILD SUCCESSFUL |
+| تحلیل استاتیک | ✅ | `:app:detekt :app:ktlintCheck` → BUILD SUCCESSFUL؛ baselineها مطابق سیاست ADR برای تغییر بزرگ عمدی regenerate شدند (`:app:detektBaseline :app:ktlintGenerateBaseline`)؛ موارد سبک (ثابت‌های نام‌دار، bracing، خطوط بلند کد منبع) دستی اصلاح شد |
+| Android Lint | ✅ | `:app:lintDebug` → BUILD SUCCESSFUL · `0 errors, 93 warnings` (پایه 2.1.1: ۰ error / ۸۸ warning) |
+| بیلد APK دیباگ و ریلیز | ✅ | `:app:assembleDebug` → `app-debug.apk` (25,565,034 bytes)؛ با keystore موقت تست (در `/tmp`، خارج از مخزن): `:app:assembleRelease` → `app-release.apk` (3,927,794 bytes، R8)؛ `aapt2 dump badging` → `versionCode='10' versionName='2.2.0'`؛ `apksigner verify` → OK |
+| مرزهای صادقانه | ✅ | DRM/YouTube مثل InShot پشتیبانی نمی‌شود؛ Twitch فقط شواهد سمت سرور؛ VK/OK.ru فقط محتوای عمومی بدون ورود؛ URLهای MSE/blob همچنان «مرجع غیرقابل دانلود» |
+
+**محدودیت تأیید:** اجرای روی دستگاه واقعی برای رفتار پلتفرم‌ها با کوکی‌های واقعی WebView (به‌ویژه VK/OK.ru که برای bot محافظت دارند و در سندباکس curl پاسخ کامل نمی‌دادند)، کارایی اسکن JS روی صفحات بسیار سنگین و صحت لِیبل کیفیت‌ها در دانلود واقعی همچنان لازم است؛ CI روی شاخه نیز باید سبز شود.
+
+---
 
 > قاعده: هر ردیف باید شاهد داشته باشد (دستور اجراشده، CI run یا مسیر تست). «CI سبز جایگزین تست دستگاه نیست.»
 

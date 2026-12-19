@@ -26,6 +26,35 @@ Supported platforms:
 | Instagram  | `instagram.com`, `instagr.am`, `cdninstagram.com`                    | `og:video` meta tags + embedded `video_versions` JSON |
 | TikTok     | `tiktok.com`, `tiktokcdn.com`, `tiktokv.com`                         | `__UNIVERSAL_DATA_FOR_REHYDRATION__` hydration JSON (`webapp.video-detail`), `og:video` fallback |
 | X (Twitter)| `twitter.com`, `x.com`, `twimg.com`                                  | Syndication endpoint (`cdn.syndication.twimg.com/tweet-result`) with `og:video` / `twitter:player:stream` fallback |
+| Pinterest  | `pinterest.com`, `pin.it`, `pinimg.com`                              | Inline `v1.pinimg.com/videos/...` delivery URLs (`/mc/720p/`, `/mc/expMp4/`, `iht/h265` HLS, HEVC alternates), `og:video` fallback |
+| Twitch     | `twitch.tv`, `clips.twitch.tv`                                       | Server-rendered evidence only (`og:video`, inline CDN MP4/HLS); playback tokens are never forged |
+| Imgur      | `imgur.com`, `i.imgur.com`                                           | Deterministic `.gifv`/`.gif` -> MP4 twin (no fetch), gallery `mp4` JSON + `og:video` |
+| Streamable | `streamable.com`                                                     | Public `api.streamable.com/videos/{id}` metadata (mp4 / mp4-mobile) |
+| VK         | `vk.com`, `vkvideo.ru`, `vk.ru`, `userapi.com`                       | `initial-state` hydration JSON (`playerUrls`), legacy `url240`-style fields, inline HLS |
+| OK.ru      | `ok.ru`, `odnoklassniki.ru`, `okcdn.ru`, `mycdn.me`                  | HTML-entity `data-options` player payload (`flashvars.metadata.videos` + `hlsManifestUrl`) |
+
+## Universal player-config layer (any website)
+
+`UniversalPlayerConfigs` is the "almost every website" layer next to the platform
+extractors. It is a pure parser over the page HTML and recognizes the common
+embedding families that never expose a plain `<video src>`:
+
+- **jwplayer** `jwplayer("el").setup({ file, sources[], playlist[] })`
+- **Video.js** `<video ... data-setup='{"sources":[...]}'>`
+- **Flowplayer** `flowplayer(el, { clip: { sources[] } })`
+- **Kaltura** `kWidget.embed({ wid, entry_id })` and `<video data-entry-id>` tags — a
+  public `playManifest` URL is constructed from the page's own partner/entry fields
+- **Hydration JSON** — `<script id="__NEXT_DATA__">`, `id="initial-state"`,
+  `id="__PWS_DATA__"` and friends are walked recursively (bounded) for media URLs with
+  nearby height labels
+- **Key/value scan** — quoted `"src"|"file"|"url"|"hls"|"playbackUrl"|...` keys bound to
+  absolute or page-relative media URLs
+
+Everything it returns is a plain, sanitized http(s) URL that still has to pass the
+engine's normal probe/manifest verification; the parser only ever adds candidates.
+`PlatformMediaExtractors.parseGenericPage` merges it with the OpenGraph/JSON-LD
+evidence, and the injected DOM sniffer additionally reports inline page media URLs
+through the hooked-URL path on every page load.
 
 ## Architecture
 

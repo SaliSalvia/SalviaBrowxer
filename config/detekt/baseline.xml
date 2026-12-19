@@ -40,7 +40,6 @@
     <ID>CyclomaticComplexMethod:MediaDownloadManager.kt$MediaDownloadManager$private suspend fun downloadInParallelParts( downloadId: Long, fileName: String, url: String, totalBytes: Long, partCount: Int, tempDir: File, referer: String, userAgent: String, mimeType: String, sessionCookieManager: CookieManager?, allowGlobalCookieFallback: Boolean, )</ID>
     <ID>CyclomaticComplexMethod:MediaDownloadManager.kt$MediaDownloadManager$private suspend fun downloadRangePart( url: String, range: LongRange, partFile: File, totalBytes: Long, referer: String, userAgent: String, sessionCookieManager: CookieManager?, allowGlobalCookieFallback: Boolean, reporter: ProgressReporter, )</ID>
     <ID>CyclomaticComplexMethod:MediaDownloadManager.kt$MediaDownloadManager$private suspend fun downloadSingleHlsPlaylistToFile( downloadId: Long, playlistUrl: String, targetFile: File, referer: String, userAgent: String, sessionCookieManager: CookieManager?, allowGlobalCookieFallback: Boolean, ): Long</ID>
-    <ID>CyclomaticComplexMethod:MediaDownloadManager.kt$MediaDownloadManager$private suspend fun downloadSingleStream( downloadId: Long, fileName: String, url: String, knownTotalBytes: Long, rangesUsable: Boolean, tempDir: File, referer: String, userAgent: String, mimeType: String, sessionCookieManager: CookieManager?, allowGlobalCookieFallback: Boolean, )</ID>
     <ID>CyclomaticComplexMethod:MediaDownloadManager.kt$MediaDownloadManager$private suspend fun downloadUrlToFile( url: String, file: File, referer: String, userAgent: String, sessionCookieManager: CookieManager?, allowGlobalCookieFallback: Boolean, onProgress: suspend (Long, Long, Long) -&gt; Unit, )</ID>
     <ID>CyclomaticComplexMethod:MediaDownloadManager.kt$MediaDownloadManager$private suspend fun fetchToFile( url: String, range: ManifestSegmentPlanner.ByteRange?, target: File, referer: String, userAgent: String, sessionCookieManager: CookieManager?, allowGlobalCookieFallback: Boolean, aesKey: ByteArray? = null, aesIv: ByteArray? = null, onBytes: suspend (Long) -&gt; Unit = {}, ): Long</ID>
     <ID>CyclomaticComplexMethod:MediaDownloaderSheet.kt$@OptIn(ExperimentalLayoutApi::class) @Composable private fun DetectedMediaCard( media: DetectedMedia, onDownload: (String, MediaQualityOption) -&gt; Unit, )</ID>
@@ -51,22 +50,29 @@
     <ID>CyclomaticComplexMethod:MediaSnifferEngine.kt$MediaSnifferEngine$suspend fun probeNetworkMedia( mediaUrl: String, pageUrl: String, pageTitle: String, userAgent: String, cookieHeader: String? = null, contentTypeHint: String = "", requestHeadersByOrigin: Map&lt;String, Map&lt;String, String&gt;&gt; = emptyMap(), ): DetectedMedia?</ID>
     <ID>CyclomaticComplexMethod:MseNetworkAttributionPolicy.kt$MseNetworkAttributionPolicy$fun verifiedSourceUrl( sourceBufferMimeType: String, responseContentType: String, sourceUrl: String, byteLength: Int, responseStatus: Int, contentRange: String, ): String?</ID>
     <ID>CyclomaticComplexMethod:OmniboxSuggestionProvider.kt$OmniboxSuggestionProvider$private fun score( candidate: OmniboxCandidate, query: String, now: Long, ): Int</ID>
+    <ID>CyclomaticComplexMethod:PlatformMediaExtractors.kt$PlatformMediaExtractors$fun isSupported(url: String): Boolean</ID>
     <ID>CyclomaticComplexMethod:PlatformMediaExtractors.kt$PlatformMediaExtractors$internal fun parseAparatPage( html: String, titleFallbackHtml: String? = null, ): PlatformExtraction?</ID>
     <ID>CyclomaticComplexMethod:PlatformMediaExtractors.kt$PlatformMediaExtractors$internal fun parseDailymotionMetadata(json: String): PlatformExtraction?</ID>
     <ID>CyclomaticComplexMethod:PlatformMediaExtractors.kt$PlatformMediaExtractors$internal fun parseGenericPage( html: String, pageUrl: String = "", ): PlatformExtraction?</ID>
+    <ID>CyclomaticComplexMethod:PlatformMediaExtractors.kt$PlatformMediaExtractors$internal fun parseOkRuPage(html: String): PlatformExtraction?</ID>
+    <ID>CyclomaticComplexMethod:PlatformMediaExtractors.kt$PlatformMediaExtractors$internal fun parsePinterestPage(html: String): PlatformExtraction?</ID>
+    <ID>CyclomaticComplexMethod:PlatformMediaExtractors.kt$PlatformMediaExtractors$internal fun parseStreamableApi(json: String): PlatformExtraction?</ID>
     <ID>CyclomaticComplexMethod:PlatformMediaExtractors.kt$PlatformMediaExtractors$internal fun parseVimeoConfig( json: String, videoId: String = "", ): PlatformExtraction?</ID>
+    <ID>CyclomaticComplexMethod:PlatformMediaExtractors.kt$PlatformMediaExtractors$private fun collectVkPlayerUrls( node: Any, qualities: LinkedHashMap&lt;String, MediaQualityOption&gt;, visited: Int, )</ID>
     <ID>CyclomaticComplexMethod:PlatformMediaExtractors.kt$PlatformMediaExtractors$private fun parseTikTokItem(item: JSONObject): PlatformExtraction?</ID>
     <ID>CyclomaticComplexMethod:PlatformMediaExtractors.kt$PlatformMediaExtractors$private fun parseTweetResult(json: String): PlatformExtraction?</ID>
     <ID>CyclomaticComplexMethod:PlatformMediaExtractors.kt$PlatformMediaExtractors$private suspend fun extractInstagram( pageUrl: String, fetchText: suspend (String) -&gt; String?, ): PlatformExtraction?</ID>
+    <ID>CyclomaticComplexMethod:PlatformMediaExtractors.kt$PlatformMediaExtractors$suspend fun extract( pageUrl: String, fetchText: suspend (String) -&gt; String?, ): PlatformExtraction?</ID>
     <ID>CyclomaticComplexMethod:StartPageScreen.kt$@Composable fun StartPageScreen( isIncognito: Boolean, settings: BrowserSettings, bookmarks: List&lt;BookmarkEntity&gt;, activeExtensionsCount: Int, onNavigate: (String) -&gt; Unit, onOpenSheet: (ActiveSheet) -&gt; Unit, onNewIncognitoTab: () -&gt; Unit, modifier: Modifier = Modifier, )</ID>
     <ID>CyclomaticComplexMethod:TabSwitcherScreen.kt$@Composable fun TabSwitcherScreen( tabs: List&lt;BrowserTab&gt;, activeTabId: String, onSelectTab: (String) -&gt; Unit, onCloseTab: (String) -&gt; Unit, onNewTab: (isIncognito: Boolean) -&gt; Unit, onCloseAllIncognito: () -&gt; Unit, onDismiss: () -&gt; Unit, recentlyClosedTabs: List&lt;com.salisalvia.salviabrowxer.data.local.RecentlyClosedTabEntity&gt; = emptyList(), onReopenRecentlyClosed: (com.salisalvia.salviabrowxer.data.local.RecentlyClosedTabEntity) -&gt; Unit = {}, onTogglePinTab: (String) -&gt; Unit = {}, onDuplicateTab: (String) -&gt; Unit = {}, onCloseOtherTabs: () -&gt; Unit = {}, onClearRecentlyClosed: () -&gt; Unit = {}, )</ID>
     <ID>CyclomaticComplexMethod:TabSwitcherScreen.kt$@Composable private fun TabGridCard( tab: BrowserTab, isActive: Boolean, onSelect: () -&gt; Unit, onClose: () -&gt; Unit, onTogglePin: () -&gt; Unit, onDuplicate: () -&gt; Unit, )</ID>
+    <ID>CyclomaticComplexMethod:UniversalPlayerConfigs.kt$UniversalPlayerConfigs$fun extractSources( html: String, baseUrl: String = "", ): List&lt;FoundSource&gt;</ID>
+    <ID>CyclomaticComplexMethod:UniversalPlayerConfigs.kt$UniversalPlayerConfigs$private fun walkJsonForMedia( node: Any, found: LinkedHashMap&lt;String, FoundSource&gt;, depth: Int, )</ID>
     <ID>CyclomaticComplexMethod:UrlInputNormalizer.kt$UrlInputNormalizer$private fun isLocalAddress(url: String): Boolean</ID>
     <ID>CyclomaticComplexMethod:WebViewContainer.kt$@Composable fun WebViewContainer( tab: BrowserTab, settings: BrowserSettings, viewModel: BrowserViewModel, modifier: Modifier = Modifier, )</ID>
-    <ID>CyclomaticComplexMethod:WebViewContainer.kt$@SuppressLint("JavascriptInterface") private fun createConfiguredWebView( context: android.content.Context, tab: BrowserTab, settings: BrowserSettings, viewModel: BrowserViewModel, onShowFileChooser: (ValueCallback&lt;Array&lt;Uri&gt;&gt;) -&gt; Unit, onSslWarning: (String, SslErrorHandler) -&gt; Unit, onRequestHttpAuth: (PendingHttpAuth) -&gt; Unit, onRequestJsDialog: (PendingJsDialog) -&gt; Unit, onRequestWebPermission: (PermissionRequest, String?) -&gt; Unit, onRequestGeolocation: (String, String?, GeolocationPermissions.Callback) -&gt; Unit, onCancelWebPermission: (PermissionRequest) -&gt; Unit, onCancelGeolocation: () -&gt; Unit, onEnterFullscreen: (View, WebChromeClient.CustomViewCallback) -&gt; Unit, onExitFullscreen: () -&gt; Unit, onExternalIntent: (Intent, String) -&gt; Unit, onPageContextMenu: (PageContextTarget) -&gt; Unit, onOpenPopup: (Message, Boolean) -&gt; Unit, ): WebView</ID>
+    <ID>CyclomaticComplexMethod:WebViewContainer.kt$@SuppressLint("JavascriptInterface") private fun createConfiguredWebView( context: android.content.Context, tab: BrowserTab, settings: BrowserSettings, viewModel: BrowserViewModel, uiHandlers: WebViewUiHandlers, ): WebView</ID>
     <ID>FunctionNaming:AppearanceSettings.kt$@Composable internal fun HomepageEditor( currentUrl: String, onSave: (String) -&gt; Unit, )</ID>
     <ID>FunctionNaming:AppearanceSettings.kt$@Composable internal fun TextZoomSetting( percent: Int, onPercentChange: (Int) -&gt; Unit, )</ID>
-    <ID>FunctionNaming:BrowserBottomBar.kt$@Composable fun BrowserBottomBar( tab: BrowserTab, tabCount: Int, onBack: () -&gt; Unit, onForward: () -&gt; Unit, onHome: () -&gt; Unit, onOpenExtensions: () -&gt; Unit, onOpenTabSwitcher: () -&gt; Unit, onOpenDevTools: () -&gt; Unit, )</ID>
     <ID>FunctionNaming:BrowserOverlays.kt$@Composable fun BrowserErrorPage( error: PageLoadError, onRetry: () -&gt; Unit, modifier: Modifier = Modifier, )</ID>
     <ID>FunctionNaming:BrowserOverlays.kt$@Composable fun ExternalAppDialog( targetLabel: String, onOpen: () -&gt; Unit, onDismiss: () -&gt; Unit, )</ID>
     <ID>FunctionNaming:BrowserOverlays.kt$@Composable fun PageContextMenuDialog( target: PageContextTarget, isIncognito: Boolean, onOpenInNewTab: (String) -&gt; Unit, onOpenInIncognitoTab: (String) -&gt; Unit, onCopy: (String) -&gt; Unit, onShare: (String) -&gt; Unit, onDownload: (String) -&gt; Unit, onDismiss: () -&gt; Unit, )</ID>
@@ -88,7 +94,6 @@
     <ID>FunctionNaming:ExtensionsSheet.kt$@Composable private fun ExtensionCard( extension: ExtensionEntity, onToggleEnabled: (Boolean) -&gt; Unit, onInstallToggle: (Boolean) -&gt; Unit, onInspect: () -&gt; Unit, onDeleteCustom: () -&gt; Unit, )</ID>
     <ID>FunctionNaming:ExtensionsSheet.kt$@OptIn(ExperimentalMaterial3Api::class) @Composable fun ExtensionsSheet( extensions: List&lt;ExtensionEntity&gt;, onToggleEnabled: (String, Boolean) -&gt; Unit, onSetInstalled: (String, Boolean) -&gt; Unit, onCreateCustomExtension: (name: String, desc: String, matchPattern: String, runAt: String, jsCode: String, cssCode: String) -&gt; Unit, onDeleteCustomExtension: (String) -&gt; Unit, onDismiss: () -&gt; Unit, )</ID>
     <ID>FunctionNaming:FloatingDownloadBubble.kt$@Composable fun FloatingDownloadBubble( hasMedia: Boolean, mediaCount: Int, onClick: () -&gt; Unit, modifier: Modifier = Modifier, )</ID>
-    <ID>FunctionNaming:LibrarySheets.kt$@Composable fun BookmarksSheet( bookmarks: List&lt;BookmarkEntity&gt;, onOpenUrl: (String) -&gt; Unit, onAddBookmark: (String, String, Boolean) -&gt; Unit, onDeleteBookmark: (Long) -&gt; Unit, onExportBookmarks: () -&gt; Unit = {}, onImportBookmarks: () -&gt; Unit = {}, onDismiss: () -&gt; Unit, )</ID>
     <ID>FunctionNaming:LibrarySheets.kt$@Composable fun DownloadsSheet( downloads: List&lt;DownloadEntity&gt;, onPause: (DownloadEntity) -&gt; Unit, onResume: (DownloadEntity) -&gt; Unit, onCancel: (DownloadEntity) -&gt; Unit, onDelete: (DownloadEntity) -&gt; Unit, onRename: (DownloadEntity, String) -&gt; Unit, onClearFinished: () -&gt; Unit, onDismiss: () -&gt; Unit, )</ID>
     <ID>FunctionNaming:LibrarySheets.kt$@Composable fun HistorySheet( history: List&lt;HistoryEntity&gt;, onOpenUrl: (String) -&gt; Unit, onDeleteItem: (Long) -&gt; Unit, onClearAll: () -&gt; Unit, onDismiss: () -&gt; Unit, )</ID>
     <ID>FunctionNaming:LibrarySheets.kt$@Composable fun SettingsSheet( settings: BrowserSettings, customAdRules: List&lt;AdBlockRuleEntity&gt;, onToggleAdBlock: (Boolean) -&gt; Unit, onToggleTrackerBlock: (Boolean) -&gt; Unit, onToggleHttpsUpgrade: (Boolean) -&gt; Unit, onToggleIncognito3pCookies: (Boolean) -&gt; Unit, onToggleJavaScript: (Boolean) -&gt; Unit, onToggleDoNotTrack: (Boolean) -&gt; Unit, onToggleCookieBanner: (Boolean) -&gt; Unit, onTogglePullToRefresh: (Boolean) -&gt; Unit, onSelectSearchEngine: (SearchEngine) -&gt; Unit, onSelectStartupBehavior: (StartupBehavior) -&gt; Unit, onSelectTheme: (ThemePreference) -&gt; Unit, onSelectLanguage: (AppLanguage) -&gt; Unit, onAddAdRule: (String, Boolean) -&gt; Unit, onDeleteAdRule: (Long) -&gt; Unit, onSaveHomepage: (String) -&gt; Unit, onToggleIncognitoSecureScreen: (Boolean) -&gt; Unit, onToggleIncognitoHideFromRecents: (Boolean) -&gt; Unit, onSetTextZoomPercent: (Int) -&gt; Unit, onRequestDefaultBrowser: () -&gt; Unit, isDefaultBrowser: Boolean, onClearAllBrowsingData: () -&gt; Unit, onDismiss: () -&gt; Unit, )</ID>
@@ -120,7 +125,6 @@
     <ID>FunctionNaming:StartPageScreen.kt$@Composable private fun StartHeaderAction( icon: androidx.compose.ui.graphics.vector.ImageVector, contentDescription: String, onClick: () -&gt; Unit, testTag: String, )</ID>
     <ID>FunctionNaming:StartPageScreen.kt$@Composable private fun StartProtectionMetric( value: Long, label: String, accent: Color, visible: Boolean, reduceMotion: Boolean, persian: Boolean, modifier: Modifier = Modifier, )</ID>
     <ID>FunctionNaming:StartPageScreen.kt$@Composable private fun StartQuickTool( label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, accent: Color, testTag: String, onClick: () -&gt; Unit, )</ID>
-    <ID>FunctionNaming:StartPageScreen.kt$@Composable private fun StartSearchField( value: String, onValueChange: (String) -&gt; Unit, placeholder: String, surface: Color, textColor: Color, hintColor: Color, onSubmit: () -&gt; Unit, )</ID>
     <ID>FunctionNaming:StartPageScreen.kt$@Composable private fun StartSpeedDialTile( bookmark: BookmarkEntity, textColor: Color, onClick: () -&gt; Unit, )</ID>
     <ID>FunctionNaming:TabSwitcherScreen.kt$@Composable fun TabSwitcherScreen( tabs: List&lt;BrowserTab&gt;, activeTabId: String, onSelectTab: (String) -&gt; Unit, onCloseTab: (String) -&gt; Unit, onNewTab: (isIncognito: Boolean) -&gt; Unit, onCloseAllIncognito: () -&gt; Unit, onDismiss: () -&gt; Unit, recentlyClosedTabs: List&lt;com.salisalvia.salviabrowxer.data.local.RecentlyClosedTabEntity&gt; = emptyList(), onReopenRecentlyClosed: (com.salisalvia.salviabrowxer.data.local.RecentlyClosedTabEntity) -&gt; Unit = {}, onTogglePinTab: (String) -&gt; Unit = {}, onDuplicateTab: (String) -&gt; Unit = {}, onCloseOtherTabs: () -&gt; Unit = {}, onClearRecentlyClosed: () -&gt; Unit = {}, )</ID>
     <ID>FunctionNaming:TabSwitcherScreen.kt$@Composable private fun TabGridCard( tab: BrowserTab, isActive: Boolean, onSelect: () -&gt; Unit, onClose: () -&gt; Unit, onTogglePin: () -&gt; Unit, onDuplicate: () -&gt; Unit, )</ID>
@@ -132,8 +136,8 @@
     <ID>LargeClass:MediaDownloadManager.kt$MediaDownloadManager</ID>
     <ID>LargeClass:MediaSnifferEngine.kt$MediaSnifferEngine</ID>
     <ID>LargeClass:PlatformMediaExtractors.kt$PlatformMediaExtractors</ID>
+    <ID>LargeClass:PlatformMediaExtractorsTest.kt$PlatformMediaExtractorsTest</ID>
     <ID>LongMethod:AdBlockerEngine.kt$AdBlockerEngine$fun cosmeticAdHideScript(customRules: List&lt;AdBlockRuleEntity&gt; = emptyList()): String</ID>
-    <ID>LongMethod:BrowserBottomBar.kt$@Composable fun BrowserBottomBar( tab: BrowserTab, tabCount: Int, onBack: () -&gt; Unit, onForward: () -&gt; Unit, onHome: () -&gt; Unit, onOpenExtensions: () -&gt; Unit, onOpenTabSwitcher: () -&gt; Unit, onOpenDevTools: () -&gt; Unit, )</ID>
     <ID>LongMethod:BrowserEnginesTest.kt$BrowserEnginesTest$@Test fun `aloha adblocker supports easylist syntax cryptominer blocking per-site pause and redirects`()</ID>
     <ID>LongMethod:BrowserOverlays.kt$@Composable fun BrowserErrorPage( error: PageLoadError, onRetry: () -&gt; Unit, modifier: Modifier = Modifier, )</ID>
     <ID>LongMethod:BrowserTopBar.kt$@OptIn(ExperimentalMaterial3Api::class) @Composable fun BrowserTopBar( tab: BrowserTab, isBookmarked: Boolean, adBlockEnabled: Boolean, activeExtensionsCount: Int, findInPageActive: Boolean, findQuery: String, /** Local history/bookmark/tab candidates for the omnibox dropdown (Wave 2). */ omniboxCandidates: List&lt;OmniboxCandidate&gt; = emptyList(), onNavigate: (String) -&gt; Unit, onReloadOrStop: () -&gt; Unit, onOpenSheet: (ActiveSheet) -&gt; Unit, onToggleBookmark: () -&gt; Unit, onToggleDesktopMode: () -&gt; Unit, onCreateIncognitoTab: () -&gt; Unit, onFindQueryChange: (String) -&gt; Unit, onFindNext: (Boolean) -&gt; Unit, onCloseFind: () -&gt; Unit, onSharePage: () -&gt; Unit = {}, onToggleReaderMode: () -&gt; Unit = {}, onPrintPage: () -&gt; Unit = {}, onVoiceSearch: () -&gt; Unit = {}, )</ID>
@@ -153,7 +157,6 @@
     <ID>LongMethod:ExtensionsSheet.kt$@Composable private fun ExtensionCard( extension: ExtensionEntity, onToggleEnabled: (Boolean) -&gt; Unit, onInstallToggle: (Boolean) -&gt; Unit, onInspect: () -&gt; Unit, onDeleteCustom: () -&gt; Unit, )</ID>
     <ID>LongMethod:ExtensionsSheet.kt$@OptIn(ExperimentalMaterial3Api::class) @Composable fun ExtensionsSheet( extensions: List&lt;ExtensionEntity&gt;, onToggleEnabled: (String, Boolean) -&gt; Unit, onSetInstalled: (String, Boolean) -&gt; Unit, onCreateCustomExtension: (name: String, desc: String, matchPattern: String, runAt: String, jsCode: String, cssCode: String) -&gt; Unit, onDeleteCustomExtension: (String) -&gt; Unit, onDismiss: () -&gt; Unit, )</ID>
     <ID>LongMethod:FloatingDownloadBubble.kt$@Composable fun FloatingDownloadBubble( hasMedia: Boolean, mediaCount: Int, onClick: () -&gt; Unit, modifier: Modifier = Modifier, )</ID>
-    <ID>LongMethod:LibrarySheets.kt$@Composable fun BookmarksSheet( bookmarks: List&lt;BookmarkEntity&gt;, onOpenUrl: (String) -&gt; Unit, onAddBookmark: (String, String, Boolean) -&gt; Unit, onDeleteBookmark: (Long) -&gt; Unit, onExportBookmarks: () -&gt; Unit = {}, onImportBookmarks: () -&gt; Unit = {}, onDismiss: () -&gt; Unit, )</ID>
     <ID>LongMethod:LibrarySheets.kt$@Composable fun DownloadsSheet( downloads: List&lt;DownloadEntity&gt;, onPause: (DownloadEntity) -&gt; Unit, onResume: (DownloadEntity) -&gt; Unit, onCancel: (DownloadEntity) -&gt; Unit, onDelete: (DownloadEntity) -&gt; Unit, onRename: (DownloadEntity, String) -&gt; Unit, onClearFinished: () -&gt; Unit, onDismiss: () -&gt; Unit, )</ID>
     <ID>LongMethod:LibrarySheets.kt$@Composable fun HistorySheet( history: List&lt;HistoryEntity&gt;, onOpenUrl: (String) -&gt; Unit, onDeleteItem: (Long) -&gt; Unit, onClearAll: () -&gt; Unit, onDismiss: () -&gt; Unit, )</ID>
     <ID>LongMethod:LibrarySheets.kt$@Composable fun SettingsSheet( settings: BrowserSettings, customAdRules: List&lt;AdBlockRuleEntity&gt;, onToggleAdBlock: (Boolean) -&gt; Unit, onToggleTrackerBlock: (Boolean) -&gt; Unit, onToggleHttpsUpgrade: (Boolean) -&gt; Unit, onToggleIncognito3pCookies: (Boolean) -&gt; Unit, onToggleJavaScript: (Boolean) -&gt; Unit, onToggleDoNotTrack: (Boolean) -&gt; Unit, onToggleCookieBanner: (Boolean) -&gt; Unit, onTogglePullToRefresh: (Boolean) -&gt; Unit, onSelectSearchEngine: (SearchEngine) -&gt; Unit, onSelectStartupBehavior: (StartupBehavior) -&gt; Unit, onSelectTheme: (ThemePreference) -&gt; Unit, onSelectLanguage: (AppLanguage) -&gt; Unit, onAddAdRule: (String, Boolean) -&gt; Unit, onDeleteAdRule: (Long) -&gt; Unit, onSaveHomepage: (String) -&gt; Unit, onToggleIncognitoSecureScreen: (Boolean) -&gt; Unit, onToggleIncognitoHideFromRecents: (Boolean) -&gt; Unit, onSetTextZoomPercent: (Int) -&gt; Unit, onRequestDefaultBrowser: () -&gt; Unit, isDefaultBrowser: Boolean, onClearAllBrowsingData: () -&gt; Unit, onDismiss: () -&gt; Unit, )</ID>
@@ -187,13 +190,11 @@
     <ID>LongMethod:SalviaUi.kt$@Composable fun SalviaSwitch( checked: Boolean, onCheckedChange: (Boolean) -&gt; Unit, modifier: Modifier = Modifier, enabled: Boolean = true, )</ID>
     <ID>LongMethod:SalviaUi.kt$@Composable private fun SalviaKitPreviewContent(layoutDirection: LayoutDirection)</ID>
     <ID>LongMethod:StartPageScreen.kt$@Composable fun StartPageScreen( isIncognito: Boolean, settings: BrowserSettings, bookmarks: List&lt;BookmarkEntity&gt;, activeExtensionsCount: Int, onNavigate: (String) -&gt; Unit, onOpenSheet: (ActiveSheet) -&gt; Unit, onNewIncognitoTab: () -&gt; Unit, modifier: Modifier = Modifier, )</ID>
-    <ID>LongMethod:StartPageScreen.kt$@Composable private fun StartSearchField( value: String, onValueChange: (String) -&gt; Unit, placeholder: String, surface: Color, textColor: Color, hintColor: Color, onSubmit: () -&gt; Unit, )</ID>
     <ID>LongMethod:TabSwitcherScreen.kt$@Composable fun TabSwitcherScreen( tabs: List&lt;BrowserTab&gt;, activeTabId: String, onSelectTab: (String) -&gt; Unit, onCloseTab: (String) -&gt; Unit, onNewTab: (isIncognito: Boolean) -&gt; Unit, onCloseAllIncognito: () -&gt; Unit, onDismiss: () -&gt; Unit, recentlyClosedTabs: List&lt;com.salisalvia.salviabrowxer.data.local.RecentlyClosedTabEntity&gt; = emptyList(), onReopenRecentlyClosed: (com.salisalvia.salviabrowxer.data.local.RecentlyClosedTabEntity) -&gt; Unit = {}, onTogglePinTab: (String) -&gt; Unit = {}, onDuplicateTab: (String) -&gt; Unit = {}, onCloseOtherTabs: () -&gt; Unit = {}, onClearRecentlyClosed: () -&gt; Unit = {}, )</ID>
     <ID>LongMethod:TabSwitcherScreen.kt$@Composable private fun TabGridCard( tab: BrowserTab, isActive: Boolean, onSelect: () -&gt; Unit, onClose: () -&gt; Unit, onTogglePin: () -&gt; Unit, onDuplicate: () -&gt; Unit, )</ID>
     <ID>LongMethod:WebViewConfigurator.kt$WebViewConfigurator$@SuppressLint("SetJavaScriptEnabled") fun configure( webView: WebView, isIncognito: Boolean, desktopMode: Boolean, javaScriptEnabled: Boolean, blockThirdPartyCookiesIncognito: Boolean, textZoomPercent: Int = 100, ): Boolean</ID>
     <ID>LongMethod:WebViewContainer.kt$@Composable fun WebViewContainer( tab: BrowserTab, settings: BrowserSettings, viewModel: BrowserViewModel, modifier: Modifier = Modifier, )</ID>
-    <ID>LongMethod:WebViewContainer.kt$@SuppressLint("JavascriptInterface") private fun createConfiguredWebView( context: android.content.Context, tab: BrowserTab, settings: BrowserSettings, viewModel: BrowserViewModel, onShowFileChooser: (ValueCallback&lt;Array&lt;Uri&gt;&gt;) -&gt; Unit, onSslWarning: (String, SslErrorHandler) -&gt; Unit, onRequestHttpAuth: (PendingHttpAuth) -&gt; Unit, onRequestJsDialog: (PendingJsDialog) -&gt; Unit, onRequestWebPermission: (PermissionRequest, String?) -&gt; Unit, onRequestGeolocation: (String, String?, GeolocationPermissions.Callback) -&gt; Unit, onCancelWebPermission: (PermissionRequest) -&gt; Unit, onCancelGeolocation: () -&gt; Unit, onEnterFullscreen: (View, WebChromeClient.CustomViewCallback) -&gt; Unit, onExitFullscreen: () -&gt; Unit, onExternalIntent: (Intent, String) -&gt; Unit, onPageContextMenu: (PageContextTarget) -&gt; Unit, onOpenPopup: (Message, Boolean) -&gt; Unit, ): WebView</ID>
-    <ID>LongParameterList:BrowserBottomBar.kt$( tab: BrowserTab, tabCount: Int, onBack: () -&gt; Unit, onForward: () -&gt; Unit, onHome: () -&gt; Unit, onOpenExtensions: () -&gt; Unit, onOpenTabSwitcher: () -&gt; Unit, onOpenDevTools: () -&gt; Unit, )</ID>
+    <ID>LongMethod:WebViewContainer.kt$@SuppressLint("JavascriptInterface") private fun createConfiguredWebView( context: android.content.Context, tab: BrowserTab, settings: BrowserSettings, viewModel: BrowserViewModel, uiHandlers: WebViewUiHandlers, ): WebView</ID>
     <ID>LongParameterList:BrowserOverlays.kt$( target: PageContextTarget, isIncognito: Boolean, onOpenInNewTab: (String) -&gt; Unit, onOpenInIncognitoTab: (String) -&gt; Unit, onCopy: (String) -&gt; Unit, onShare: (String) -&gt; Unit, onDownload: (String) -&gt; Unit, onDismiss: () -&gt; Unit, )</ID>
     <ID>LongParameterList:BrowserRepository.kt$BrowserRepository$( id: Long, downloaded: Long, total: Long, speedBytesPerSec: Long, status: String, localUri: String = "", supportsResume: Boolean = false, )</ID>
     <ID>LongParameterList:BrowserTopBar.kt$( tab: BrowserTab, isBookmarked: Boolean, adBlockEnabled: Boolean, activeExtensionsCount: Int, findInPageActive: Boolean, findQuery: String, /** Local history/bookmark/tab candidates for the omnibox dropdown (Wave 2). */ omniboxCandidates: List&lt;OmniboxCandidate&gt; = emptyList(), onNavigate: (String) -&gt; Unit, onReloadOrStop: () -&gt; Unit, onOpenSheet: (ActiveSheet) -&gt; Unit, onToggleBookmark: () -&gt; Unit, onToggleDesktopMode: () -&gt; Unit, onCreateIncognitoTab: () -&gt; Unit, onFindQueryChange: (String) -&gt; Unit, onFindNext: (Boolean) -&gt; Unit, onCloseFind: () -&gt; Unit, onSharePage: () -&gt; Unit = {}, onToggleReaderMode: () -&gt; Unit = {}, onPrintPage: () -&gt; Unit = {}, onVoiceSearch: () -&gt; Unit = {}, )</ID>
@@ -233,18 +234,17 @@
     <ID>LongParameterList:SalviaUi.kt$( labels: List&lt;String&gt;, selectedIndex: Int, onSelect: (Int) -&gt; Unit, modifier: Modifier = Modifier, icons: List&lt;ImageVector?&gt; = emptyList(), itemTestTags: List&lt;String?&gt; = emptyList(), )</ID>
     <ID>LongParameterList:StartPageScreen.kt$( isIncognito: Boolean, settings: BrowserSettings, bookmarks: List&lt;BookmarkEntity&gt;, activeExtensionsCount: Int, onNavigate: (String) -&gt; Unit, onOpenSheet: (ActiveSheet) -&gt; Unit, onNewIncognitoTab: () -&gt; Unit, modifier: Modifier = Modifier, )</ID>
     <ID>LongParameterList:StartPageScreen.kt$( value: Long, label: String, accent: Color, visible: Boolean, reduceMotion: Boolean, persian: Boolean, modifier: Modifier = Modifier, )</ID>
-    <ID>LongParameterList:StartPageScreen.kt$( value: String, onValueChange: (String) -&gt; Unit, placeholder: String, surface: Color, textColor: Color, hintColor: Color, onSubmit: () -&gt; Unit, )</ID>
     <ID>LongParameterList:TabSwitcherScreen.kt$( tab: BrowserTab, isActive: Boolean, onSelect: () -&gt; Unit, onClose: () -&gt; Unit, onTogglePin: () -&gt; Unit, onDuplicate: () -&gt; Unit, )</ID>
     <ID>LongParameterList:TabSwitcherScreen.kt$( tabs: List&lt;BrowserTab&gt;, activeTabId: String, onSelectTab: (String) -&gt; Unit, onCloseTab: (String) -&gt; Unit, onNewTab: (isIncognito: Boolean) -&gt; Unit, onCloseAllIncognito: () -&gt; Unit, onDismiss: () -&gt; Unit, recentlyClosedTabs: List&lt;com.salisalvia.salviabrowxer.data.local.RecentlyClosedTabEntity&gt; = emptyList(), onReopenRecentlyClosed: (com.salisalvia.salviabrowxer.data.local.RecentlyClosedTabEntity) -&gt; Unit = {}, onTogglePinTab: (String) -&gt; Unit = {}, onDuplicateTab: (String) -&gt; Unit = {}, onCloseOtherTabs: () -&gt; Unit = {}, onClearRecentlyClosed: () -&gt; Unit = {}, )</ID>
     <ID>LongParameterList:WebViewConfigurator.kt$WebViewConfigurator$( webView: WebView, isIncognito: Boolean, desktopMode: Boolean, javaScriptEnabled: Boolean, blockThirdPartyCookiesIncognito: Boolean, textZoomPercent: Int = 100, )</ID>
-    <ID>LongParameterList:WebViewContainer.kt$( context: android.content.Context, tab: BrowserTab, settings: BrowserSettings, viewModel: BrowserViewModel, onShowFileChooser: (ValueCallback&lt;Array&lt;Uri&gt;&gt;) -&gt; Unit, onSslWarning: (String, SslErrorHandler) -&gt; Unit, onRequestHttpAuth: (PendingHttpAuth) -&gt; Unit, onRequestJsDialog: (PendingJsDialog) -&gt; Unit, onRequestWebPermission: (PermissionRequest, String?) -&gt; Unit, onRequestGeolocation: (String, String?, GeolocationPermissions.Callback) -&gt; Unit, onCancelWebPermission: (PermissionRequest) -&gt; Unit, onCancelGeolocation: () -&gt; Unit, onEnterFullscreen: (View, WebChromeClient.CustomViewCallback) -&gt; Unit, onExitFullscreen: () -&gt; Unit, onExternalIntent: (Intent, String) -&gt; Unit, onPageContextMenu: (PageContextTarget) -&gt; Unit, onOpenPopup: (Message, Boolean) -&gt; Unit, )</ID>
-    <ID>LongParameterList:WebViewContainer.kt$( context: android.content.Context, tab: BrowserTab, settings: BrowserSettings, viewModel: BrowserViewModel, onTitleChanged: (String) -&gt; Unit, onClosePopup: () -&gt; Unit, onExternalIntent: (Intent, String) -&gt; Unit, )</ID>
     <ID>LoopWithTooManyJumpStatements:AdBlockerEngine.kt$AdBlockerEngine$for</ID>
     <ID>LoopWithTooManyJumpStatements:DashManifestParser.kt$DashManifestParser$for</ID>
     <ID>LoopWithTooManyJumpStatements:MediaDownloadManager.kt$MediaDownloadManager$while</ID>
     <ID>LoopWithTooManyJumpStatements:MediaSnifferEngine.kt$MediaSnifferEngine$for</ID>
     <ID>LoopWithTooManyJumpStatements:PlatformMediaExtractors.kt$PlatformMediaExtractors$for</ID>
     <ID>LoopWithTooManyJumpStatements:PlatformMediaExtractors.kt$PlatformMediaExtractors$while</ID>
+    <ID>LoopWithTooManyJumpStatements:UniversalPlayerConfigs.kt$UniversalPlayerConfigs$for</ID>
+    <ID>LoopWithTooManyJumpStatements:UniversalPlayerConfigs.kt$UniversalPlayerConfigs$while</ID>
     <ID>MagicNumber:AdBlockerEngine.kt$AdBlockerEngine$16</ID>
     <ID>MagicNumber:BookmarkIo.kt$BookmarkIo$0x20</ID>
     <ID>MagicNumber:BookmarkIo.kt$BookmarkIo$1000L</ID>
@@ -533,8 +533,11 @@
     <ID>MagicNumber:PlatformMediaExtractors.kt$PlatformMediaExtractors$1000</ID>
     <ID>MagicNumber:PlatformMediaExtractors.kt$PlatformMediaExtractors$1000.0</ID>
     <ID>MagicNumber:PlatformMediaExtractors.kt$PlatformMediaExtractors$1080</ID>
+    <ID>MagicNumber:PlatformMediaExtractors.kt$PlatformMediaExtractors$144</ID>
     <ID>MagicNumber:PlatformMediaExtractors.kt$PlatformMediaExtractors$1440</ID>
     <ID>MagicNumber:PlatformMediaExtractors.kt$PlatformMediaExtractors$2160</ID>
+    <ID>MagicNumber:PlatformMediaExtractors.kt$PlatformMediaExtractors$240</ID>
+    <ID>MagicNumber:PlatformMediaExtractors.kt$PlatformMediaExtractors$360</ID>
     <ID>MagicNumber:PlatformMediaExtractors.kt$PlatformMediaExtractors$400_000</ID>
     <ID>MagicNumber:PlatformMediaExtractors.kt$PlatformMediaExtractors$480</ID>
     <ID>MagicNumber:PlatformMediaExtractors.kt$PlatformMediaExtractors$720</ID>
@@ -648,28 +651,15 @@
     <ID>MatchingDeclarationName:SalviaDesignTokens.kt$SalviaTokens</ID>
     <ID>MaxLineLength:AdBlockerEngine.kt$AdBlockerEngine$" { display: none !important; height: 0 !important; min-height: 0 !important; opacity: 0 !important; pointer-events: none !important; }"</ID>
     <ID>MaxLineLength:AdBlockerEngine.kt$AdBlockerEngine$fun emptyBlockedResponse(): WebResourceResponse</ID>
-    <ID>MaxLineLength:AppStrings.kt$AppStrings$"ext_dark_reader_pro" -&gt; if (isPersian) "Dark Reader Pro (حالت شب هوشمند)" else "Dark Reader Pro (Smart Night Mode)"</ID>
-    <ID>MaxLineLength:AppStrings.kt$AppStrings$"ext_force_copy" -&gt; if (isPersian) "Force Copy &amp; Context Menu (آزادسازی کپی متن)" else "Force Copy &amp; Context Menu"</ID>
-    <ID>MaxLineLength:AppStrings.kt$AppStrings$"ext_json_prettifier" -&gt; if (isPersian) "JSON Formatter Pro (نمایشگر زیبای JSON)" else "JSON Formatter Pro"</ID>
-    <ID>MaxLineLength:AppStrings.kt$AppStrings$"ext_ublock_script_shield" -&gt; if (isPersian) "uBlock Script Shield (محافظ پاپ‌آپ و ضد تبلیغ)" else "uBlock Script Shield (Popup &amp; Ad Shield)"</ID>
-    <ID>MaxLineLength:AppStrings.kt$AppStrings$"ext_video_ad_skipper" -&gt; if (isPersian) "Video Ad Auto-Skipper (رد خودکار تبلیغ ویدیویی)" else "Video Ad Auto-Skipper"</ID>
-    <ID>MaxLineLength:AppStrings.kt$AppStrings$"ext_video_speed" -&gt; if (isPersian) "Video Speed Controller (کنترلر سرعت پخش)" else "Video Speed Controller"</ID>
     <ID>MaxLineLength:AppStrings.kt$AppStrings$"فشردن خودکار دکمه رد کردن تبلیغ (Skip Ad) و افزایش سرعت کلیپ‌های تبلیغاتی داخل پخش‌کننده‌های وب."</ID>
     <ID>MaxLineLength:AppStrings.kt$AppStrings$"پاکسازی بنرهای مزاحم کوکی، مسدودسازی پاپ‌آپ‌های تبلیغاتی و خنثی‌سازی اسکریپت‌های ضد مسدودکننده تبلیغات."</ID>
-    <ID>MaxLineLength:AppStrings.kt$extAllSitesWarning = "This script will run on every website you visit and can read and change their content, including signed-in pages. Only install code you trust, or restrict the match pattern."</ID>
-    <ID>MaxLineLength:AppStrings.kt$extAllSitesWarning = "این اسکریپت روی همه وب‌سایت‌هایی که باز می‌کنید اجرا می‌شود و می‌تواند محتوای آن‌ها (حتی صفحات واردشده به حساب) را بخواند و تغییر دهد. فقط کدی را نصب کنید که به آن اعتماد دارید، یا الگوی تطبیق را محدود کنید."</ID>
     <ID>MaxLineLength:AppStrings.kt$liveMediaReferenceNotice = "A live media reference was detected. Live-stream capture is not supported by this download path yet."</ID>
     <ID>MaxLineLength:AppStrings.kt$liveMediaReferenceNotice = "ارجاع به جریان زنده شناسایی شد؛ دریافت جریان زنده در مسیر دانلود فعلی پشتیبانی نمی‌شود."</ID>
-    <ID>MaxLineLength:AppStrings.kt$mseReferenceNotice = "This player exposes a browser-managed MSE/blob reference, not a direct media URL. Download is unavailable for this item."</ID>
-    <ID>MaxLineLength:AppStrings.kt$mseReferenceNotice = "این پخش‌کننده فقط یک ارجاع داخلی MSE/Blob ارائه کرده و نشانی مستقیم فایل در دسترس نیست؛ دانلود این مورد ممکن نیست."</ID>
-    <ID>MaxLineLength:AppStrings.kt$noMediaBody = "Start playing the video on the page; the floating bubble lights up as soon as MP4, HLS, or DASH streams are captured while short ad clips are filtered out."</ID>
-    <ID>MaxLineLength:AppStrings.kt$noMediaBody = "پخش ویدیو را در صفحه شروع کنید؛ حباب دانلود به محض تشخیص استریم (MP4 / HLS / DASH) روشن می‌شود و کلیپ‌های تبلیغاتی کوتاه نادیده گرفته می‌شوند."</ID>
     <ID>MaxLineLength:AppStrings.kt$settingCookieBannerSub = "Clicks \"Reject all\" or \"Only necessary\" on consent banners; never accepts cookies"</ID>
     <ID>MaxLineLength:AppStrings.kt$sslDialogBodyFormat = "The security certificate for the site below is untrusted or expired:\n%s\n\nDo you want to proceed anyway?"</ID>
     <ID>MaxLineLength:AppStrings.kt$sslDialogBodyFormat = "گواهی امنیتی وب‌سایت زیر معتبر نیست یا منقضی شده است:\n%s\n\nآیا از ادامه دادن مطمئن هستید؟"</ID>
     <ID>MaxLineLength:BookmarkIo.kt$BookmarkIo$appendLine("$indent&lt;DT&gt;&lt;A HREF=\"${escapeHtml(node.url)}\" ADD_DATE=\"$date\"&gt;${escapeHtml(node.title)}&lt;/A&gt;")</ID>
     <ID>MaxLineLength:BookmarkIo.kt$BookmarkIo$else -&gt; if (ch.code &lt; 0x20) append(String.format(java.util.Locale.ROOT, "\\u%04x", ch.code)) else append(ch)</ID>
-    <ID>MaxLineLength:BookmarkIo.kt$BookmarkIo$if (item.parentId != null &amp;&amp; item.parentId in knownIds &amp;&amp; item.parentId != item.id) item.parentId else null</ID>
     <ID>MaxLineLength:BookmarkIo.kt$BookmarkIo.MiniJson.Reader$else -&gt; if (ch == '-' || ch.isDigit()) readNumber() else throw IllegalArgumentException("Unexpected '$ch'")</ID>
     <ID>MaxLineLength:BookmarkIo.kt$BookmarkIo.MiniJson.Reader$if (!text.startsWith(literal, position)) throw IllegalArgumentException("Expected $literal at $position")</ID>
     <ID>MaxLineLength:BookmarkIo.kt$BookmarkIo.MiniJson.Reader$if (position + 4 &gt; text.length) throw IllegalArgumentException("Truncated \\u escape")</ID>
@@ -708,7 +698,6 @@
     <ID>MaxLineLength:BrowserViewModel.kt$BrowserViewModel$fun setPullToRefreshEnabled(enabled: Boolean)</ID>
     <ID>MaxLineLength:BrowserViewModel.kt$BrowserViewModel$fun setStartupBehavior(behavior: StartupBehavior)</ID>
     <ID>MaxLineLength:BrowserViewModel.kt$BrowserViewModel$fun setTrackerBlockEnabled(enabled: Boolean)</ID>
-    <ID>MaxLineLength:BrowserViewModel.kt$BrowserViewModel$getApplication&lt;Application&gt;().getString(com.salisalvia.salviabrowxer.R.string.toast_already_default_browser)</ID>
     <ID>MaxLineLength:BrowserViewModel.kt$BrowserViewModel$if</ID>
     <ID>MaxLineLength:BrowserViewModel.kt$BrowserViewModel$lower.contains("xhr") || lower.contains("api") || lower.contains("graphql") || lower.contains("json") -&gt; "XHR"</ID>
     <ID>MaxLineLength:BrowserViewModel.kt$BrowserViewModel$message = "MSE buffer provenance matched an exact HTTP(S) response; existing media probe invoked (payload not captured)"</ID>
@@ -765,7 +754,6 @@
     <ID>MaxLineLength:LibrarySheets.kt$SettingsSwitchRow(s.settingHttpsTitle, s.settingHttpsSub, settings.httpsUpgradeEnabled, onToggleHttpsUpgrade)</ID>
     <ID>MaxLineLength:LibrarySheets.kt$SettingsSwitchRow(s.settingPullToRefreshTitle, s.settingPullToRefreshSub, settings.pullToRefreshEnabled, onTogglePullToRefresh)</ID>
     <ID>MaxLineLength:LibrarySheets.kt$SettingsSwitchRow(s.settingTrackerTitle, s.settingTrackerSub, settings.trackerBlockEnabled, onToggleTrackerBlock)</ID>
-    <ID>MaxLineLength:LibrarySheets.kt$Text(bm.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)</ID>
     <ID>MaxLineLength:LibrarySheets.kt$Text(s.pausedResumeHint, style = MaterialTheme.typography.labelSmall, color = ElectricCyan)</ID>
     <ID>MaxLineLength:LibrarySheets.kt$Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)</ID>
     <ID>MaxLineLength:LibrarySheets.kt$Text(tab.blockedAdsCount.toString(), style = MaterialTheme.typography.titleLarge, color = EmeraldShield)</ID>
@@ -829,10 +817,14 @@
     <ID>MaxLineLength:PlatformMediaExtractorsTest.kt$PlatformMediaExtractorsTest$"""&lt;script&gt;options = {"multiSRC":[[{"src":"https://cdn.aparat.cam/y-480p.mp4","type":"video/mp4","label":"480p"}]]};&lt;/script&gt;"""</ID>
     <ID>MaxLineLength:PlatformMediaExtractorsTest.kt$PlatformMediaExtractorsTest$PlatformMediaExtractors.matchAparatVideo("https://www.aparat.com/video/video/embed/videohash/abc123/vt/frame")</ID>
     <ID>MaxLineLength:PlatformMediaExtractorsTest.kt$PlatformMediaExtractorsTest$PlatformMediaExtractors.redditJsonUrl("https://www.reddit.com/r/videos/comments/abc123/some_title/?utm_source=x")</ID>
+    <ID>MaxLineLength:PlatformMediaExtractorsTest.kt$PlatformMediaExtractorsTest$assertEquals("-18403220_456239696", PlatformMediaExtractors.matchVkVideo("https://vkvideo.ru/video-18403220_456239696"))</ID>
     <ID>MaxLineLength:PlatformMediaExtractorsTest.kt$PlatformMediaExtractorsTest$assertEquals("/p/CxAbCdEf/", PlatformMediaExtractors.matchInstagramPost("https://www.instagram.com/p/CxAbCdEf/"))</ID>
     <ID>MaxLineLength:PlatformMediaExtractorsTest.kt$PlatformMediaExtractorsTest$assertEquals("/reel/CxAbCdEf", PlatformMediaExtractors.matchInstagramPost("https://instagram.com/reel/CxAbCdEf"))</ID>
     <ID>MaxLineLength:PlatformMediaExtractorsTest.kt$PlatformMediaExtractorsTest$assertEquals("/tv/CxAbCdEf/", PlatformMediaExtractors.matchInstagramPost("https://www.instagram.com/tv/CxAbCdEf/"))</ID>
     <ID>MaxLineLength:PlatformMediaExtractorsTest.kt$PlatformMediaExtractorsTest$assertEquals("1234567890", PlatformMediaExtractors.matchXStatus("https://mobile.x.com/user/status/1234567890?s=20"))</ID>
+    <ID>MaxLineLength:PlatformMediaExtractorsTest.kt$PlatformMediaExtractorsTest$assertEquals("3508626657143948899", PlatformMediaExtractors.matchPinterestPin("https://www.pinterest.com/pin/3508626657143948899/"))</ID>
+    <ID>MaxLineLength:PlatformMediaExtractorsTest.kt$PlatformMediaExtractorsTest$assertEquals("PlacidAlertFruit", PlatformMediaExtractors.matchTwitchPage("https://clips.twitch.tv/PlacidAlertFruit"))</ID>
+    <ID>MaxLineLength:PlatformMediaExtractorsTest.kt$PlatformMediaExtractorsTest$assertEquals("PlacidAlertFruit", PlatformMediaExtractors.matchTwitchPage("https://www.twitch.tv/somechannel/clip/PlacidAlertFruit"))</ID>
     <ID>MaxLineLength:PlatformMediaExtractorsTest.kt$PlatformMediaExtractorsTest$assertEquals("https://cdn.example.com/v/a.mp4?x=1&amp;y=2", PlatformMediaExtractors.metaContent(html, "og:video:secure_url"))</ID>
     <ID>MaxLineLength:PlatformMediaExtractorsTest.kt$PlatformMediaExtractorsTest$assertEquals("https://example.com/video.mp4", PlatformMediaExtractors.sanitizeMediaUrl(" https://example.com/video.mp4 "))</ID>
     <ID>MaxLineLength:PlatformMediaExtractorsTest.kt$PlatformMediaExtractorsTest$assertEquals("x8abcd1", PlatformMediaExtractors.matchDailymotionVideo("https://www.dailymotion.com/embed/video/x8abcd1"))</ID>
@@ -840,6 +832,7 @@
     <ID>MaxLineLength:PlatformMediaExtractorsTest.kt$PlatformMediaExtractorsTest$assertNull(PlatformMediaExtractors.parseDailymotionMetadata("""{"error":{"title":"Geo blocked","raw_message":"DM007"}}"""))</ID>
     <ID>MaxLineLength:PlatformMediaExtractorsTest.kt$PlatformMediaExtractorsTest$assertNull(PlatformMediaExtractors.parseRedditPost("""[{"data":{"children":[{"data":{"title":"text post"}}]}}]"""))</ID>
     <ID>MaxLineLength:PlatformMediaExtractorsTest.kt$PlatformMediaExtractorsTest$if (url.contains("/embed/")) embed else "&lt;html&gt;&lt;head&gt;&lt;meta property=\"og:title\" content=\"Watch\"&gt;&lt;/head&gt;&lt;/html&gt;"</ID>
+    <ID>MaxLineLength:PlatformMediaExtractorsTest.kt$PlatformMediaExtractorsTest$val extraction = PlatformMediaExtractors.extract("https://www.pinterest.com/pin/3508626657143948899/") { html }</ID>
     <ID>MaxLineLength:PortedDashManifestTest.kt$DashManifestTest$DashManifestParser.fillTemplate("x/@Time@/@Number%05d@-@RepresentationID@.m4s".replace('@', '$'), "A", 128000L, 7L, 5L)</ID>
     <ID>MaxLineLength:PortedSidxParserTest.kt$SidxParserTest$val box = sidxBox(1000, 0, listOf(Triple(0x0000_2000, 4000, 0x8000_0000.toInt()), Triple(0x0000_1800, 4000, 0x8000_0000.toInt())))</ID>
     <ID>MaxLineLength:SalviaUi.kt$Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp, fontWeight = FontWeight.Medium)</ID>
@@ -854,18 +847,21 @@
     <ID>MaxLineLength:TabSwitcherScreen.kt$else -&gt; Brush.verticalGradient(listOf(Color(0xFF0A1436).copy(alpha = 0.84f), ObsidianSurface.copy(alpha = 0.88f)))</ID>
     <ID>MaxLineLength:TabSwitcherScreen.kt$imageVector = if (showIncognitoOnly) Icons.Default.VisibilityOff else Icons.Default.Language</ID>
     <ID>MaxLineLength:TabSwitcherScreen.kt$tab.isIncognito -&gt; Brush.verticalGradient(listOf(Color(0xFF1A1038).copy(alpha = 0.85f), Color(0xFF0B061C).copy(alpha = 0.90f)))</ID>
+    <ID>MaxLineLength:UniversalPlayerConfigs.kt$UniversalPlayerConfigs$"""&lt;script[^&gt;]+id=["'](?:__NEXT_DATA__|initial-state|__PWS_DATA__|__APOLLO_STATE__|__INITIAL_STATE__)["'][^&gt;]*&gt;(.*?)&lt;/script&gt;"""</ID>
+    <ID>MaxLineLength:UniversalPlayerConfigs.kt$UniversalPlayerConfigs$"""["'](src|file|url|hls|hlsUrl|manifestUrl|playbackUrl|contentUrl|videoUrl|streamUrl|mediaUrl|mp4|mp4Url)["']\s*:\s*["']((?:https?:)?//[^"']+|/[^"']+)["']"""</ID>
+    <ID>MaxLineLength:UniversalPlayerConfigs.kt$UniversalPlayerConfigs$Regex("""&lt;(?:video|audio)[^&gt;]+data-setup\s*=\s*(["'])(\{.*?\})\1""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))</ID>
+    <ID>MaxLineLength:UniversalPlayerConfigs.kt$UniversalPlayerConfigs$if (trimmed.startsWith("http://", ignoreCase = true) || trimmed.startsWith("https://", ignoreCase = true)) return trimmed</ID>
+    <ID>MaxLineLength:UniversalPlayerConfigs.kt$UniversalPlayerConfigs$private val heightKeyRegex = Regex("""["']?(?:height|resolution|quality|label)["']?\s*:\s*["']?(\d{3,4})p?["']?""", RegexOption.IGNORE_CASE)</ID>
+    <ID>MaxLineLength:UniversalPlayerConfigs.kt$UniversalPlayerConfigs$val isDash = url.substringBefore('?').endsWith(".mpd", ignoreCase = true) || url.contains(".mpd?", ignoreCase = true)</ID>
+    <ID>MaxLineLength:UniversalPlayerConfigs.kt$UniversalPlayerConfigs$val isHls = url.substringBefore('?').endsWith(".m3u8", ignoreCase = true) || url.contains(".m3u8?", ignoreCase = true)</ID>
+    <ID>MaxLineLength:UniversalPlayerConfigsTest.kt$UniversalPlayerConfigsTest$"https://www.kaltura.com/p/243342/sp/24334200/playManifest/entryId/1_abc123xy/protocol/https/format/url/a.mp4"</ID>
     <ID>MaxLineLength:UserAgentCharacterizationTest.kt$UserAgentCharacterizationTest$assertFalse("desktop agent must not look like a desktop WebView, was: $userAgent", userAgent.contains("Android"))</ID>
     <ID>MaxLineLength:UserAgentCharacterizationTest.kt$UserAgentCharacterizationTest$assertFalse("mobile agent must not carry the legacy version token, was: $userAgent", userAgent.contains("Version/4.0"))</ID>
     <ID>MaxLineLength:WebViewConfigurator.kt$WebViewConfigurator$"Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"</ID>
     <ID>MaxLineLength:WebViewContainer.kt$&lt;no name provided&gt;$android.util.Log.i("SalviaWebView", "HTTP ${errorResponse.statusCode} for main frame of tab $tabId")</ID>
-    <ID>MaxLineLength:WebViewContainer.kt$&lt;no name provided&gt;$is ExternalIntentPolicy.Decision.LaunchExternal -&gt; onExternalIntent(decision.intent, decision.targetLabel)</ID>
-    <ID>MaxLineLength:WebViewContainer.kt$&lt;no name provided&gt;$is ExternalIntentPolicy.Decision.LoadInBrowser -&gt; view?.let { viewModel.loadUrlWithPrivacy(it, decision.url) }</ID>
-    <ID>MaxLineLength:WebViewContainer.kt$&lt;no name provided&gt;$onRequestJsDialog(PendingJsDialog("prompt", url.orEmpty(), message.orEmpty(), defaultValue.orEmpty(), result, result))</ID>
     <ID>MaxLineLength:WebViewContainer.kt$&lt;no name provided&gt;$viewModel.onHookedMediaUrl(tabId, url!!.trim(), BridgeGuard.clip(titleHint, BridgeGuard.MAX_TITLE_CHARS))</ID>
-    <ID>MaxLineLength:WebViewContainer.kt$ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED</ID>
     <ID>MaxLineLength:WebViewContainer.kt$OutlinedTextField(value = promptValue, onValueChange = { promptValue = it }, singleLine = true)</ID>
     <ID>MaxLineLength:WebViewContainer.kt$Text(pending.message.take(4_000), modifier = Modifier.heightIn(max = 280.dp).verticalScroll(rememberScrollState()))</ID>
-    <ID>MaxLineLength:WebViewContainer.kt$if (!tab.isIncognito) sitePermissions.rememberGrant(origin, listOf("GEOLOCATION"))</ID>
     <ID>MaxLineLength:WebViewContainer.kt$if (pending.kind == "prompt") pending.promptResult?.confirm(promptValue) else pending.result.confirm()</ID>
     <ID>NestedBlockDepth:BookmarkIo.kt$BookmarkIo$fun parseNetscape(html: String): List&lt;BookmarkNode&gt;</ID>
     <ID>NestedBlockDepth:BookmarkIo.kt$BookmarkIo.MiniJson.Reader$private fun readString(): String</ID>
@@ -881,7 +877,10 @@
     <ID>NestedBlockDepth:PlatformMediaExtractors.kt$PlatformMediaExtractors$internal fun parseDailymotionMetadata(json: String): PlatformExtraction?</ID>
     <ID>NestedBlockDepth:PlatformMediaExtractors.kt$PlatformMediaExtractors$internal fun parseGenericPage( html: String, pageUrl: String = "", ): PlatformExtraction?</ID>
     <ID>NestedBlockDepth:PlatformMediaExtractors.kt$PlatformMediaExtractors$internal fun parseVimeoConfig( json: String, videoId: String = "", ): PlatformExtraction?</ID>
-    <ID>NestedBlockDepth:WebViewContainer.kt$@SuppressLint("JavascriptInterface") private fun createConfiguredWebView( context: android.content.Context, tab: BrowserTab, settings: BrowserSettings, viewModel: BrowserViewModel, onShowFileChooser: (ValueCallback&lt;Array&lt;Uri&gt;&gt;) -&gt; Unit, onSslWarning: (String, SslErrorHandler) -&gt; Unit, onRequestHttpAuth: (PendingHttpAuth) -&gt; Unit, onRequestJsDialog: (PendingJsDialog) -&gt; Unit, onRequestWebPermission: (PermissionRequest, String?) -&gt; Unit, onRequestGeolocation: (String, String?, GeolocationPermissions.Callback) -&gt; Unit, onCancelWebPermission: (PermissionRequest) -&gt; Unit, onCancelGeolocation: () -&gt; Unit, onEnterFullscreen: (View, WebChromeClient.CustomViewCallback) -&gt; Unit, onExitFullscreen: () -&gt; Unit, onExternalIntent: (Intent, String) -&gt; Unit, onPageContextMenu: (PageContextTarget) -&gt; Unit, onOpenPopup: (Message, Boolean) -&gt; Unit, ): WebView</ID>
+    <ID>NestedBlockDepth:PlatformMediaExtractors.kt$PlatformMediaExtractors$private fun collectVkPlayerUrls( node: Any, qualities: LinkedHashMap&lt;String, MediaQualityOption&gt;, visited: Int, )</ID>
+    <ID>NestedBlockDepth:UniversalPlayerConfigs.kt$UniversalPlayerConfigs$private fun collectPlayerJsonSources( config: JSONObject, found: LinkedHashMap&lt;String, FoundSource&gt;, )</ID>
+    <ID>NestedBlockDepth:UniversalPlayerConfigs.kt$UniversalPlayerConfigs$private fun walkJsonForMedia( node: Any, found: LinkedHashMap&lt;String, FoundSource&gt;, depth: Int, )</ID>
+    <ID>NestedBlockDepth:WebViewContainer.kt$@SuppressLint("JavascriptInterface") private fun createConfiguredWebView( context: android.content.Context, tab: BrowserTab, settings: BrowserSettings, viewModel: BrowserViewModel, uiHandlers: WebViewUiHandlers, ): WebView</ID>
     <ID>ReturnCount:AdBlockerEngine.kt$AdBlockerEngine$fun evaluate( url: String, pageHost: String?, adBlockEnabled: Boolean, trackerBlockEnabled: Boolean, customRules: List&lt;AdBlockRuleEntity&gt;, ): BlockDecision</ID>
     <ID>ReturnCount:AdBlockerEngine.kt$AdBlockerEngine$fun isAdOrPreRollMediaUrl(url: String): Boolean</ID>
     <ID>ReturnCount:AdBlockerEngine.kt$AdBlockerEngine$fun isSameSiteHost( host: String, pageHost: String?, ): Boolean</ID>
@@ -909,7 +908,6 @@
     <ID>ReturnCount:DirectDownloadRequestPolicy.kt$DirectDownloadRequestPolicy$fun isMediaResponse( mimeType: String, url: String, ): Boolean</ID>
     <ID>ReturnCount:DownloadFileAccess.kt$DownloadFileAccess$fun deletePublishedFile( context: Context, storedUri: String, ): Boolean</ID>
     <ID>ReturnCount:DownloadFileAccess.kt$DownloadFileAccess$fun shareableUri( context: Context, storedUri: String, ): Uri?</ID>
-    <ID>ReturnCount:DownloadFileAccess.kt$DownloadFileAccess$private fun renameLegacyFile( context: Context, target: RenameTarget, ): Boolean</ID>
     <ID>ReturnCount:DownloadFileAccess.kt$DownloadFileAccess$private fun renameTarget( storedUri: String, newFileName: String, ): RenameTarget?</ID>
     <ID>ReturnCount:DownloadFilePolicy.kt$DownloadFilePolicy$fun uniqueFileName( fileName: String, exists: (String) -&gt; Boolean, ): String</ID>
     <ID>ReturnCount:DownloadUidtJobService.kt$DownloadUidtJobService$override fun onStartJob(params: JobParameters): Boolean</ID>
@@ -947,20 +945,29 @@
     <ID>ReturnCount:PlatformMediaExtractors.kt$PlatformMediaExtractors$internal fun matchAparatVideo(url: String): String?</ID>
     <ID>ReturnCount:PlatformMediaExtractors.kt$PlatformMediaExtractors$internal fun matchDailymotionVideo(url: String): String?</ID>
     <ID>ReturnCount:PlatformMediaExtractors.kt$PlatformMediaExtractors$internal fun matchFacebookVideo(url: String): String?</ID>
+    <ID>ReturnCount:PlatformMediaExtractors.kt$PlatformMediaExtractors$internal fun matchImgurUrl(url: String): String?</ID>
     <ID>ReturnCount:PlatformMediaExtractors.kt$PlatformMediaExtractors$internal fun matchInstagramPost(url: String): String?</ID>
+    <ID>ReturnCount:PlatformMediaExtractors.kt$PlatformMediaExtractors$internal fun matchOkRuVideo(url: String): String?</ID>
+    <ID>ReturnCount:PlatformMediaExtractors.kt$PlatformMediaExtractors$internal fun matchPinterestPin(url: String): String?</ID>
     <ID>ReturnCount:PlatformMediaExtractors.kt$PlatformMediaExtractors$internal fun matchRedditPost(url: String): String?</ID>
     <ID>ReturnCount:PlatformMediaExtractors.kt$PlatformMediaExtractors$internal fun matchSoundCloudTrack(url: String): String?</ID>
+    <ID>ReturnCount:PlatformMediaExtractors.kt$PlatformMediaExtractors$internal fun matchStreamable(url: String): String?</ID>
     <ID>ReturnCount:PlatformMediaExtractors.kt$PlatformMediaExtractors$internal fun matchTikTokVideo(url: String): String?</ID>
+    <ID>ReturnCount:PlatformMediaExtractors.kt$PlatformMediaExtractors$internal fun matchTwitchPage(url: String): String?</ID>
     <ID>ReturnCount:PlatformMediaExtractors.kt$PlatformMediaExtractors$internal fun matchVimeoVideo(url: String): String?</ID>
+    <ID>ReturnCount:PlatformMediaExtractors.kt$PlatformMediaExtractors$internal fun matchVkVideo(url: String): String?</ID>
     <ID>ReturnCount:PlatformMediaExtractors.kt$PlatformMediaExtractors$internal fun matchXStatus(url: String): String?</ID>
     <ID>ReturnCount:PlatformMediaExtractors.kt$PlatformMediaExtractors$internal fun parseDailymotionMetadata(json: String): PlatformExtraction?</ID>
+    <ID>ReturnCount:PlatformMediaExtractors.kt$PlatformMediaExtractors$internal fun parseOkRuPage(html: String): PlatformExtraction?</ID>
     <ID>ReturnCount:PlatformMediaExtractors.kt$PlatformMediaExtractors$internal fun parseRedditPost(json: String): PlatformExtraction?</ID>
+    <ID>ReturnCount:PlatformMediaExtractors.kt$PlatformMediaExtractors$internal fun parseStreamableApi(json: String): PlatformExtraction?</ID>
     <ID>ReturnCount:PlatformMediaExtractors.kt$PlatformMediaExtractors$internal fun parseVimeoConfig( json: String, videoId: String = "", ): PlatformExtraction?</ID>
     <ID>ReturnCount:PlatformMediaExtractors.kt$PlatformMediaExtractors$internal fun redditJsonUrl(pageUrl: String): String?</ID>
     <ID>ReturnCount:PlatformMediaExtractors.kt$PlatformMediaExtractors$internal fun sanitizeMediaUrl(value: String?): String?</ID>
     <ID>ReturnCount:PlatformMediaExtractors.kt$PlatformMediaExtractors$private fun parseTikTokItem(item: JSONObject): PlatformExtraction?</ID>
     <ID>ReturnCount:PlatformMediaExtractors.kt$PlatformMediaExtractors$private fun parseTweetResult(json: String): PlatformExtraction?</ID>
     <ID>ReturnCount:PlatformMediaExtractors.kt$PlatformMediaExtractors$private suspend fun extractAparat( pageUrl: String, videoHash: String, fetchText: suspend (String) -&gt; String?, ): PlatformExtraction?</ID>
+    <ID>ReturnCount:PlatformMediaExtractors.kt$PlatformMediaExtractors$private suspend fun extractImgur( pageUrl: String, fetchText: suspend (String) -&gt; String?, ): PlatformExtraction?</ID>
     <ID>ReturnCount:PlatformMediaExtractors.kt$PlatformMediaExtractors$private suspend fun extractInstagram( pageUrl: String, fetchText: suspend (String) -&gt; String?, ): PlatformExtraction?</ID>
     <ID>ReturnCount:PlatformMediaExtractors.kt$PlatformMediaExtractors$private suspend fun extractReddit( pageUrl: String, fetchText: suspend (String) -&gt; String?, ): PlatformExtraction?</ID>
     <ID>ReturnCount:PlatformMediaExtractors.kt$PlatformMediaExtractors$private suspend fun extractTikTok( pageUrl: String, fetchText: suspend (String) -&gt; String?, ): PlatformExtraction?</ID>
@@ -969,6 +976,10 @@
     <ID>ReturnCount:SearchEngineRegistry.kt$SearchEngineRegistry$fun resolveShortcut( input: String, engines: List&lt;SearchEngineDefinition&gt; = builtIns, ): SearchShortcutResolution?</ID>
     <ID>ReturnCount:SidxParser.kt$SidxParser$fun parse(bytes: ByteArray): SidxInfo?</ID>
     <ID>ReturnCount:TrackingParamStripper.kt$TrackingParamStripper$fun strip(url: String): String</ID>
+    <ID>ReturnCount:UniversalPlayerConfigs.kt$UniversalPlayerConfigs$internal fun sanitize(value: String?): String?</ID>
+    <ID>ReturnCount:UniversalPlayerConfigs.kt$UniversalPlayerConfigs$private fun extractBalancedObject( html: String, fromIndex: Int, ): String?</ID>
+    <ID>ReturnCount:UniversalPlayerConfigs.kt$UniversalPlayerConfigs$private fun heightFromEntry(entry: JSONObject): Int</ID>
+    <ID>ReturnCount:UniversalPlayerConfigs.kt$UniversalPlayerConfigs$private fun resolve( raw: String, baseUrl: String, ): String</ID>
     <ID>ReturnCount:UrlInputNormalizer.kt$UrlInputNormalizer$fun normalize( input: String, httpsUpgradeEnabled: Boolean, searchUrlTemplate: String, ): String</ID>
     <ID>ReturnCount:UrlInputNormalizer.kt$UrlInputNormalizer$private fun isLocalAddress(url: String): Boolean</ID>
     <ID>ReturnCount:UserScriptMetadata.kt$UserScriptMetadataParser$private fun urlMatchesPattern( url: String, pattern: String, ): Boolean</ID>
@@ -1012,8 +1023,9 @@
     <ID>TooManyFunctions:PlatformMediaExtractors.kt$PlatformMediaExtractors</ID>
     <ID>TooManyFunctions:PreferencesRepository.kt$PreferencesRepository</ID>
     <ID>TooManyFunctions:SalviaUi.kt$com.salisalvia.salviabrowxer.ui.components.SalviaUi.kt</ID>
+    <ID>TooManyFunctions:UniversalPlayerConfigs.kt$UniversalPlayerConfigs</ID>
+    <ID>TooManyFunctions:WebViewContainer.kt$WebViewUiCallbackBridge</ID>
     <ID>UnusedParameter:BackupManager.kt$BackupManager$repository: BrowserRepository</ID>
-    <ID>UnusedParameter:BrowserBottomBar.kt$onOpenDevTools: () -&gt; Unit</ID>
     <ID>UnusedParameter:CosmicChrome.kt$showEmblemWatermark: Boolean = false</ID>
     <ID>UnusedParameter:PlatformMediaExtractors.kt$PlatformMediaExtractors$pageUrl: String = ""</ID>
     <ID>UnusedParameter:PlatformMediaExtractors.kt$PlatformMediaExtractors$videoId: String = ""</ID>
@@ -1028,10 +1040,5 @@
     <ID>UseRequire:BookmarkIo.kt$BookmarkIo.MiniJson.Reader$throw IllegalArgumentException("Truncated \\u escape")</ID>
     <ID>UseRequire:BookmarkIo.kt$BookmarkIo.MiniJson.Reader$throw IllegalArgumentException("Unexpected '$ch'")</ID>
     <ID>UseRequire:BookmarkIo.kt$BookmarkIo.MiniJson.Reader$throw IllegalArgumentException("Unexpected end of JSON")</ID>
-      <ID>LongParameterList:WebViewContainer.kt$private fun createPopupWebView( context: android.content.Context, tab: BrowserTab, settings: BrowserSettings, parentUrl: String, viewModel: BrowserViewModel, onTitleChanged: (String) -&gt; Unit, onClosePopup: () -&gt; Unit, onExternalIntent: (Intent, String) -&gt; Unit, ): WebView</ID>
-      <ID>LongMethod:WebViewContainer.kt$@SuppressLint("JavascriptInterface") private fun createConfiguredWebView( context: android.content.Context, tab: BrowserTab, settings: BrowserSettings, viewModel: BrowserViewModel, uiHandlers: WebViewUiHandlers, ): WebView</ID>
-      <ID>CyclomaticComplexMethod:WebViewContainer.kt$@SuppressLint("JavascriptInterface") private fun createConfiguredWebView( context: android.content.Context, tab: BrowserTab, settings: BrowserSettings, viewModel: BrowserViewModel, uiHandlers: WebViewUiHandlers, ): WebView</ID>
-      <ID>NestedBlockDepth:WebViewContainer.kt$@SuppressLint("JavascriptInterface") private fun createConfiguredWebView( context: android.content.Context, tab: BrowserTab, settings: BrowserSettings, viewModel: BrowserViewModel, uiHandlers: WebViewUiHandlers, ): WebView</ID>
-      <ID>TooManyFunctions:WebViewContainer.kt$WebViewUiCallbackBridge</ID>
   </CurrentIssues>
 </SmellBaseline>

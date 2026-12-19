@@ -76,6 +76,31 @@ object MediaPlatformDetector {
                 label = "SoundCloud",
                 hosts = setOf("soundcloud.com", "sndcdn.com", "soundcloud.app.goo.gl"),
             ),
+            Rule(
+                id = "pinterest",
+                label = "Pinterest",
+                hosts = setOf("pinterest.com", "pin.it", "pinimg.com"),
+            ),
+            Rule(
+                id = "imgur",
+                label = "Imgur",
+                hosts = setOf("imgur.com", "i.imgur.com"),
+            ),
+            Rule(
+                id = "streamable",
+                label = "Streamable",
+                hosts = setOf("streamable.com", "streamablecdn.com"),
+            ),
+            Rule(
+                id = "vk",
+                label = "VK",
+                hosts = setOf("vk.com", "vkvideo.ru", "vk.ru", "userapi.com"),
+            ),
+            Rule(
+                id = "okru",
+                label = "OK.ru",
+                hosts = setOf("ok.ru", "odnoklassniki.ru", "okcdn.ru", "mycdn.me"),
+            ),
         )
 
     fun detect(

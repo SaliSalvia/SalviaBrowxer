@@ -1241,7 +1241,11 @@ class BrowserViewModel(
             wv.evaluateJavascript(mediaSniffer.earlyMediaHookScript(), null)
             wv.evaluateJavascript(mediaSniffer.domSnifferScript(), null)
         }
-        if (PlatformMediaExtractors.isSupported(tab.url)) {
+        // Deep scan covers every http(s) page, not just known platforms: the generic
+        // extractor (OpenGraph / JSON-LD / inline players / hydration JSON) is the
+        // "almost every website" layer of the engine. This extra page fetch only ever
+        // happens on this explicit user action, never automatically on page loads.
+        if (tab.url.startsWith("http://") || tab.url.startsWith("https://")) {
             val platformCacheKey = tab.id + "|platform|" + tab.url
             if (pendingProbedUrls.add(platformCacheKey)) {
                 val ua = WebViewConfigurator.resolveUserAgent(getApplication(), tab.isDesktopMode)
