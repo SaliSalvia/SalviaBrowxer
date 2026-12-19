@@ -1,9 +1,30 @@
 # SalviaBrowxer — وضعیت پیشرفت (Progress)
 
-**آخرین به‌روزرسانی:** 2026-12-19 (موتور تشخیص رسانه در سطح InShot — پلتفرم‌های جدید + لایهٔ عمومی پیکربندی پلیرها؛ تأیید کامل بیلد محلی)
+**آخرین به‌روزرسانی:** 2026-12-19 (لایهٔ اعتماد ورود: حذف اثرانگشت `X-Requested-With` + سفیدفهرست احراز هویت گسترده + مرئی‌سازی اسکیم‌های OAuth؛ بازبینی نهایی و بیلد امضاشده)
 **مبنا:** `main@7579dd5` (2.1.1، versionCode 9) — شاخهٔ `freebuff/inshot-level-media-engine`
 
 راهنما: ✅ انجام و **تأییدشده با شاهد** · 🟡 ناقص/محدود · ❌ شروع نشده
+
+---
+
+## لایهٔ اعتماد ورود (Sign-In Trust Layer) — 2.2.0
+
+هدف: مرورگر باید مثل کروم برای گوگل و X «مورد اعتماد» باشد تا ورود به اکانت گوگل و ثبت‌نام در سایت‌های جدید بدون خطای «This browser or app may not be secure» یا `disallowed_useragent` انجام شود.
+
+| مورد | وضعیت | شاهد / یادداشت |
+|---|---|---|
+| حذف هدر اثرانگشت `X-Requested-With` از تمام درخواست‌های هر WebView با API رسمی `WebViewCompat#addHeaderInterceptor` (androidx.webkit 1.19.0-alpha04، فقط نسخهٔ منتشرشده ۱۶ دسامبر ۲۰۲۶) — `RequestMatcher.forAnyUrl()` + interceptor ثابت و بدون استثنا؛ fail-open روی موتورهای WebView بدون پشتیبانی | ✅ | `engine/WebViewConfigurator.kt` → `TrustedSigninHeaders`؛ ثبت در `configure()` هنگام نخستین پیکربندی هر WebView (عادی/پاپ‌آپ/ناشناس)؛ گیت `WebViewFeature.HEADER_INTERCEPTOR`؛ دلیل: کرومیوم حذف پلتفرمی این هدر را رسماً لغو کرده و هدر همچنان روی همهٔ درخواست‌ها ارسال می‌شود |
+| ارتقای androidx.webkit 1.18.0 → 1.19.0-alpha04 (تنها مسیر رسمی حذف هدر) | ✅ | `gradle/libs.versions.toml`؛ انوتیشن `@androidx.annotation.OptIn(markerClass=[...ExperimentalHeaderInterceptor])` طبق الزام lint (`UnsafeOptInUsageError`) |
+| UA دسکتاپ پویا: نسخهٔ Chrome عمده از همان نسخهٔ زندهٔ WebView استخراج می‌شود (قبلاً ۱۳۱ سخت‌کد بود و کهنه می‌شد) — دیگر عدم‌تطابق نسخه بین UA موبایل/دسکتاپ وجود ندارد | ✅ | `engine/WebViewConfigurator.kt` → `UserAgentPolicy.chromeMajorOf/desktopUserAgent`؛ تست `mobile and desktop agents share the same chromium major version` |
+| سفیدفهرست احراز هویت AdBlock گسترده و دانه‌بندی‌شده: کل اکوسیستم گوگل (`google.com`, `gstatic.com`, `googleusercontent.com` + زیردامنه‌های لازم `oauth2/people-pa/play/content/www.googleapis.com`, `fonts.googleapis.com`, `youtube.com`, `ytimg.com`, `ggpht.com`)، X/Twitter (`x.com`, `twitter.com`, `twimg.com`, `t.co`)، مایکروسافت، متا، اپل، گیت‌هاب، دیسکورد و چالش‌های ضدبات — حتی لیست‌های EasyList ایمپورت‌شده هم نمی‌توانند ورود را بشکنند؛ `imasdk.googleapis.com` عمداً قابل‌مسدودسازی ماند (تبلیغات ویدیویی) | ✅ | `engine/AdBlockerEngine.kt` `authWhitelistSuffixes`؛ تست‌های `x twitter and google login surfaces are never blocked` و `imported filter list cannot break google or x login surfaces` |
+| اصلاح ترتیب ارزیابی AdBlock: توقف سپر سایت و قواعد استثنای `@@` کاربر اکنون قبل از موتور لیست ایمپورت‌شده چک می‌شوند (قبلاً لیست ایمپورتی بر پیوز سایت و استثناهای کاربر اولویت می‌گرفت — خلاف سمانتیک مستند) | ✅ | `engine/AdBlockerEngine.kt` `evaluate()`؛ تست‌های `per-site shield pause overrides the imported filter list` و `user exception rule overrides the imported filter list` |
+| مرئی‌سازی اسکیم‌های دلخواه OAuth در `<queries>` مانیفست با وایلدکارد رسمی `scheme="*"` (طبق مستند رسمی اندروید مجاز است): لینک‌های بازگشت `myapp://oauth2/...` روی اندروید ۱۱+ به برنامهٔ مقصد resolve می‌شوند به‌جای حذف بی‌صدا | ✅ | `app/src/main/AndroidManifest.xml`؛ خروجی `aapt2 dump xmltree` روی APK ریلیز شامل `scheme="*"` |
+| تست‌های واحد | ✅ | `tests=373 failures=0 errors=0 skipped=0` (پایهٔ نوبت قبل: ۳۶۵؛ +۸ تست جدید در `engine/TrustedSigninPolicyTest.kt`) |
+| تحلیل استاتیک | ✅ | `:app:detekt :app:ktlintCheck` → BUILD SUCCESSFUL بدون هیچ baseline جدید (دو یافتهٔ detekt با ریفکتور واقعی حل شد: تفکیک `UserAgentPolicy`/`TrustedSigninHeaders` + استخراج `attachPrivateProfileIfNeeded`) |
+| Android Lint | ✅ | `:app:lintDebug` → BUILD SUCCESSFUL · `0 errors, 94 warnings` |
+| بیلد ریلیز امضاشده | ✅ | `KEYSTORE_PATH` بیرونی (خارج مخزن) → `:app:assembleRelease` → `app-release.apk` (3,927,846 bytes، R8)؛ `aapt2 dump badging` → `versionCode='10' versionName='2.2.0'`؛ `apksigner verify --print-certs` → همان کلید نسخهٔ قبلی (SHA-256 `b4046a…21d8`) تا نصب به‌صورت آپدیت روی نسخهٔ قبلی کار کند؛ بقای لایهٔ اعتماد پس از R8 با `strings classes.dex | grep addHeaderInterceptor` تأیید شد |
+
+**محدودیت تأیید:** حذف `X-Requested-With` فقط روی موتارهای WebView دارای `HEADER_INTERCEPTOR` فعال است (انتشار تدریجی از ۲۰۲۷)؛ روی سایر دستگاه‌ها سازگاری ورود از طریق UA پاک (بدون `wv`) تأمین می‌شود که راه‌حل اثبات‌شدهٔ خطای `disallowed_useragent` است. تست واقعی ورود گوگل/X روی دستگاه فیزیکی (نیاز به حساب کاربری واقعی) در سندباکس ممکن نیست.
 
 ---
 

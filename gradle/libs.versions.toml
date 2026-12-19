@@ -36,7 +36,9 @@ moshiKotlin = "1.15.2"
 moshiKotlinCodegen = "1.15.2"
 datastorePreferences = "1.3.0"
 robolectric = "4.18.1"
-webkit = "1.18.0"
+# 1.19.0-alpha04: WebViewCompat#addHeaderInterceptor — the only official API able to
+# remove the X-Requested-With fingerprint header so Google/X treat sign-ins like Chrome.
+webkit = "1.19.0-alpha04"
 work = "2.12.0"
 swiperefreshlayout = "1.2.0"
 credentials = "1.5.0"

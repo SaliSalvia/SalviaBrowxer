@@ -22,6 +22,14 @@
         links opened from web pages (intent://, store, mail, phone, maps, messengers).
     -->
     <queries>
+        <!-- Wildcard scheme: makes every app that can handle ACTION_VIEW + BROWSABLE for ANY
+             scheme visible, so custom-scheme OAuth callback links (e.g. `myapp://oauth2/...`)
+             resolve to the target app instead of being silently dropped on Android 11+. -->
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="*" />
+        </intent>
         <intent>
             <action android:name="android.intent.action.VIEW" />
             <category android:name="android.intent.category.BROWSABLE" />

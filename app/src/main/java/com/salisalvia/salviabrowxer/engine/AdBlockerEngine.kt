@@ -43,26 +43,54 @@ object AdBlockerEngine {
         filterListEngine = FilterListEngine.parse(filterText)
     }
 
+    /**
+     * Login/authentication surfaces that are never blocked, not even by imported EasyList
+     * filter lists: blocking any of these breaks Google/X/Facebook/Microsoft/Apple/GitHub
+     * sign-in and OAuth redirects with silent failures. Checked before every blocking rule.
+     *
+     * Deliberately registrable-domain scoped for identity providers whose login flows hop
+     * between many subdomains (google.com: accounts./www./ogs./consent./myaccount.),
+     * and subdomain scoped where a sibling host serves ads that must stay blockable
+     * (imasdk.googleapis.com stays blockable while oauth2.googleapis.com never is).
+     */
     private val authWhitelistSuffixes =
         setOf(
-            "accounts.google.com",
-            "accounts.youtube.com",
-            "mail.google.com",
-            "inbox.google.com",
-            "apis.google.com",
+            // Google sign-in, One-Tap (GSI), consent and the Google account ecosystem.
+            "google.com",
+            "gstatic.com",
+            "googleusercontent.com",
             "oauth2.googleapis.com",
             "people-pa.googleapis.com",
-            "ogads-pa.clients6.google.com",
-            "contacts.google.com",
-            "ssl.gstatic.com",
-            "fonts.gstatic.com",
+            "play.googleapis.com",
+            "content.googleapis.com",
+            "www.googleapis.com",
             "fonts.googleapis.com",
-            "www.gstatic.com",
-            "lh3.googleusercontent.com",
-            "play.google.com",
-            "appleid.apple.com",
+            "youtube.com",
+            "ytimg.com",
+            "ggpht.com",
+            // X (Twitter) login, CDN and shortener.
+            "x.com",
+            "twitter.com",
+            "twimg.com",
+            "t.co",
+            // Microsoft identity stack.
             "login.microsoftonline.com",
             "login.live.com",
+            "live.com",
+            "msftauth.net",
+            "msauth.net",
+            // Meta login SDK.
+            "facebook.com",
+            "connect.facebook.net",
+            "fbcdn.net",
+            // Apple.
+            "appleid.apple.com",
+            // Common OAuth providers on third-party sites.
+            "github.com",
+            "githubusercontent.com",
+            "discord.com",
+            "discordapp.com",
+            // Anti-bot challenges that gate logins.
             "challenges.cloudflare.com",
             "recaptcha.net",
             "hcaptcha.com",
@@ -222,19 +250,15 @@ object AdBlockerEngine {
             return BlockDecision(false)
         }
 
-        // Consult the compiled EasyList filter engine if one is loaded.
-        filterListEngine?.let { engine ->
-            if (engine.shouldBlock(url, pageHost)) {
-                return BlockDecision(true, BlockCategory.CUSTOM_RULE, "filter-list")
-            }
-        }
-
-        // Aloha-style Per-Site Shield Pause: if the current site host itself is whitelisted, allow its resources
+        // Aloha-style Per-Site Shield Pause: if the current site host itself is whitelisted,
+        // allow its resources — the user explicitly paused blocking here, so this must also
+        // override imported filter lists below.
         if (isSiteWhitelisted(pageHost, customRules)) {
             return BlockDecision(false)
         }
 
-        // Evaluate EasyList / custom exception rules (`@@||domain^` or plain whitelist)
+        // Evaluate EasyList / custom exception rules (`@@||domain^` or plain whitelist) before
+        // any block rules, so user exceptions override imported filter lists as well.
         for (rule in customRules) {
             if (!rule.isEnabled) continue
             val pat = rule.pattern.trim()
@@ -242,6 +266,14 @@ object AdBlockerEngine {
             val isException = rule.isWhitelist || pat.startsWith("@@")
             if (isException && matchesFilterRule(pat.removePrefix("@@"), url, host)) {
                 return BlockDecision(false)
+            }
+        }
+
+        // Consult the compiled EasyList filter engine if one is loaded. Runs after the
+        // auth whitelist, per-site pause and user exception rules, all of which win.
+        filterListEngine?.let { engine ->
+            if (engine.shouldBlock(url, pageHost)) {
+                return BlockDecision(true, BlockCategory.CUSTOM_RULE, "filter-list")
             }
         }
 
@@ -289,11 +321,6 @@ object AdBlockerEngine {
     }
 
     /**
-     * Blocks automatic off-domain popup/ad-network redirects in shouldOverrideUrlLoading
-     * when not triggered by an explicit user gesture on auth/known hosts.
-     */
-
-    /**
      * True when [host] equals [pageHost] or is a subdomain of it, with a label boundary:
      * "cdn.example.com" matches "example.com", but "evilexample.com" does not.
      */
@@ -307,6 +334,10 @@ object AdBlockerEngine {
         return h == page || h.endsWith(".$page")
     }
 
+    /**
+     * Blocks automatic off-domain popup/ad-network redirects in shouldOverrideUrlLoading
+     * when not triggered by an explicit user gesture on auth/known hosts.
+     */
     fun shouldBlockAdRedirect(
         targetUrl: String,
         pageHost: String?,

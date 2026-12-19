@@ -4,9 +4,13 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.os.Build
 import android.webkit.CookieManager
+import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
+import androidx.webkit.HeaderInterceptor
+import androidx.webkit.HeaderUpdates
 import androidx.webkit.ProfileStore
+import androidx.webkit.RequestMatcher
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import java.util.WeakHashMap
@@ -18,6 +22,12 @@ import java.util.WeakHashMap
  * WebView implementation advertises MULTI_PROFILE. Unsupported implementations
  * keep the legacy best-effort private mode, but are never globally cleared:
  * clearing the default CookieManager/WebStorage would erase normal browsing data.
+ *
+ * Additionally, every freshly configured WebView registers an official header
+ * interceptor (when the engine supports it) that removes the X-Requested-With
+ * fingerprint header from all outgoing requests, so Google, X and OAuth
+ * providers treat sign-ins like a regular Chrome browser instead of rejecting
+ * the embedded WebView.
  */
 object WebViewConfigurator {
     private const val PRIVATE_PROFILE_NAME = "salvia_incognito"
@@ -26,17 +36,9 @@ object WebViewConfigurator {
     const val MIN_TEXT_ZOOM_PERCENT = 50
     const val MAX_TEXT_ZOOM_PERCENT = 200
 
-    private const val DESKTOP_UA =
-        "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
-    private const val FALLBACK_MOBILE_UA =
-        "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
-
     private val lastAppliedConfigs = WeakHashMap<WebView, String>()
     private val isolatedIncognitoWebViews = WeakHashMap<WebView, Boolean>()
     private val profileCookieManagers = WeakHashMap<WebView, CookieManager>()
-
-    @Volatile
-    private var cachedMobileUa: String? = null
 
     fun supportsIsolatedIncognitoProfiles(): Boolean =
         runCatching {
@@ -44,31 +46,14 @@ object WebViewConfigurator {
         }.getOrDefault(false)
 
     /**
-     * Generates a clean Chromium Mobile or Desktop User-Agent without the `; wv)` token.
-     * Stripping `; wv)` is critical so Google Sign-In, Gmail, and OAuth providers never reject
-     * login attempts with `disallowed_useragent`.
+     * Generates a clean Chromium Mobile or Desktop User-Agent without the `; wv)` token,
+     * so Google Sign-In, Gmail and OAuth providers never reject login attempts with
+     * `disallowed_useragent`. See [UserAgentPolicy] for the derivation rules.
      */
     fun resolveUserAgent(
         context: Context,
         desktopMode: Boolean,
-    ): String {
-        if (desktopMode) return DESKTOP_UA
-        cachedMobileUa?.let { return it }
-        val defaultUa = runCatching { WebSettings.getDefaultUserAgent(context) }.getOrNull().orEmpty()
-        val cleaned =
-            defaultUa
-                .replace("; wv)", ")")
-                .replace("; wv;", ";")
-                .replace("Version/4.0 ", "")
-        val resolved =
-            if (cleaned.isBlank() || !cleaned.contains("Chrome/", ignoreCase = true)) {
-                FALLBACK_MOBILE_UA
-            } else {
-                cleaned
-            }
-        cachedMobileUa = resolved
-        return resolved
-    }
+    ): String = UserAgentPolicy.resolve(context, desktopMode)
 
     /**
      * Returns true when a private WebView was successfully attached to the
@@ -86,21 +71,15 @@ object WebViewConfigurator {
     ): Boolean {
         val zoom = textZoomPercent.coerceIn(MIN_TEXT_ZOOM_PERCENT, MAX_TEXT_ZOOM_PERCENT)
         val signature = "$isIncognito|$desktopMode|$javaScriptEnabled|$blockThirdPartyCookiesIncognito|$zoom"
+        var isFirstConfigure = false
         val isolated =
             synchronized(lastAppliedConfigs) {
                 val previous = lastAppliedConfigs[webView]
-                if (previous == null && isIncognito) {
-                    val profileApplied =
-                        if (supportsIsolatedIncognitoProfiles()) {
-                            runCatching {
-                                // Must happen before accessing WebSettings, evaluating JS or loading a URL.
-                                WebViewCompat.setProfile(webView, PRIVATE_PROFILE_NAME)
-                                true
-                            }.getOrDefault(false)
-                        } else {
-                            false
-                        }
-                    isolatedIncognitoWebViews[webView] = profileApplied
+                if (previous == null) {
+                    isFirstConfigure = true
+                    if (isIncognito) {
+                        isolatedIncognitoWebViews[webView] = attachPrivateProfileIfNeeded(webView)
+                    }
                 }
 
                 if (previous == signature) {
@@ -109,6 +88,10 @@ object WebViewConfigurator {
                 lastAppliedConfigs[webView] = signature
                 !isIncognito || isolatedIncognitoWebViews[webView] == true
             }
+
+        // First contact with this WebView: strip the WebView fingerprint header from every
+        // outgoing request before the first page load, so Google/X sign-in sees a clean browser.
+        if (isFirstConfigure) TrustedSigninHeaders.register(webView)
 
         val context = webView.context
         val settings = webView.settings
@@ -167,6 +150,19 @@ object WebViewConfigurator {
             }
         }
         return isolationReady
+    }
+
+    /**
+     * Attaches a freshly created WebView to the dedicated private profile. Must happen
+     * before accessing WebSettings, evaluating JS or loading a URL. Returns false when
+     * the installed WebView has no MULTI_PROFILE support.
+     */
+    private fun attachPrivateProfileIfNeeded(webView: WebView): Boolean {
+        if (!supportsIsolatedIncognitoProfiles()) return false
+        return runCatching {
+            WebViewCompat.setProfile(webView, PRIVATE_PROFILE_NAME)
+            true
+        }.getOrDefault(false)
     }
 
     /**
@@ -258,5 +254,111 @@ object WebViewConfigurator {
                 }
             }
         }
+    }
+}
+
+/**
+ * User-agent derivation for a sign-in-trusted browser.
+ *
+ * Google blocks OAuth sign-ins from embedded WebViews detected via the `; wv)` token and
+ * `Version/4.0` marker, so the mobile agent is the device's real WebView agent with both
+ * stripped. The desktop agent reports the same Chromium major version as the installed
+ * engine, so no UA-internal mismatch (mobile Chromium 142 vs "desktop" 131) can betray
+ * the browser to sign-in providers.
+ */
+object UserAgentPolicy {
+    private const val DESKTOP_UA_TEMPLATE =
+        "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/%d.0.0.0 Safari/537.36"
+
+    /** Used when the live WebView version cannot be parsed; matches the fallback mobile UA. */
+    private const val FALLBACK_DESKTOP_CHROME_MAJOR = 131
+
+    private const val FALLBACK_MOBILE_UA =
+        "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) " +
+            "Chrome/131.0.0.0 Mobile Safari/537.36"
+
+    private val chromeMajorPattern = Regex("Chrome/(\\d+)")
+
+    @Volatile
+    private var cachedMobileUa: String? = null
+
+    fun resolve(
+        context: Context,
+        desktopMode: Boolean,
+    ): String {
+        val mobileUa = cachedMobileUa ?: resolveMobileUserAgent(context)
+        return if (desktopMode) desktopUserAgent(chromeMajorOf(mobileUa)) else mobileUa
+    }
+
+    private fun resolveMobileUserAgent(context: Context): String {
+        val defaultUa = runCatching { WebSettings.getDefaultUserAgent(context) }.getOrNull().orEmpty()
+        val cleaned =
+            defaultUa
+                .replace("; wv)", ")")
+                .replace("; wv;", ";")
+                .replace("Version/4.0 ", "")
+        val resolved =
+            if (cleaned.isBlank() || !cleaned.contains("Chrome/", ignoreCase = true)) {
+                FALLBACK_MOBILE_UA
+            } else {
+                cleaned
+            }
+        cachedMobileUa = resolved
+        return resolved
+    }
+
+    /** Extracts the Chromium major version from a user agent; falls back to the pinned major. */
+    internal fun chromeMajorOf(userAgent: String): Int =
+        chromeMajorPattern
+            .find(userAgent)
+            ?.groupValues
+            ?.getOrNull(1)
+            ?.toIntOrNull()
+            ?: FALLBACK_DESKTOP_CHROME_MAJOR
+
+    /** Desktop-mode UA with the given Chromium major version. */
+    internal fun desktopUserAgent(chromeMajor: Int): String = DESKTOP_UA_TEMPLATE.format(chromeMajor)
+}
+
+/**
+ * Removes the X-Requested-With fingerprint header from every WebView request.
+ *
+ * Android WebView attaches this header to every request, and Google/X use it to detect
+ * embedded WebViews and reject sign-ins ("This browser or app may not be secure").
+ * Chromium cancelled the platform-wide removal of the header, so stripping it per
+ * WebView through the official androidx.webkit header interceptor is the only clean
+ * escape. Requires WebView providers with HEADER_INTERCEPTOR support; elsewhere this
+ * is a fail-open no-op and the cleaned user agent carries sign-in compatibility alone.
+ */
+@androidx.annotation.OptIn(markerClass = [WebViewCompat.ExperimentalHeaderInterceptor::class])
+object TrustedSigninHeaders {
+    const val FINGERPRINT_HEADER = "X-Requested-With"
+
+    /** Diagnostics: whether the installed WebView engine supports request header interception. */
+    fun supportsStripping(): Boolean =
+        runCatching { WebViewFeature.isFeatureSupported(WebViewFeature.HEADER_INTERCEPTOR) }.getOrDefault(false)
+
+    /**
+     * Registers the stripping interceptor on a freshly created WebView. Must be called
+     * exactly once per WebView, before its first page load: interceptors take effect per
+     * document load and are never removed, so the registration naturally lives and dies
+     * with the WebView instance.
+     */
+    fun register(webView: WebView) {
+        if (!supportsStripping()) return
+        runCatching {
+            WebViewCompat.addHeaderInterceptor(webView, RequestMatcher.forAnyUrl(), Stripper)
+        }
+    }
+
+    /**
+     * The header updates applied to every intercepted request: remove the fingerprint
+     * header, nothing else. Constant and exception-free, so this can never crash the app
+     * from a WebView worker thread (uncaught interceptor exceptions do).
+     */
+    internal fun buildUpdates(): HeaderUpdates = HeaderUpdates.Builder().setHeaderRemoved(FINGERPRINT_HEADER).build()
+
+    private object Stripper : HeaderInterceptor {
+        override fun interceptRequest(request: WebResourceRequest): HeaderUpdates = buildUpdates()
     }
 }
