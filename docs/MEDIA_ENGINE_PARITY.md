@@ -78,12 +78,13 @@ this wave were solved with real refactors (a `deleteUriDirectly` helper extracte
 
 ## 4. Release automation
 
-`.github/workflows/build-apk.yml` keeps the classic path (push a `v*` tag → signed APK →
-GitHub Release) and adds two more: a manual one (*Actions → Build SalviaBrowxer APK →
-Run workflow* with `release_tag`, e.g. `v2.3.0`, which builds and publishes without a
-local git tag push) and an automatic one — a push to `main` publishes the release for
-`versionName` whenever no release for that version exists yet, so bumping the version in
-`app/build.gradle.kts` is all a release needs.
+Releases keep the established tag-driven path: pushing a `v*` tag (e.g. `v2.3.0`) runs the
+full quality matrix, builds and verifies the signed APK, and publishes the GitHub Release
+with generated notes — exactly how 2.2.0 shipped. An additional auto-release workflow
+(publishing on merge to `main` whenever `versionName` has no release yet, plus a manual
+`release_tag` dispatch input) is prepared as a follow-up; it lands once the repository's
+GitHub App integration is granted the *Workflows* permission, or with a one-file commit
+pushed from a local clone.
 
 ## 5. Verification
 
