@@ -763,7 +763,7 @@ private fun BrowserMenuTile(
                 .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f), SalviaTokens.Shapes.Tile)
                 .clickable(interactionSource = source, indication = null, role = Role.Button, onClick = tile.onClick)
                 .padding(horizontal = 8.dp, vertical = 10.dp),
-        horizontalAlignment = Alignment.CenterHorically,
+        horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Box(
