@@ -724,7 +724,7 @@ private fun BrowserMenuSheet(
                             BrowserMenuRow(
                                 icon = if (isBookmarked) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
                                 title = if (isBookmarked) s.menuRemoveBookmark else s.menuAddBookmark,
-                                onClick = { perform(onToggleBookmark),
+                                onClick = { perform(onToggleBookmark) },
                             )
                             BrowserMenuRow(
                                 icon = Icons.Default.Search,
@@ -763,7 +763,7 @@ private fun BrowserMenuTile(
                 .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f), SalviaTokens.Shapes.Tile)
                 .clickable(interactionSource = source, indication = null, role = Role.Button, onClick = tile.onClick)
                 .padding(horizontal = 8.dp, vertical = 10.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
+        horizontalAlignment = Alignment.CenterHorically,
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Box(
