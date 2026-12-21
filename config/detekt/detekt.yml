@@ -1,0 +1,18 @@
+# Targeted rule tuning on top of detekt's bundled defaults. This file only overrides the
+# keys below; every other rule keeps its default behaviour and the committed baseline
+# (config/detekt/baseline.xml) keeps covering pre-existing findings.
+#
+# The exemptions mirror .editorconfig's ktlint intent: "@Composable declarations are
+# conventionally PascalCase, keep the naming rule for ordinary functions". Compose UI
+# functions are also naturally longer than backend code because the declarative layout
+# nests inside a single function, and their layout constants (dp sizes, colour literals,
+# animation values) live inside the composable body; existing composables are already
+# baselined for exactly these three rules, and every rule still applies in full to
+# ordinary (non-composable) functions.
+style:
+  FunctionNaming:
+    ignoreAnnotated: ['Composable']
+  LongMethod:
+    ignoreAnnotated: ['Composable']
+  MagicNumber:
+    ignoreAnnotated: ['Composable']
