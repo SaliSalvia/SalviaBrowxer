@@ -15,6 +15,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -89,9 +91,11 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -120,7 +124,6 @@ fun BrowserTopBar(
     activeExtensionsCount: Int,
     findInPageActive: Boolean,
     findQuery: String,
-    /** Local history/bookmark/tab candidates for the omnibox dropdown (Wave 2). */
     omniboxCandidates: List<OmniboxCandidate> = emptyList(),
     onNavigate: (String) -> Unit,
     onReloadOrStop: () -> Unit,
@@ -139,23 +142,36 @@ fun BrowserTopBar(
     val s = LocalAppStrings.current
     val reduceMotion = rememberReduceMotion()
     val focusManager = LocalFocusManager.current
-    var urlInput by remember(tab.id, tab.url) { mutableStateOf(tab.url) }
+    var urlInput by remember(tab.id, tab.url) { mutableStateOf(TextFieldValue(tab.url)) }
     var isFocused by remember { mutableStateOf(false) }
     var menuExpanded by remember { mutableStateOf(false) }
+    val omniboxInteractionSource = remember { MutableInteractionSource() }
+    var omniboxEditedDuringFocus by remember { mutableStateOf(false) }
+
+    fun selectAllOmniboxText() {
+        val text = urlInput.text
+        if (text.isNotEmpty() && urlInput.selection.length != text.length) {
+            urlInput = urlInput.copy(selection = TextRange(0, text.length))
+        }
+    }
+
+    val omniboxPressed by omniboxInteractionSource.collectIsPressedAsState()
+    LaunchedEffect(omniboxPressed) {
+        if (omniboxPressed && !omniboxEditedDuringFocus) selectAllOmniboxText()
+    }
 
     LaunchedEffect(tab.url, isFocused) {
         if (!isFocused) {
-            urlInput = tab.url
+            urlInput = TextFieldValue(tab.url)
         }
     }
 
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.25f
     val barColor = if (!isDark) MaterialTheme.colorScheme.surface else SalviaTokens.Colors.Bg.copy(alpha = 0.94f)
-    // Ranked from the user's own data only; incognito candidates are already filtered by the provider.
     val omniboxSuggestions =
-        if (isFocused && urlInput.isNotBlank()) {
+        if (isFocused && urlInput.text.isNotBlank()) {
             OmniboxSuggestionProvider.suggest(
-                query = urlInput,
+                query = urlInput.text,
                 candidates = omniboxCandidates,
                 incognito = tab.isIncognito,
             )
@@ -163,25 +179,16 @@ fun BrowserTopBar(
             emptyList()
         }
 
-    Surface(
-        color = barColor,
-        tonalElevation = 0.dp,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
+    Surface(color = barColor, tonalElevation = 0.dp, modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Column(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .statusBarsPadding()
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                modifier = Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 10.dp, vertical = 6.dp),
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    // Shield colour communicates protection state; the existing site-info action is unchanged.
                     val shieldAccent =
                         when {
                             tab.isIncognito -> SalviaTokens.Colors.Violet
@@ -235,9 +242,7 @@ fun BrowserTopBar(
                                 label = "shield_blocked_count",
                             ) { blockedCount ->
                                 if (blockedCount > 0) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
                                         Spacer(modifier = Modifier.width(4.dp))
                                         Text(
                                             text = blockedCount.toString(),
@@ -254,7 +259,6 @@ fun BrowserTopBar(
                         }
                     }
 
-                    // Omnibox URL / Search Field
                     val omniboxBorderColor by animateColorAsState(
                         targetValue = if (isFocused) ElectricCyan else SapphireGlow.copy(alpha = 0.45f),
                         animationSpec = tween(SalviaMotion.Duration.Short),
@@ -274,14 +278,14 @@ fun BrowserTopBar(
                                 ).padding(start = 16.dp, end = 8.dp),
                         contentAlignment = Alignment.CenterStart,
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                                 BasicTextField(
                                     value = urlInput,
-                                    onValueChange = { urlInput = it },
+                                    onValueChange = {
+                                        urlInput = it
+                                        if (isFocused) omniboxEditedDuringFocus = true
+                                    },
                                     singleLine = true,
                                     textStyle =
                                         TextStyle(
@@ -295,17 +299,22 @@ fun BrowserTopBar(
                                         KeyboardActions(
                                             onGo = {
                                                 focusManager.clearFocus()
-                                                onNavigate(urlInput)
+                                                onNavigate(urlInput.text)
                                             },
                                         ),
+                                    interactionSource = omniboxInteractionSource,
                                     modifier =
                                         Modifier
                                             .weight(1f)
                                             .onFocusChanged { focusState ->
                                                 isFocused = focusState.isFocused
+                                                if (focusState.isFocused) {
+                                                    omniboxEditedDuringFocus = false
+                                                    selectAllOmniboxText()
+                                                }
                                             }.testTag("omnibox_input"),
                                     decorationBox = { innerTextField ->
-                                        if (urlInput.isEmpty()) {
+                                        if (urlInput.text.isEmpty()) {
                                             Text(
                                                 text = if (tab.isIncognito) s.searchOrUrlIncognitoHint else s.searchOrUrlHint,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -319,9 +328,12 @@ fun BrowserTopBar(
                                 )
                             }
 
-                            if (isFocused && urlInput.isNotEmpty()) {
+                            if (isFocused && urlInput.text.isNotEmpty()) {
                                 IconButton(
-                                    onClick = { urlInput = "" },
+                                    onClick = {
+                                        urlInput = TextFieldValue("")
+                                        omniboxEditedDuringFocus = false
+                                    },
                                     modifier = Modifier.minimumInteractiveComponentSize(),
                                 ) {
                                     Icon(
@@ -350,7 +362,6 @@ fun BrowserTopBar(
                         }
                     }
 
-                    // The start page has no URL, so voice input lives here instead of on every page.
                     if (tab.isStartPage) {
                         IconButton(
                             onClick = onVoiceSearch,
@@ -364,7 +375,6 @@ fun BrowserTopBar(
                         }
                     }
 
-                    // Quick Extensions Icon with active count dot
                     Box(contentAlignment = Alignment.TopEnd) {
                         IconButton(
                             onClick = { onOpenSheet(ActiveSheet.EXTENSIONS) },
@@ -374,9 +384,7 @@ fun BrowserTopBar(
                                 imageVector = Icons.Default.Extension,
                                 contentDescription = s.extensionsDesc,
                                 tint =
-                                    if (activeExtensionsCount >
-                                        0
-                                    ) {
+                                    if (activeExtensionsCount > 0) {
                                         MaterialTheme.colorScheme.primary
                                     } else {
                                         MaterialTheme.colorScheme.onSurfaceVariant
@@ -395,9 +403,6 @@ fun BrowserTopBar(
                         }
                     }
 
-                    // Overflow menu (bookmarks, history, downloads, share, print, settings…).
-                    // BrowserMenuSheet has no other entry point, so without this button the
-                    // whole menu, including Settings, was unreachable.
                     IconButton(
                         onClick = { menuExpanded = true },
                         modifier = Modifier.testTag("browser_menu_button"),
@@ -410,7 +415,6 @@ fun BrowserTopBar(
                     }
                 }
 
-                // Omnibox completion dropdown (local history, bookmarks and open tabs)
                 AnimatedVisibility(visible = isFocused && omniboxSuggestions.isNotEmpty()) {
                     Column(
                         modifier =
@@ -445,7 +449,7 @@ fun BrowserTopBar(
                                     Modifier
                                         .fillMaxWidth()
                                         .clickable {
-                                            urlInput = suggestion.url
+                                            urlInput = TextFieldValue(suggestion.url)
                                             focusManager.clearFocus()
                                             onNavigate(suggestion.url)
                                         }.padding(horizontal = 12.dp, vertical = 10.dp),
@@ -479,7 +483,6 @@ fun BrowserTopBar(
                     }
                 }
 
-                // Find in page inline bar
                 AnimatedVisibility(visible = findInPageActive) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -519,7 +522,6 @@ fun BrowserTopBar(
                     }
                 }
 
-                // Smooth animated loading progress line
                 val animatedProgress by animateFloatAsState(
                     targetValue = (tab.progress.coerceIn(5, 100)) / 100f,
                     animationSpec = tween(durationMillis = SalviaMotion.Duration.Progress),
@@ -611,7 +613,6 @@ private fun BrowserMenuSheet(
                 ),
             )
             add(tile(Icons.Default.Share, s.menuSharePage, onSharePage))
-            // The start page has no document to print.
             if (!tab.isStartPage) {
                 add(tile(Icons.Default.Print, s.menuPrintPage, onPrintPage))
             }
@@ -635,10 +636,7 @@ private fun BrowserMenuSheet(
                     .padding(bottom = 20.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = s.browserMenuDesc,
@@ -662,10 +660,7 @@ private fun BrowserMenuSheet(
 
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 tiles.chunked(4).forEachIndexed { rowIndex, rowTiles ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         rowTiles.forEachIndexed { columnIndex, tile ->
                             val itemIndex = rowIndex * 4 + columnIndex
                             val delay =
@@ -729,7 +724,7 @@ private fun BrowserMenuSheet(
                             BrowserMenuRow(
                                 icon = if (isBookmarked) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
                                 title = if (isBookmarked) s.menuRemoveBookmark else s.menuAddBookmark,
-                                onClick = { perform(onToggleBookmark) },
+                                onClick = { perform(onToggleBookmark),
                             )
                             BrowserMenuRow(
                                 icon = Icons.Default.Search,
