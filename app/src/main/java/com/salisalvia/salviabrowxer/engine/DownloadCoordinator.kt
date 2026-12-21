@@ -151,7 +151,9 @@ class DownloadCoordinator(
                 manager.cancelDownloadAndWait(download)
                 cancelScheduledWork(download.id)
             }
-            val fileRemoved = !deleteFile || DownloadFileAccess.deletePublishedFile(appContext, download.localUri)
+            val fileRemoved =
+                !deleteFile ||
+                    DownloadFileAccess.deletePublishedFile(appContext, download.localUri, download.fileName)
             repository.deleteMediaRequestContext(download.id)
             repository.deleteDownload(download.id)
             fileRemoved
