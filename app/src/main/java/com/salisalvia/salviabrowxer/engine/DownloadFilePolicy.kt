@@ -271,11 +271,10 @@ object DownloadFilePolicy {
         mimePrefix: String,
         extensions: Set<String>,
     ): Boolean {
-        if (mimeType.startsWith(mimePrefix, ignoreCase = true)) return true
-        if (mimeType == "application/octet-stream" || mimeType.isBlank() || mimeType == "*/*") {
-            return fileName.substringAfterLast('.', "").lowercase() in extensions
-        }
-        return false
+        val meaninglessMime =
+            mimeType == "application/octet-stream" || mimeType.isBlank() || mimeType == "*/*"
+        return mimeType.startsWith(mimePrefix, ignoreCase = true) ||
+            (meaninglessMime && fileName.substringAfterLast('.', "").lowercase() in extensions)
     }
 
     /** True when the in-app viewer can play the file as video. */
@@ -290,7 +289,7 @@ object DownloadFilePolicy {
         fileName: String,
     ): Boolean = matchesKind(mimeType, fileName, "audio/", audioPreviewExtensions)
 
-    /** True when the in-app viewer can display the file as an image. */
+    /** True when the in-app viewer can display the file as image. */
     fun isImageFile(
         mimeType: String,
         fileName: String,

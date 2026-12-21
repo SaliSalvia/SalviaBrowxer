@@ -6,7 +6,8 @@ import org.junit.Test
 
 /**
  * The in-app viewer classifies finished downloads by MIME type first and by known file
- * extension only when the stored MIME type is meaningless (blank, */* or a generic stream).
+ * extension only when the stored MIME type is meaningless (blank, an any-type wildcard,
+ * or a generic octet-stream).
  */
 class DownloadPreviewPolicyTest {
     @Test

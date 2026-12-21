@@ -100,19 +100,19 @@ internal object DeepMediaRequestPolicy {
         method: String,
         isMainFrame: Boolean,
     ): Boolean {
-        if (isMainFrame) return false
-        if (!method.equals("GET", ignoreCase = true)) return false
-        val isHttpUrl =
-            url.startsWith("http://", ignoreCase = true) ||
-                url.startsWith("https://", ignoreCase = true)
-        if (!isHttpUrl) return false
-        val uri = runCatching { Uri.parse(url) }.getOrNull() ?: return false
-        if (uri.host.isNullOrBlank()) return false
-        val path = uri.path?.lowercase().orEmpty()
-        if (path.isBlank()) return false
-        if (staticAssetExtensions.any { path.endsWith(it) }) return false
-        val tokens = path.split('/', '_', '-', '.').filterTo(HashSet()) { it.isNotBlank() }
-        return tokens.any { it in mediaPathTokens }
+        val uri = runCatching { Uri.parse(url) }.getOrNull()
+        val path = uri?.path?.lowercase().orEmpty()
+        return !isMainFrame &&
+            method.equals("GET", ignoreCase = true) &&
+            (url.startsWith("http://", ignoreCase = true) || url.startsWith("https://", ignoreCase = true)) &&
+            uri != null &&
+            !uri.host.isNullOrBlank() &&
+            path.isNotBlank() &&
+            staticAssetExtensions.none { path.endsWith(it) } &&
+            path
+                .split('/', '_', '-', '.')
+                .filterTo(HashSet()) { it.isNotBlank() }
+                .any { it in mediaPathTokens }
     }
 
     /** True when a response Content-Type is conclusive media evidence. */
