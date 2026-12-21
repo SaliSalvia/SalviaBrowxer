@@ -255,6 +255,52 @@ object DownloadFilePolicy {
             else -> lower
         }
     }
+
+    private val videoPreviewExtensions =
+        setOf("mp4", "m4v", "mov", "mkv", "webm", "3gp", "3g2", "ogv", "ts", "m2ts")
+
+    private val audioPreviewExtensions =
+        setOf("mp3", "m4a", "aac", "ogg", "oga", "opus", "wav", "flac", "weba", "amr", "mid")
+
+    private val imagePreviewExtensions =
+        setOf("jpg", "jpeg", "png", "gif", "webp", "bmp", "heic", "heif", "avif")
+
+    private fun matchesKind(
+        mimeType: String,
+        fileName: String,
+        mimePrefix: String,
+        extensions: Set<String>,
+    ): Boolean {
+        if (mimeType.startsWith(mimePrefix, ignoreCase = true)) return true
+        if (mimeType == "application/octet-stream" || mimeType.isBlank() || mimeType == "*/*") {
+            return fileName.substringAfterLast('.', "").lowercase() in extensions
+        }
+        return false
+    }
+
+    /** True when the in-app viewer can play the file as video. */
+    fun isVideoFile(
+        mimeType: String,
+        fileName: String,
+    ): Boolean = matchesKind(mimeType, fileName, "video/", videoPreviewExtensions)
+
+    /** True when the in-app viewer can play the file as audio. */
+    fun isAudioFile(
+        mimeType: String,
+        fileName: String,
+    ): Boolean = matchesKind(mimeType, fileName, "audio/", audioPreviewExtensions)
+
+    /** True when the in-app viewer can display the file as an image. */
+    fun isImageFile(
+        mimeType: String,
+        fileName: String,
+    ): Boolean = matchesKind(mimeType, fileName, "image/", imagePreviewExtensions)
+
+    /** True when the in-app viewer supports this finished download at all. */
+    fun isPreviewableMediaFile(
+        mimeType: String,
+        fileName: String,
+    ): Boolean = isVideoFile(mimeType, fileName) || isAudioFile(mimeType, fileName) || isImageFile(mimeType, fileName)
 }
 
 /** An HTTP response whose status code makes the request unusable. */
