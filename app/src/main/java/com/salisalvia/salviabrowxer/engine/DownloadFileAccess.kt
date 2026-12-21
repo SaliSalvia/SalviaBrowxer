@@ -5,6 +5,8 @@ import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
+import android.os.Environment
 import android.provider.MediaStore
 import androidx.core.content.FileProvider
 import java.io.File
@@ -90,33 +92,65 @@ object DownloadFileAccess {
      * behind (deleted, or already gone). Only files this app published are touched: a content
      * URI is removed through the resolver (the app owns its own MediaStore rows), a legacy
      * file only when it lives inside this app's download folder.
+     *
+     * When [fileName] is provided and the stored URI cannot be deleted directly (for example
+     * a MediaStore entry published by an earlier install), this app's own MediaStore rows for
+     * the same folder and display name are removed as a fallback so the file never survives
+     * its record.
      */
     fun deletePublishedFile(
         context: Context,
         storedUri: String,
+        fileName: String = "",
     ): Boolean {
-        if (storedUri.isBlank()) return true
+        if (storedUri.isBlank()) {
+            // A record without a stored location can still have a published file (for
+            // example after a metadata hiccup); the name-based fallback below is the last
+            // chance to remove it.
+            return fileName.isBlank() || deleteMediaStoreRowsByName(context, fileName)
+        }
         val parsed = runCatching { Uri.parse(storedUri) }.getOrNull() ?: return false
-        return runCatching {
-            when (parsed.scheme) {
-                ContentResolver.SCHEME_CONTENT -> {
-                    if (parsed.authority == authority(context)) {
-                        legacyFileFor(context, parsed)?.let { it.delete() || !it.exists() } ?: false
-                    } else {
-                        context.contentResolver.delete(parsed, null, null) >= 0
+        val deleted =
+            runCatching {
+                when (parsed.scheme) {
+                    ContentResolver.SCHEME_CONTENT -> {
+                        if (parsed.authority == authority(context)) {
+                            legacyFileFor(context, parsed)?.let { it.delete() || !it.exists() } ?: false
+                        } else {
+                            context.contentResolver.delete(parsed, null, null) >= 0
+                        }
+                    }
+
+                    ContentResolver.SCHEME_FILE -> {
+                        val file = File(parsed.path ?: return@runCatching false)
+                        if (!isInsideDownloadFolder(context, file)) return@runCatching false
+                        file.delete() || !file.exists()
+                    }
+
+                    else -> {
+                        false
                     }
                 }
+            }.getOrDefault(false)
+        return deleted || (fileName.isNotBlank() && deleteMediaStoreRowsByName(context, fileName))
+    }
 
-                ContentResolver.SCHEME_FILE -> {
-                    val file = File(parsed.path ?: return@runCatching false)
-                    if (!isInsideDownloadFolder(context, file)) return@runCatching false
-                    file.delete() || !file.exists()
-                }
-
-                else -> {
-                    false
-                }
-            }
+    /**
+     * Deletes this app's own MediaStore download rows whose folder and display name match
+     * [fileName]. Only rows under this app's download folder are targeted, and only on
+     * Android 10+ where the collection exists.
+     */
+    private fun deleteMediaStoreRowsByName(
+        context: Context,
+        fileName: String,
+    ): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return false
+        return runCatching {
+            val selection =
+                "${MediaStore.MediaColumns.RELATIVE_PATH}=? AND ${MediaStore.MediaColumns.DISPLAY_NAME}=?"
+            val selectionArgs =
+                arrayOf("${Environment.DIRECTORY_DOWNLOADS}/$DOWNLOAD_FOLDER/", fileName)
+            context.contentResolver.delete(MediaStore.Downloads.EXTERNAL_CONTENT_URI, selection, selectionArgs) > 0
         }.getOrDefault(false)
     }
 
