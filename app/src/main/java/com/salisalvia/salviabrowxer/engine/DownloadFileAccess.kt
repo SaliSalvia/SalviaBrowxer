@@ -5,6 +5,8 @@ import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
+import android.os.Environment
 import android.provider.MediaStore
 import androidx.core.content.FileProvider
 import java.io.File
@@ -90,14 +92,34 @@ object DownloadFileAccess {
      * behind (deleted, or already gone). Only files this app published are touched: a content
      * URI is removed through the resolver (the app owns its own MediaStore rows), a legacy
      * file only when it lives inside this app's download folder.
+     *
+     * When [fileName] is provided and the stored URI cannot be deleted directly (for example
+     * a MediaStore entry published by an earlier install), this app's own MediaStore rows for
+     * the same folder and display name are removed as a fallback so the file never survives
+     * its record.
      */
     fun deletePublishedFile(
         context: Context,
         storedUri: String,
+        fileName: String = "",
     ): Boolean {
-        if (storedUri.isBlank()) return true
-        val parsed = runCatching { Uri.parse(storedUri) }.getOrNull() ?: return false
-        return runCatching {
+        // Neither a location nor a name: nothing can be left behind.
+        if (storedUri.isBlank() && fileName.isBlank()) return true
+        val parsed = runCatching { Uri.parse(storedUri) }.getOrNull()
+        val deleted = parsed?.let { deleteUriDirectly(context, it) } ?: false
+        return deleted || (fileName.isNotBlank() && deleteMediaStoreRowsByName(context, fileName))
+    }
+
+    /**
+     * Removes the file behind a single content/file URI. A content URI is removed through
+     * the resolver (the app owns its own MediaStore rows); a legacy file only when it lives
+     * inside this app's download folder.
+     */
+    private fun deleteUriDirectly(
+        context: Context,
+        parsed: Uri,
+    ): Boolean =
+        runCatching {
             when (parsed.scheme) {
                 ContentResolver.SCHEME_CONTENT -> {
                     if (parsed.authority == authority(context)) {
@@ -117,6 +139,24 @@ object DownloadFileAccess {
                     false
                 }
             }
+        }.getOrDefault(false)
+
+    /**
+     * Deletes this app's own MediaStore download rows whose folder and display name match
+     * [fileName]. Only rows under this app's download folder are targeted, and only on
+     * Android 10+ where the collection exists.
+     */
+    private fun deleteMediaStoreRowsByName(
+        context: Context,
+        fileName: String,
+    ): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return false
+        return runCatching {
+            val selection =
+                "${MediaStore.MediaColumns.RELATIVE_PATH}=? AND ${MediaStore.MediaColumns.DISPLAY_NAME}=?"
+            val selectionArgs =
+                arrayOf("${Environment.DIRECTORY_DOWNLOADS}/$DOWNLOAD_FOLDER/", fileName)
+            context.contentResolver.delete(MediaStore.Downloads.EXTERNAL_CONTENT_URI, selection, selectionArgs) > 0
         }.getOrDefault(false)
     }
 

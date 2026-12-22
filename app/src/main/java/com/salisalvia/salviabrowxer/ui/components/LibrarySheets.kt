@@ -45,6 +45,7 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
@@ -70,6 +71,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -97,6 +99,7 @@ import com.salisalvia.salviabrowxer.engine.DownloadStatusFilter
 import com.salisalvia.salviabrowxer.engine.HistoryGrouping
 import com.salisalvia.salviabrowxer.ui.BrowserTab
 import com.salisalvia.salviabrowxer.ui.i18n.LocalAppStrings
+import com.salisalvia.salviabrowxer.ui.i18n.ViewerStrings
 import com.salisalvia.salviabrowxer.ui.theme.ElectricCyan
 import com.salisalvia.salviabrowxer.ui.theme.EmeraldShield
 import com.salisalvia.salviabrowxer.ui.theme.JetBrainsMonoFontFamily
@@ -120,6 +123,10 @@ fun DownloadsSheet(
     var searchQuery by remember { mutableStateOf("") }
     var statusFilter by remember { mutableStateOf(DownloadStatusFilter.ALL) }
     var renameTarget by remember { mutableStateOf<DownloadEntity?>(null) }
+    var viewerTarget by remember { mutableStateOf<DownloadEntity?>(null) }
+    // Last playback position per download id, so re-opening the viewer continues where
+    // the user left off without touching the database.
+    val playbackPositions = remember { mutableStateMapOf<Long, Int>() }
     val visibleDownloads = DownloadListFilter.apply(downloads, statusFilter, searchQuery)
 
     FullSheetScaffold(
@@ -247,6 +254,21 @@ fun DownloadsSheet(
 
                                     "COMPLETED" -> {
                                         Row {
+                                            if (dl.localUri.isNotBlank() &&
+                                                com.salisalvia.salviabrowxer.engine.DownloadFilePolicy
+                                                    .isPreviewableMediaFile(dl.mimeType, dl.fileName)
+                                            ) {
+                                                IconButton(
+                                                    onClick = { viewerTarget = dl },
+                                                    modifier = Modifier.testTag("play_download_button"),
+                                                ) {
+                                                    Icon(
+                                                        Icons.Default.PlayCircle,
+                                                        contentDescription = ViewerStrings.playInApp(s.isPersian),
+                                                        tint = EmeraldShield,
+                                                    )
+                                                }
+                                            }
                                             if (dl.localUri.isNotBlank()) {
                                                 IconButton(
                                                     onClick = {
@@ -372,6 +394,45 @@ fun DownloadsSheet(
             onConfirm = { name ->
                 onRename(target, name)
                 renameTarget = null
+            },
+        )
+    }
+
+    // In-app viewer for finished media: video/audio through the platform player and images
+    // through a zoomable viewer, with the real file deletable straight from playback. The
+    // position callback fires from the player's own disposal, so it always carries the
+    // latest position even when the viewer closes from the back gesture or the scrim.
+    viewerTarget?.let { target ->
+        SalviaMediaViewerDialog(
+            uri = target.localUri,
+            fileName = target.fileName,
+            mimeType = target.mimeType,
+            onDismiss = { viewerTarget = null },
+            onPlaybackPosition = { position -> playbackPositions[target.id] = position },
+            startPositionMs = playbackPositions[target.id] ?: 0,
+            onDelete = {
+                onDelete(target)
+                viewerTarget = null
+            },
+            onShare = {
+                com.salisalvia.salviabrowxer.engine.DownloadFileAccess
+                    .shareIntent(context, target.localUri, target.mimeType, target.fileName)
+                    ?.let { share -> runCatching { context.startActivity(share) } }
+            },
+            onOpenExternal = {
+                val intent =
+                    com.salisalvia.salviabrowxer.engine.DownloadFileAccess.openIntent(
+                        context,
+                        target.localUri,
+                        target.mimeType,
+                        target.fileName,
+                    )
+                val opened = intent != null && runCatching { context.startActivity(intent) }.isSuccess
+                if (!opened) {
+                    android.widget.Toast
+                        .makeText(context, s.toastOpenFileFailed, android.widget.Toast.LENGTH_SHORT)
+                        .show()
+                }
             },
         )
     }
