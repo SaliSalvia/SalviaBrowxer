@@ -260,7 +260,7 @@ private fun SalviaVideoPlayer(
         }
         onDispose {
             if (am != null) {
-                if (request != null) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && request != null) {
                     am.abandonAudioFocusRequest(request)
                 } else {
                     @Suppress("DEPRECATION")
