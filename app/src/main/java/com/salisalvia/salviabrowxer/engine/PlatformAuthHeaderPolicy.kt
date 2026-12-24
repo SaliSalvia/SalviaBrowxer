@@ -22,8 +22,11 @@ object PlatformAuthHeaderPolicy {
     private val xHeaders = setOf("authorization", "x-csrf-token", "x-guest-token")
     private val fc2Headers = setOf("x-fc2-video-access-token")
 
+    /** Every header this policy can capture; stripped on cross-origin redirects. */
+    val allHeaderNames: Set<String> = instagramHeaders + xHeaders + fc2Headers
+
     private val numericPattern = Regex("^[0-9]{1,24}$")
-    private val tokenPattern = Regex("^[A-Za-z0-9._~+/=-]{8,2048}$")
+    private val tokenPattern = Regex("^[A-Za-z0-9._~+/=%:-]{8,2048}$")
     private val guestBearerPattern = Regex("^Bearer AAAA[A-Za-z0-9+/=_.-]{12,2048}$")
 
     fun platformForHost(host: String): String? {

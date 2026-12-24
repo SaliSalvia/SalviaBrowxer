@@ -201,6 +201,27 @@ class PlatformPageParsersTest {
         assertEquals("en-US,en;q=0.9", DownloadIdentityPolicy.ACCEPT_LANGUAGE)
     }
 
+    @Test
+    fun `generic page reads mediaDefinitions and inline player sites are supported`() {
+        val html =
+            """
+            <html><head><title>Clip</title></head><body>
+            <script>{"mediaDefinitions":[{"format":"mp4","videoUrl":"https://cdn.example.test/720.mp4","quality":"720"},
+            {"format":"hls","videoUrl":"https://cdn.example.test/master.m3u8","quality":"auto"},
+            {"format":"mp4","videoUrl":"https://www.pornhub.com/remote?id=1","quality":"1080","remote":true}]}</script>
+            </body></html>
+            """.trimIndent()
+        val extraction = PlatformMediaExtractors.parseGenericPage(html, "https://www.thumbzilla.com/video/1")
+        assertNotNull(extraction)
+        val qualities = extraction!!.qualities
+        assertEquals(720, qualities.first { it.url == "https://cdn.example.test/720.mp4" }.resolutionHeight)
+        assertTrue(qualities.any { it.url == "https://cdn.example.test/master.m3u8" && it.isHls })
+        assertFalse(qualities.any { it.url.contains("/remote") })
+        assertTrue(PlatformMediaExtractors.isSupported("https://www.xvideos.com/video123/title"))
+        assertTrue(PlatformMediaExtractors.isSupported("https://www.thumbzilla.com/video/1"))
+        assertFalse(PlatformMediaExtractors.isSupported("https://example.test/video/1"))
+    }
+
     private companion object {
         const val IFRAME_HTML = """<iframe src="https://www.pornhub.com/embed/abc123"></iframe>"""
         const val EMBED_HTML =

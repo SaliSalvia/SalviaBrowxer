@@ -42,34 +42,34 @@
         <error line="1143" column="52" source="standard:chain-method-continuation" />
         <error line="1143" column="66" source="standard:chain-method-continuation" />
         <error line="1143" column="71" source="standard:chain-method-continuation" />
-        <error line="2115" column="17" source="standard:chain-method-continuation" />
+        <error line="2117" column="17" source="standard:chain-method-continuation" />
     </file>
     <file name="src/main/java/com/salisalvia/salviabrowxer/engine/MediaProxyPolicy.kt">
         <error line="77" column="50" source="standard:function-signature" />
     </file>
     <file name="src/main/java/com/salisalvia/salviabrowxer/engine/PlatformAuthHeaderPolicy.kt">
-        <error line="81" column="1" source="standard:blank-line-between-when-conditions" />
-        <error line="83" column="1" source="standard:blank-line-between-when-conditions" />
+        <error line="84" column="1" source="standard:blank-line-between-when-conditions" />
+        <error line="86" column="1" source="standard:blank-line-between-when-conditions" />
     </file>
     <file name="src/main/java/com/salisalvia/salviabrowxer/engine/PlatformMediaExtractors.kt">
-        <error line="1205" column="23" source="standard:chain-method-continuation" />
-        <error line="1205" column="41" source="standard:chain-method-continuation" />
-        <error line="1205" column="54" source="standard:chain-method-continuation" />
-        <error line="1205" column="68" source="standard:chain-method-continuation" />
-        <error line="1206" column="24" source="standard:chain-method-continuation" />
-        <error line="1206" column="42" source="standard:chain-method-continuation" />
-        <error line="1206" column="55" source="standard:chain-method-continuation" />
-        <error line="1206" column="69" source="standard:chain-method-continuation" />
-        <error line="1260" column="25" source="standard:chain-method-continuation" />
-        <error line="1260" column="43" source="standard:chain-method-continuation" />
-        <error line="1260" column="56" source="standard:chain-method-continuation" />
-        <error line="1260" column="70" source="standard:chain-method-continuation" />
-        <error line="1262" column="26" source="standard:chain-method-continuation" />
-        <error line="1262" column="38" source="standard:chain-method-continuation" />
-        <error line="1262" column="51" source="standard:chain-method-continuation" />
-        <error line="1262" column="65" source="standard:chain-method-continuation" />
-        <error line="1606" column="33" source="standard:when-entry-bracing" />
-        <error line="1609" column="33" source="standard:when-entry-bracing" />
+        <error line="1220" column="23" source="standard:chain-method-continuation" />
+        <error line="1220" column="41" source="standard:chain-method-continuation" />
+        <error line="1220" column="54" source="standard:chain-method-continuation" />
+        <error line="1220" column="68" source="standard:chain-method-continuation" />
+        <error line="1221" column="24" source="standard:chain-method-continuation" />
+        <error line="1221" column="42" source="standard:chain-method-continuation" />
+        <error line="1221" column="55" source="standard:chain-method-continuation" />
+        <error line="1221" column="69" source="standard:chain-method-continuation" />
+        <error line="1275" column="25" source="standard:chain-method-continuation" />
+        <error line="1275" column="43" source="standard:chain-method-continuation" />
+        <error line="1275" column="56" source="standard:chain-method-continuation" />
+        <error line="1275" column="70" source="standard:chain-method-continuation" />
+        <error line="1277" column="26" source="standard:chain-method-continuation" />
+        <error line="1277" column="38" source="standard:chain-method-continuation" />
+        <error line="1277" column="51" source="standard:chain-method-continuation" />
+        <error line="1277" column="65" source="standard:chain-method-continuation" />
+        <error line="1621" column="33" source="standard:when-entry-bracing" />
+        <error line="1624" column="33" source="standard:when-entry-bracing" />
     </file>
     <file name="src/main/java/com/salisalvia/salviabrowxer/engine/PlatformPageParsers.kt">
         <error line="180" column="36" source="standard:chain-method-continuation" />
@@ -99,16 +99,16 @@
         <error line="83" column="121" source="standard:argument-list-wrapping" />
         <error line="83" column="140" source="standard:max-line-length" />
         <error line="83" column="144" source="standard:argument-list-wrapping" />
-        <error line="200" column="25" source="standard:chain-method-continuation" />
-        <error line="200" column="43" source="standard:chain-method-continuation" />
-        <error line="200" column="64" source="standard:chain-method-continuation" />
-        <error line="200" column="71" source="standard:chain-method-continuation" />
-        <error line="207" column="14" source="standard:chain-method-continuation" />
-        <error line="256" column="42" source="standard:chain-method-continuation" />
-        <error line="256" column="64" source="standard:chain-method-continuation" />
-        <error line="256" column="77" source="standard:chain-method-continuation" />
-        <error line="256" column="91" source="standard:chain-method-continuation" />
-        <error line="371" column="32" source="standard:chain-method-continuation" />
+        <error line="231" column="25" source="standard:chain-method-continuation" />
+        <error line="231" column="43" source="standard:chain-method-continuation" />
+        <error line="231" column="64" source="standard:chain-method-continuation" />
+        <error line="231" column="71" source="standard:chain-method-continuation" />
+        <error line="238" column="14" source="standard:chain-method-continuation" />
+        <error line="287" column="42" source="standard:chain-method-continuation" />
+        <error line="287" column="64" source="standard:chain-method-continuation" />
+        <error line="287" column="77" source="standard:chain-method-continuation" />
+        <error line="287" column="91" source="standard:chain-method-continuation" />
+        <error line="402" column="32" source="standard:chain-method-continuation" />
     </file>
     <file name="src/main/java/com/salisalvia/salviabrowxer/ui/components/MediaDownloaderSheet.kt">
         <error line="433" column="141" source="standard:max-line-length" />

@@ -10,7 +10,7 @@ import java.nio.charset.StandardCharsets
 object MediaRequestHeaderPolicy {
     private val allowedNames = setOf("accept", "accept-language", "origin")
     private val diagnosticOnlyNames = setOf("referer", "user-agent")
-    val replayableHeaderNames: Set<String> = allowedNames
+    val replayableHeaderNames: Set<String> = allowedNames + PlatformAuthHeaderPolicy.allHeaderNames
 
     fun sanitize(
         headers: Map<String, String>,

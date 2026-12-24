@@ -1988,7 +1988,9 @@ class MediaDownloadManager(
             if (lines[i].startsWith("#EXT-X-STREAM-INF:")) {
                 val attrs = lines[i].removePrefix("#EXT-X-STREAM-INF:")
                 val bw = HlsVariantPolicy.bandwidthFor(attrs)
-                val height = HlsVariantPolicy.heightForAttributes(attrs)
+                // Selection keeps the 2.3.0 rule: a variant without a stated height must not
+                // outrank one with a real resolution; the 720 label default is for display only.
+                val height = HlsVariantPolicy.heightForAttributes(attrs, fallback = 0)
                 var j = i + 1
                 while (j < lines.size && (lines[j].isBlank() || lines[j].startsWith("#"))) j++
                 if (j < lines.size && (height > bestHeight || (height == bestHeight && bw >= bestBw))) {

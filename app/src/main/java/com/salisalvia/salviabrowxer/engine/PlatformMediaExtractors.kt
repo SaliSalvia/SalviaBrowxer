@@ -94,6 +94,20 @@ object PlatformMediaExtractors {
 
     private val okRuVideoPathRegex = Regex("^/(?:video|live)/(\\d+)(?:[/?#].*)?$")
 
+    // Watch pages whose players expose setVideoUrl*/playerConfig/mediaDefinitions inline.
+    private val inlinePlayerHosts =
+        setOf(
+            "xvideos.com",
+            "xvideos.es",
+            "xnxx.com",
+            "xhamster.com",
+            "xhamster.desi",
+            "redtube.com",
+            "spankbang.com",
+            "thumbzilla.com",
+            "thumbzilla.org",
+        )
+
     // --- URL matching (pure, host/suffix based, mirrors MediaPlatformDetector) ---
 
     fun isSupported(url: String): Boolean =
@@ -102,7 +116,8 @@ object PlatformMediaExtractors {
             matchVimeoVideo(url) != null || matchFacebookVideo(url) != null || matchSoundCloudTrack(url) != null ||
             matchPinterestPin(url) != null || matchTwitchPage(url) != null || matchImgurUrl(url) != null ||
             matchStreamable(url) != null || matchVkVideo(url) != null || matchOkRuVideo(url) != null ||
-            matchEporner(url) || matchPornhub(url) || bilibiliTvApiUrl(url) != null || matchFc2(url) != null
+            matchEporner(url) || matchPornhub(url) || bilibiliTvApiUrl(url) != null || matchFc2(url) != null ||
+            matchInlinePlayerPage(url)
 
     /** Returns the Aparat video hash of a watch or embed page, or null. */
     internal fun matchAparatVideo(url: String): String? {
@@ -1748,6 +1763,14 @@ object PlatformMediaExtractors {
         }
         val video = bilibiliVideoRegex.find(path) ?: return null
         return BILIBILI_PLAYURL_PREFIX + "platform=web&aid=" + video.groupValues[1]
+    }
+
+    /** True for inline-player sites that the generic extractor handles with InShot-style parsers. */
+    @Suppress("ReturnCount")
+    internal fun matchInlinePlayerPage(url: String): Boolean {
+        val uri = safeUri(url) ?: return false
+        val host = uri.host?.lowercase() ?: return false
+        return inlinePlayerHosts.any { domain -> hostMatches(host, domain) }
     }
 
     /** Returns the FC2 content id of a /content/<id> page, or null. */

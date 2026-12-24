@@ -136,6 +136,12 @@ internal object UniversalPlayerConfigs {
             }
         }
 
+        mediaDefinitionSources(bounded, baseUrl).forEach { source ->
+            if (found.size < MAX_RETURNED_SOURCES && !found.containsKey(source.url)) {
+                found[source.url] = source
+            }
+        }
+
         nextDataScriptRegex.findAll(bounded).forEach { match ->
             val text = match.groupValues[1].trim()
             val root =
@@ -156,6 +162,31 @@ internal object UniversalPlayerConfigs {
 
         return found.values.toList()
     }
+
+    /**
+     * `"mediaDefinitions": [...]` JSON blobs (Pornhub networks, Thumbzilla and other
+     * templates). Remote pointer entries are skipped here: only the page-specific
+     * Pornhub extractor fetches them, under the browser's request policy.
+     */
+    private fun mediaDefinitionSources(
+        html: String,
+        baseUrl: String,
+    ): List<FoundSource> =
+        PlatformPageParsers
+            .parseMediaDefinitions(html, baseUrl)
+            .asSequence()
+            .filterNot { it.remote }
+            .map { definition ->
+                val isHls = definition.format == "hls" || definition.url.contains(".m3u8", ignoreCase = true)
+                val isDash = definition.format == "dash" || definition.url.contains(".mpd", ignoreCase = true)
+                FoundSource(
+                    url = definition.url,
+                    height = definition.height,
+                    isHls = isHls,
+                    isDash = isDash,
+                    kind = "Inline media definitions",
+                )
+            }.toList()
 
     // --- Player-config JSON handling (jwplayer / videojs / flowplayer shapes) ---
 

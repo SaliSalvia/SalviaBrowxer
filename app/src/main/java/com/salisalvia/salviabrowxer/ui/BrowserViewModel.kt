@@ -1245,10 +1245,20 @@ class BrowserViewModel(
                     runCatching {
                         proxyManifestForTab(tabId, requestUrl, method, headers)
                     }.getOrNull()
-                if (proxied == null) pendingProbedUrls.remove(proxyKey)
+                if (proxied == null) restoreNetworkProbe(tabId, requestUrl)
                 proxied
             }
         }
+    }
+
+    /** Re-enables the 2.3.0 network probe when the transparent manifest proxy did not run. */
+    private fun restoreNetworkProbe(
+        tabId: String,
+        requestUrl: String,
+    ) {
+        pendingProbedUrls.remove("$tabId|$requestUrl")
+        val tab = _tabs.value.firstOrNull { it.id == tabId } ?: return
+        probeAndAttachNetworkMedia(tabId, requestUrl, tab.url, tab.title)
     }
 
     private fun proxyManifestForTab(
@@ -1269,12 +1279,17 @@ class BrowserViewModel(
                 userAgent = ua,
                 cookieHeader = cookieHeaderForTab(tab, url),
             )
-        outcome?.detected?.let { detected ->
+        val detected = outcome?.detected
+        if (detected != null) {
             updateTab(tabId) { current ->
                 current.copy(
                     detectedMedia = mediaSniffer.mergeAndPrioritize(current.detectedMedia, detected),
                 )
             }
+        } else if (outcome != null) {
+            // The manifest was returned to the WebView but carried no usable media: fall back
+            // to the normal probe so detection still matches the 2.3.0 behaviour.
+            restoreNetworkProbe(tabId, url)
         }
         return outcome?.let { result ->
             WebResourceResponse(

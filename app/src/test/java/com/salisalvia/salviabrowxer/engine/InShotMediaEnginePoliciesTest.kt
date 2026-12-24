@@ -116,6 +116,7 @@ class InShotMediaEnginePoliciesTest {
         assertEquals(1080, HlsVariantPolicy.heightForLabel("Source"))
         assertEquals(1080, HlsVariantPolicy.heightForLabel("original"))
         assertEquals(720, HlsVariantPolicy.heightForLabel("720p"))
+        assertEquals(0, HlsVariantPolicy.heightForAttributes("BANDWIDTH=900000", fallback = 0))
         assertEquals(0, HlsVariantPolicy.heightForLabel("auto"))
         assertEquals("1080p Full HD (MP4)", HlsVariantPolicy.qualityLabel(1080, 0L, "MP4"))
         assertEquals("1500 kbps (HLS)", HlsVariantPolicy.qualityLabel(0, 1_500_000L, "HLS"))
@@ -143,5 +144,36 @@ class InShotMediaEnginePoliciesTest {
         assertTrue(back!!.contains("Mobile Safari/537.36"))
         assertNull(DownloadIdentityPolicy.alternateUserAgent(null))
         assertNull(DownloadIdentityPolicy.alternateUserAgent(""))
+    }
+
+    @Test
+    fun `cross origin redirect strips captured platform auth headers`() {
+        val source =
+            okhttp3.Request
+                .Builder()
+                .url("https://www.instagram.com/api/v1/media/")
+                .header("X-IG-App-ID", "936619743392459")
+                .header("X-CSRFToken", "abcDEF123456")
+                .header("Accept", "video/*")
+                .build()
+        val response =
+            okhttp3.Response
+                .Builder()
+                .request(source)
+                .protocol(okhttp3.Protocol.HTTP_1_1)
+                .code(302)
+                .message("Found")
+                .body(okhttp3.ResponseBody.create(null, ByteArray(0)))
+                .build()
+        val next =
+            MediaRequestRedirectPolicy.nextRequest(
+                response = response,
+                target = source.url.resolve("https://cdn.example.test/video.mp4")!!,
+                resolveCookiePerHop = true,
+            )!!
+        assertNull(next.header("X-IG-App-ID"))
+        assertNull(next.header("X-CSRFToken"))
+        assertNull(next.header("Accept"))
+        response.close()
     }
 }
