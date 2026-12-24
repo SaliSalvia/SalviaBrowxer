@@ -12,7 +12,10 @@ object MediaRequestHeaderPolicy {
     private val diagnosticOnlyNames = setOf("referer", "user-agent")
     val replayableHeaderNames: Set<String> = allowedNames
 
-    fun sanitize(headers: Map<String, String>): Map<String, String> =
+    fun sanitize(
+        headers: Map<String, String>,
+        origin: String? = null,
+    ): Map<String, String> =
         buildMap {
             headers.forEach { (name, value) ->
                 val normalizedName = name.trim().lowercase()
@@ -28,6 +31,9 @@ object MediaRequestHeaderPolicy {
                     }
                 if (!safeValue.isNullOrBlank()) put(normalizedName, safeValue)
             }
+            // Platform auth headers (Instagram / X / FC2) are accepted only for the exact
+            // origin that captured them and only in their strict allow-listed shape.
+            if (origin != null) putAll(PlatformAuthHeaderPolicy.sanitize(origin, headers))
         }
 
     /** Returns a canonical HTTP(S) origin (scheme + host + effective port). */
@@ -60,7 +66,7 @@ object MediaRequestHeaderPolicy {
         contextsByOrigin: Map<String, Map<String, String>>,
     ): Map<String, String> {
         val origin = originForUrl(url) ?: return emptyMap()
-        return sanitize(contextsByOrigin[origin].orEmpty())
+        return sanitize(contextsByOrigin[origin].orEmpty(), origin)
     }
 
     /** Bounded deterministic format; URL encoding prevents delimiter injection. */
@@ -69,7 +75,7 @@ object MediaRequestHeaderPolicy {
             contextsByOrigin.entries
                 .mapNotNull { (origin, headers) ->
                     val canonicalOrigin = originForUrl(origin) ?: return@mapNotNull null
-                    val safeHeaders = sanitize(headers)
+                    val safeHeaders = sanitize(headers, canonicalOrigin)
                     if (safeHeaders.isEmpty()) null else canonicalOrigin to safeHeaders
                 }.take(8)
                 .flatMap { (origin, headers) ->
@@ -94,12 +100,12 @@ object MediaRequestHeaderPolicy {
                 }.getOrNull() ?: return@forEach
             val origin = originForUrl(values[0]) ?: return@forEach
             if (origin != values[0]) return@forEach
-            val safe = sanitize(mapOf(values[1] to values[2]))
+            val safe = sanitize(mapOf(values[1] to values[2]), origin)
             if (safe.isEmpty()) return@forEach
             if (decoded.size >= 8 && origin !in decoded) return@forEach
             decoded.getOrPut(origin) { linkedMapOf() }.putAll(safe)
         }
-        return decoded.mapValues { sanitize(it.value) }.filterValues { it.isNotEmpty() }
+        return decoded.mapValues { (origin, headers) -> sanitize(headers, origin) }.filterValues { it.isNotEmpty() }
     }
 
     /**

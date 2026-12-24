@@ -1229,15 +1229,14 @@ private fun createConfiguredWebView(
                     request: WebResourceRequest?,
                 ): WebResourceResponse? {
                     val reqUrl = request?.url?.toString() ?: return null
-                    val decision =
-                        viewModel.evaluateRequest(
-                            tabId = tabId,
-                            requestUrl = reqUrl,
-                            method = request.method ?: "GET",
-                            isMainFrame = request.isForMainFrame,
-                            headers = request.requestHeaders ?: emptyMap(),
-                        )
-                    return if (decision.isBlocked) AdBlockerEngine.emptyBlockedResponse() else null
+                    // Ad blocking, header harvesting and the transparent manifest proxy.
+                    return viewModel.interceptRequest(
+                        tabId = tabId,
+                        requestUrl = reqUrl,
+                        method = request.method ?: "GET",
+                        isMainFrame = request.isForMainFrame,
+                        headers = request.requestHeaders ?: emptyMap(),
+                    )
                 }
 
                 override fun onPageStarted(
@@ -1529,15 +1528,13 @@ private fun createPopupWebView(config: PopupWebViewConfig): WebView {
                     request: WebResourceRequest?,
                 ): WebResourceResponse? {
                     val url = request?.url?.toString() ?: return null
-                    val decision =
-                        viewModel.evaluateRequest(
-                            tabId = tab.id,
-                            requestUrl = url,
-                            method = request.method ?: "GET",
-                            isMainFrame = request.isForMainFrame,
-                            headers = request.requestHeaders ?: emptyMap(),
-                        )
-                    return if (decision.isBlocked) AdBlockerEngine.emptyBlockedResponse() else null
+                    return viewModel.interceptRequest(
+                        tabId = tab.id,
+                        requestUrl = url,
+                        method = request.method ?: "GET",
+                        isMainFrame = request.isForMainFrame,
+                        headers = request.requestHeaders ?: emptyMap(),
+                    )
                 }
 
                 override fun onRenderProcessGone(

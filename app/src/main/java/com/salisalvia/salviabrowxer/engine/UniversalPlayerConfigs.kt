@@ -118,6 +118,24 @@ internal object UniversalPlayerConfigs {
             addFound(found, url, 0, kind = "Kaltura playManifest")
         }
 
+        // Inline player JS: html5player.setVideoUrlHigh/Low/HLS('...') and window.playerConfig
+        // hydration objects (Xvideos/Xnxx/Redtube-style players and similar templates).
+        val inlineSources =
+            PlatformPageParsers.parseSetVideoVars(bounded) +
+                PlatformPageParsers.parsePlayerConfig(bounded, baseUrl)
+        inlineSources.forEach { source ->
+            if (found.size < MAX_RETURNED_SOURCES && !found.containsKey(source.url)) {
+                found[source.url] =
+                    FoundSource(
+                        url = source.url,
+                        height = source.height,
+                        isHls = source.isHls,
+                        isDash = false,
+                        kind = if (source.isHls) "Inline player HLS" else "Inline player JS",
+                    )
+            }
+        }
+
         nextDataScriptRegex.findAll(bounded).forEach { match ->
             val text = match.groupValues[1].trim()
             val root =

@@ -26,6 +26,12 @@ object DownloadFilePolicy {
     /** Max attempts for one segment/part before the whole download is marked FAILED. */
     const val MAX_ATTEMPTS = 5
 
+    /** Manifest (HLS/DASH) jobs that may run at the same time; the rest queue in order. */
+    const val MAX_CONCURRENT_MANIFEST_DOWNLOADS = 3
+
+    private const val HTTP_NOT_FOUND = 404
+    private const val HTTP_GONE = 410
+
     /** Extra free space kept on the device on top of the transfer budget. */
     const val STORAGE_SAFETY_MARGIN_BYTES = 32L * 1024L * 1024L
 
@@ -119,6 +125,12 @@ object DownloadFilePolicy {
         val base = 600L shl attempt.coerceIn(0, 4)
         return (base.coerceAtMost(8_000L) + jitterMs.coerceIn(0L, 400L))
     }
+
+    /**
+     * A resumed request that answers 404/410 means the signed partial URL expired; the
+     * reference engine discards the half-downloaded bytes and restarts from zero.
+     */
+    fun isGoneResumeError(code: Int): Boolean = code == HTTP_NOT_FOUND || code == HTTP_GONE
 
     /** Transient network failures are retried; protocol/semantic failures are not. */
     fun isRetryable(error: Throwable): Boolean =

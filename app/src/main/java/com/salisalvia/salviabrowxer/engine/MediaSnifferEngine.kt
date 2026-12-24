@@ -41,6 +41,13 @@ class MediaSnifferEngine {
         private const val MIN_VIDEO_DURATION_SECONDS = 12.0
         private const val MIN_VIDEO_SIZE_BYTES = 850_000L
         private const val MIN_AUDIO_SIZE_BYTES = 120_000L
+        private const val HLS_CONFIDENCE_BASE = 86
+        private const val DASH_CONFIDENCE_BASE = 84
+        private const val HLS_PRIORITY_BASE = 100
+        private const val DASH_PRIORITY_BASE = 98
+        private const val PRIORITY_HEIGHT_DIVISOR = 100
+        private const val MAX_CONFIDENCE = 100
+        private const val DEFAULT_AUTO_HLS_HEIGHT = 720
 
         // / Shared with [DirectDownloadRequestPolicy] so a hand-off is classified by exactly
         // / the same container list as network/DOM detection.
@@ -361,6 +368,7 @@ class MediaSnifferEngine {
                             .header("User-Agent", userAgent)
                             .header("Referer", pageUrl)
                             .header("Accept", "text/html,application/xhtml+xml,application/json;q=0.9,*/*;q=0.8")
+                            .header("Accept-Language", DownloadIdentityPolicy.ACCEPT_LANGUAGE)
                     // Session cookies only ever travel to the post page's own site: auxiliary hosts
                     // (for example X's public syndication endpoint) are fetched anonymously so the
                     // extraction pass can never leak credentials cross-origin.
@@ -687,6 +695,63 @@ class MediaSnifferEngine {
 
     fun prioritizeMedia(items: List<DetectedMedia>): List<DetectedMedia> = MediaCandidateRanker.prioritize(items)
 
+    /**
+     * Builds a downloadable [DetectedMedia] from a manifest body that was already fetched
+     * (for example by the transparent proxy inside shouldInterceptRequest) without a
+     * second request. HLS media playlists without variants become one Auto choice.
+     */
+    fun detectFromManifestBody(
+        url: String,
+        pageUrl: String,
+        pageTitle: String,
+        body: String,
+        isDash: Boolean,
+    ): DetectedMedia? {
+        val parsed =
+            if (isDash) {
+                parseDashManifestBody(body, url)
+            } else {
+                parseHlsManifestBody(body, url)
+            }
+        val qualities =
+            if (parsed.isNotEmpty()) {
+                parsed
+            } else if (!isDash && body.contains("#EXTM3U")) {
+                listOf(
+                    MediaQualityOption(
+                        label = "Auto Quality (HLS -> MP4)",
+                        resolutionHeight = DEFAULT_AUTO_HLS_HEIGHT,
+                        url = url,
+                        format = "HLS",
+                        mimeType = "video/mp4",
+                        isHls = true,
+                    ),
+                )
+            } else {
+                return null
+            }
+        val topRes = qualities.maxOfOrNull { it.resolutionHeight } ?: 0
+        val platform = MediaPlatformDetector.detect(pageUrl, url)
+        return DetectedMedia(
+            id = normalizeMediaKey(url),
+            title = sanitizeTitle(pageTitle, url),
+            sourcePageUrl = pageUrl,
+            primaryUrl = url,
+            height = topRes,
+            priorityScore =
+                (if (isDash) DASH_PRIORITY_BASE else HLS_PRIORITY_BASE) +
+                    (topRes / PRIORITY_HEIGHT_DIVISOR),
+            isMainVideo = true,
+            detectionSource = MediaDetectionSource.NETWORK_HOOK,
+            captureStatus = MediaCaptureStatus.DOWNLOADABLE,
+            confidenceScore =
+                ((if (isDash) DASH_CONFIDENCE_BASE else HLS_CONFIDENCE_BASE) + platform.confidenceBonus)
+                    .coerceIn(0, MAX_CONFIDENCE),
+            platformLabel = platform.label,
+            qualities = qualities,
+        )
+    }
+
     private fun parseHlsPlaylist(
         masterUrl: String,
         referer: String,
@@ -705,10 +770,24 @@ class MediaSnifferEngine {
 
             val body =
                 executeProbeRequest(reqBuilder.build(), requestHeadersByOrigin).use { resp ->
-                    if (!resp.isSuccessful) return emptyList()
+                    if (!resp.isSuccessful) return@runCatching emptyList()
                     resp.body?.let(::readBodyCapped).orEmpty()
                 }
-            if (!body.contains("#EXT-X-STREAM-INF")) return emptyList()
+            parseHlsManifestBody(body, masterUrl)
+        }.getOrDefault(emptyList())
+    }
+
+    /**
+     * Parses a master playlist body into quality choices. Variant height follows
+     * [HlsVariantPolicy]: NAME="<n>" (>= 120), then the RESOLUTION height, then 720.
+     */
+    @Suppress("LongMethod", "CyclomaticComplexMethod")
+    private fun parseHlsManifestBody(
+        body: String,
+        masterUrl: String,
+    ): List<MediaQualityOption> =
+        runCatching {
+            if (!body.contains("#EXT-X-STREAM-INF")) return@runCatching emptyList()
 
             val baseUri = Uri.parse(masterUrl)
             val lines = body.lines().map { it.trim() }
@@ -731,10 +810,8 @@ class MediaSnifferEngine {
                 val line = lines[i]
                 if (line.startsWith("#EXT-X-STREAM-INF:")) {
                     val attrs = line.removePrefix("#EXT-X-STREAM-INF:")
-                    val resMatch = Regex("RESOLUTION=\\d+x(\\d+)").find(attrs)
-                    val height = resMatch?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 0
-                    val bwMatch = Regex("BANDWIDTH=(\\d+)").find(attrs)
-                    val bandwidth = bwMatch?.groupValues?.getOrNull(1)?.toLongOrNull() ?: 0L
+                    val height = HlsVariantPolicy.heightForAttributes(attrs)
+                    val bandwidth = HlsVariantPolicy.bandwidthFor(attrs)
                     val audioGroup = Regex("AUDIO=\"([^\"]+)\"").find(attrs)?.groupValues?.getOrNull(1)
                     val pairedAudioUrl = audioGroup?.let { audioGroups[it] }.orEmpty()
 
@@ -744,17 +821,7 @@ class MediaSnifferEngine {
                     }
                     if (j < lines.size) {
                         val variantUrl = resolveRelativeUrl(baseUri, lines[j])
-                        val label =
-                            when {
-                                height >= 2160 -> "2160p 4K (MP4)"
-                                height >= 1440 -> "1440p 2K (MP4)"
-                                height >= 1080 -> "1080p Full HD (MP4)"
-                                height >= 720 -> "720p HD (MP4)"
-                                height >= 480 -> "480p SD (MP4)"
-                                height > 0 -> "${height}p (MP4)"
-                                bandwidth > 0 -> "${bandwidth / 1000} kbps (HLS)"
-                                else -> "HLS Stream (MP4)"
-                            }
+                        val label = HlsVariantPolicy.qualityLabel(height, bandwidth, "MP4")
                         variants.add(
                             MediaQualityOption(
                                 label = label,
@@ -795,7 +862,6 @@ class MediaSnifferEngine {
             }
             sorted
         }.getOrDefault(emptyList())
-    }
 
     /**
      * Parses MPEG-DASH (.mpd) manifests extracting BaseURL video & audio representations.
@@ -818,12 +884,22 @@ class MediaSnifferEngine {
 
             val xml =
                 executeProbeRequest(reqBuilder.build(), requestHeadersByOrigin).use { resp ->
-                    if (!resp.isSuccessful) return emptyList()
+                    if (!resp.isSuccessful) return@runCatching emptyList()
                     resp.body?.let(::readBodyCapped).orEmpty()
                 }
-            if (!xml.contains("<MPD", ignoreCase = true)) return emptyList()
+            parseDashManifestBody(xml, mpdUrl)
+        }.getOrDefault(emptyList())
+    }
+
+    @Suppress("LongMethod", "CyclomaticComplexMethod")
+    private fun parseDashManifestBody(
+        xml: String,
+        mpdUrl: String,
+    ): List<MediaQualityOption> =
+        runCatching {
+            if (!xml.contains("<MPD", ignoreCase = true)) return@runCatching emptyList()
             // Never hand a DTD-bearing document to either XML parser (XXE / billion laughs).
-            if (DashManifestParser.containsDtd(xml)) return emptyList()
+            if (DashManifestParser.containsDtd(xml)) return@runCatching emptyList()
             // Parse finite DASH manifests with SegmentTemplate, SegmentTimeline, SegmentList,
             // and SegmentBase metadata. DRM/live manifests are rejected before the legacy path.
             val parsedDash = runCatching { DashManifestParser.parse(xml, mpdUrl) }.getOrNull()
@@ -988,7 +1064,6 @@ class MediaSnifferEngine {
             }
             results
         }.getOrDefault(emptyList())
-    }
 
     private fun headProbe(
         url: String,
