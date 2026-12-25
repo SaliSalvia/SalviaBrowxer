@@ -8,6 +8,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.view.ViewGroup
 import android.webkit.CookieManager
+import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -42,6 +43,8 @@ import com.salisalvia.salviabrowxer.engine.DownloadRuntime
 import com.salisalvia.salviabrowxer.engine.ExtensionEngine
 import com.salisalvia.salviabrowxer.engine.FlatBookmark
 import com.salisalvia.salviabrowxer.engine.HttpsUpgradePolicy
+import com.salisalvia.salviabrowxer.engine.MediaManifestProxy
+import com.salisalvia.salviabrowxer.engine.MediaProxyPolicy
 import com.salisalvia.salviabrowxer.engine.MediaRequestHeaderPolicy
 import com.salisalvia.salviabrowxer.engine.MediaRequestHeaderStore
 import com.salisalvia.salviabrowxer.engine.MediaSnifferEngine
@@ -70,6 +73,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
+import java.io.ByteArrayInputStream
 import java.util.ArrayDeque
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -86,6 +90,7 @@ class BrowserViewModel(
     private val prefsRepository = PreferencesRepository(application)
     private val mediaSniffer = MediaSnifferEngine()
     private val mediaRequestHeaderStore = MediaRequestHeaderStore()
+    private val mediaManifestProxy = MediaManifestProxy(mediaSniffer)
 
     // Process-wide coordinator: the notification receiver and startup recovery use the
     // same scheduler facade, so no download state lives in this ViewModel.
@@ -1089,6 +1094,7 @@ class BrowserViewModel(
                             pageTitle = resolvedTitle,
                             userAgent = ua,
                             cookieHeader = cookieHeaderForTab(platformTab, url),
+                            requestHeadersByOrigin = mediaRequestHeaderStore.platformAuthSnapshot(tabId, url),
                         )
                     if (detected != null) {
                         updateTab(tabId) { current ->
@@ -1197,6 +1203,106 @@ class BrowserViewModel(
         return decision
     }
 
+    /**
+     * WebView subresource gate for shouldInterceptRequest (called on a WebView IO thread).
+     *
+     * Ad blocking, header harvesting, candidate probing and DevTools logging are unchanged.
+     * For manifest requests (.m3u8/.mpd) this adds the reference engine's transparent proxy:
+     * the manifest is re-fetched once with the page's own request headers, parsed for its
+     * quality list, and returned to the WebView byte-for-byte so playback never stops while
+     * the download sheet learns every variant. The normal probe is skipped for proxied
+     * manifests and restored if the proxy could not complete.
+     */
+    fun interceptRequest(
+        tabId: String,
+        requestUrl: String,
+        method: String,
+        isMainFrame: Boolean,
+        headers: Map<String, String>,
+    ): WebResourceResponse? {
+        val proxyCandidate =
+            MediaProxyPolicy.isProxyCandidate(
+                url = requestUrl,
+                method = method,
+                isMainFrame = isMainFrame,
+                isBlocked = false,
+            )
+        val proxyKey = "$tabId|$requestUrl"
+        if (proxyCandidate) pendingProbedUrls.add(proxyKey)
+        val decision = evaluateRequest(tabId, requestUrl, method, isMainFrame, headers)
+        return when {
+            decision.isBlocked -> {
+                pendingProbedUrls.remove(proxyKey)
+                AdBlockerEngine.emptyBlockedResponse()
+            }
+
+            !proxyCandidate -> {
+                null
+            }
+
+            else -> {
+                val proxied =
+                    runCatching {
+                        proxyManifestForTab(tabId, requestUrl, method, headers)
+                    }.getOrNull()
+                if (proxied == null) restoreNetworkProbe(tabId, requestUrl)
+                proxied
+            }
+        }
+    }
+
+    /** Re-enables the 2.3.0 network probe when the transparent manifest proxy did not run. */
+    private fun restoreNetworkProbe(
+        tabId: String,
+        requestUrl: String,
+    ) {
+        pendingProbedUrls.remove("$tabId|$requestUrl")
+        val tab = _tabs.value.firstOrNull { it.id == tabId } ?: return
+        probeAndAttachNetworkMedia(tabId, requestUrl, tab.url, tab.title)
+    }
+
+    private fun proxyManifestForTab(
+        tabId: String,
+        url: String,
+        method: String,
+        headers: Map<String, String>,
+    ): WebResourceResponse? {
+        val tab = _tabs.value.firstOrNull { it.id == tabId } ?: return null
+        val ua = WebViewConfigurator.resolveUserAgent(getApplication(), tab.isDesktopMode)
+        val outcome =
+            mediaManifestProxy.fetch(
+                url = url,
+                method = method,
+                requestHeaders = headers,
+                pageUrl = tab.url,
+                pageTitle = tab.title,
+                userAgent = ua,
+                cookieHeader = cookieHeaderForTab(tab, url),
+            )
+        val detected = outcome?.detected
+        if (detected != null) {
+            updateTab(tabId) { current ->
+                current.copy(
+                    detectedMedia = mediaSniffer.mergeAndPrioritize(current.detectedMedia, detected),
+                )
+            }
+        } else if (outcome != null) {
+            // The manifest was returned to the WebView but carried no usable media: fall back
+            // to the normal probe so detection still matches the 2.3.0 behaviour.
+            restoreNetworkProbe(tabId, url)
+        }
+        return outcome?.let { result ->
+            WebResourceResponse(
+                result.mimeType,
+                result.charset,
+                result.statusCode,
+                result.reasonPhrase,
+                result.responseHeaders,
+                ByteArrayInputStream(result.body),
+            )
+        }
+    }
+
     fun incrementBlockedAd(tabId: String) {
         updateTab(tabId) { current ->
             current.copy(blockedAdsCount = current.blockedAdsCount + 1)
@@ -1256,6 +1362,7 @@ class BrowserViewModel(
                             pageTitle = tab.title,
                             userAgent = ua,
                             cookieHeader = cookieHeaderForTab(tab, tab.url),
+                            requestHeadersByOrigin = mediaRequestHeaderStore.platformAuthSnapshot(tab.id, tab.url),
                         )
                     if (detected != null) {
                         updateTab(tab.id) { current ->
@@ -1362,7 +1469,7 @@ class BrowserViewModel(
                 desktopMode = sourceTab.isDesktopMode,
             )
         val cookieHeader = cookieHeaderForTab(sourceTab, mediaUrl)
-        val requestHeadersByOrigin = mediaRequestHeaderStore.snapshot(tabId, mediaUrl)
+        val requestHeadersByOrigin = mediaRequestHeaderStore.snapshotForDownload(tabId, mediaUrl)
         viewModelScope.launch(Dispatchers.IO) {
             val detected =
                 mediaSniffer.probeNetworkMedia(
@@ -1420,7 +1527,7 @@ class BrowserViewModel(
         val tab = getCurrentTab()
         val ua = WebViewConfigurator.resolveUserAgent(getApplication(), tab.isDesktopMode)
         val sessionCookieManager = cookieManagerForTab(tab)
-        val requestHeadersByOrigin = mediaRequestHeaderStore.snapshot(tab.id, quality.url)
+        val requestHeadersByOrigin = mediaRequestHeaderStore.snapshotForDownload(tab.id, quality.url)
         DownloadRuntime.launchMaintenance {
             runCatching {
                 downloadCoordinator.enqueue(
@@ -1471,7 +1578,7 @@ class BrowserViewModel(
         if (isMediaDownload) mediaRequestHeaderStore.markMedia(tab.id, url)
         val requestHeadersByOrigin =
             if (isMediaDownload) {
-                mediaRequestHeaderStore.snapshot(tab.id, url)
+                mediaRequestHeaderStore.snapshotForDownload(tab.id, url)
             } else {
                 emptyMap()
             }
@@ -1532,7 +1639,7 @@ class BrowserViewModel(
             }
         val privateRequestHeadersByOrigin =
             if (download.isIncognito && sessionTab != null) {
-                mediaRequestHeaderStore.snapshot(sessionTab.id, download.url)
+                mediaRequestHeaderStore.snapshotForDownload(sessionTab.id, download.url)
             } else {
                 emptyMap()
             }

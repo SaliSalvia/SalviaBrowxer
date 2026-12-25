@@ -45,6 +45,16 @@ object PlatformMediaExtractors {
     private const val X_SYNDICATION_PREFIX = "https://cdn.syndication.twimg.com/tweet-result?id="
     private const val X_SYNDICATION_SUFFIX = "&token=x&lang=en"
 
+    private const val MAX_REMOTE_DEFINITIONS = 2
+    private const val BILIBILI_PLAYURL_PREFIX = "https://api.bilibili.tv/intl/gateway/web/playurl?"
+    private const val FC2_ORIGIN = "https://video.fc2.com"
+    private const val FC2_PLAYLIST_PREFIX = "$FC2_ORIGIN/api/v3/videoplaylist/"
+
+    private val pornhubEmbedRegex = Regex("""https://www\.pornhub\.com/embed/[A-Za-z0-9]+""")
+    private val bilibiliPlayRegex = Regex("/play/(\\d+)(?:/(\\d+))?")
+    private val bilibiliVideoRegex = Regex("/video/(\\d+)")
+    private val fc2ContentRegex = Regex("/content/([A-Za-z0-9]+)")
+
     private const val DAILYMOTION_METADATA_PREFIX = "https://www.dailymotion.com/player/metadata/video/"
     private const val DAILYMOTION_METADATA_SUFFIX = "?app=com.dailymotion.neon"
     private const val APARAT_EMBED_PREFIX =
@@ -84,6 +94,20 @@ object PlatformMediaExtractors {
 
     private val okRuVideoPathRegex = Regex("^/(?:video|live)/(\\d+)(?:[/?#].*)?$")
 
+    // Watch pages whose players expose setVideoUrl*/playerConfig/mediaDefinitions inline.
+    private val inlinePlayerHosts =
+        setOf(
+            "xvideos.com",
+            "xvideos.es",
+            "xnxx.com",
+            "xhamster.com",
+            "xhamster.desi",
+            "redtube.com",
+            "spankbang.com",
+            "thumbzilla.com",
+            "thumbzilla.org",
+        )
+
     // --- URL matching (pure, host/suffix based, mirrors MediaPlatformDetector) ---
 
     fun isSupported(url: String): Boolean =
@@ -91,7 +115,9 @@ object PlatformMediaExtractors {
             matchAparatVideo(url) != null || matchDailymotionVideo(url) != null || matchRedditPost(url) != null ||
             matchVimeoVideo(url) != null || matchFacebookVideo(url) != null || matchSoundCloudTrack(url) != null ||
             matchPinterestPin(url) != null || matchTwitchPage(url) != null || matchImgurUrl(url) != null ||
-            matchStreamable(url) != null || matchVkVideo(url) != null || matchOkRuVideo(url) != null
+            matchStreamable(url) != null || matchVkVideo(url) != null || matchOkRuVideo(url) != null ||
+            matchEporner(url) || matchPornhub(url) || bilibiliTvApiUrl(url) != null || matchFc2(url) != null ||
+            matchInlinePlayerPage(url)
 
     /** Returns the Aparat video hash of a watch or embed page, or null. */
     internal fun matchAparatVideo(url: String): String? {
@@ -188,6 +214,10 @@ object PlatformMediaExtractors {
             matchStreamable(pageUrl)?.let { return@runCatching extractStreamable(it, fetchText) }
             matchVkVideo(pageUrl)?.let { return@runCatching extractVk(pageUrl, fetchText) }
             matchOkRuVideo(pageUrl)?.let { return@runCatching extractOkRu(pageUrl, fetchText) }
+            if (matchEporner(pageUrl)) return@runCatching extractEporner(pageUrl, fetchText)
+            if (matchPornhub(pageUrl)) return@runCatching extractPornhub(pageUrl, fetchText)
+            bilibiliTvApiUrl(pageUrl)?.let { return@runCatching extractBilibiliTv(pageUrl, it, fetchText) }
+            matchFc2(pageUrl)?.let { return@runCatching extractFc2(it, fetchText) }
             // Generic, fail-closed fallback for any other page: OpenGraph / JSON-LD /
             // server-rendered <video>/<source> / inline HLS/DASH URLs. Keeps the established
             // platform-specific parsers authoritative when they apply.
@@ -1693,6 +1723,214 @@ object PlatformMediaExtractors {
                     compareByDescending<MediaQualityOption> { !it.isHls }.thenByDescending { it.resolutionHeight },
                 ),
             hlsManifestUrl = hlsUrl,
+        )
+    }
+
+    // --- Reference-engine platform extractors: Eporner / Pornhub / Bilibili TV / FC2 ---
+
+    /** True for Eporner watch or embed pages whose player variables feed the xhr API. */
+    @Suppress("ReturnCount")
+    internal fun matchEporner(url: String): Boolean {
+        val uri = safeUri(url) ?: return false
+        val host = uri.host?.lowercase() ?: return false
+        val path = uri.rawPath.orEmpty()
+        return hostMatches(host, "eporner.com") && (path.startsWith("/video-") || path.startsWith("/embed/"))
+    }
+
+    /** True for Pornhub watch and embed pages (the embed page carries the media JSON). */
+    @Suppress("ReturnCount")
+    internal fun matchPornhub(url: String): Boolean {
+        val uri = safeUri(url) ?: return false
+        val host = uri.host?.lowercase() ?: return false
+        val path = uri.rawPath.orEmpty()
+        return hostMatches(host, "pornhub.com") && (path.startsWith("/view_video") || path.startsWith("/embed/"))
+    }
+
+    /**
+     * Builds the public Bilibili TV playurl endpoint for a /play/<epId> or /video/<aid> page,
+     * mirroring the reference engine's platform URL construction.
+     */
+    @Suppress("ReturnCount")
+    internal fun bilibiliTvApiUrl(url: String): String? {
+        val uri = safeUri(url) ?: return null
+        val host = uri.host?.lowercase() ?: return null
+        if (!hostMatches(host, "bilibili.tv")) return null
+        val path = uri.rawPath.orEmpty()
+        val play = bilibiliPlayRegex.find(path)
+        if (play != null) {
+            val epId = play.groupValues.getOrNull(2)?.takeIf { it.isNotBlank() } ?: play.groupValues[1]
+            return BILIBILI_PLAYURL_PREFIX + "platform=html5_a&ep_id=" + epId
+        }
+        val video = bilibiliVideoRegex.find(path) ?: return null
+        return BILIBILI_PLAYURL_PREFIX + "platform=web&aid=" + video.groupValues[1]
+    }
+
+    /** True for inline-player sites that the generic extractor handles with InShot-style parsers. */
+    @Suppress("ReturnCount")
+    internal fun matchInlinePlayerPage(url: String): Boolean {
+        val uri = safeUri(url) ?: return false
+        val host = uri.host?.lowercase() ?: return false
+        return inlinePlayerHosts.any { domain -> hostMatches(host, domain) }
+    }
+
+    /** Returns the FC2 content id of a /content/<id> page, or null. */
+    @Suppress("ReturnCount")
+    internal fun matchFc2(url: String): String? {
+        val uri = safeUri(url) ?: return null
+        val host = uri.host?.lowercase() ?: return null
+        if (!hostMatches(host, "fc2.com")) return null
+        val match = fc2ContentRegex.find(uri.rawPath.orEmpty()) ?: return null
+        return match.groupValues.getOrNull(1)?.takeIf { it.isNotBlank() && it != "content" }
+    }
+
+    private fun addPlayableSources(
+        qualities: LinkedHashMap<String, MediaQualityOption>,
+        sources: List<PlatformPageParsers.PlayableSource>,
+    ) {
+        sources.forEach { source ->
+            val option =
+                if (source.isHls) {
+                    hlsQuality(source.url, source.height)
+                } else {
+                    videoQuality(labelForHeight(source.height), source.height, source.url)
+                }
+            qualities.putIfAbsent(source.url, option)
+        }
+    }
+
+    @Suppress("ReturnCount")
+    private suspend fun extractEporner(
+        pageUrl: String,
+        fetchText: suspend (String) -> String?,
+    ): PlatformExtraction? {
+        val html = fetchText(pageUrl)?.capped() ?: return null
+        val vars = PlatformPageParsers.parseEpornerVars(html) ?: return null
+        val apiUrl = PlatformPageParsers.epornerApiUrl(vars) ?: return null
+        val json = fetchText(apiUrl)?.capped() ?: return null
+        val sources = PlatformPageParsers.parseEpornerResponse(json)
+        if (sources.isEmpty()) return null
+        val qualities = LinkedHashMap<String, MediaQualityOption>()
+        addPlayableSources(qualities, sources)
+        val values = qualities.values.toList()
+        val best = values.maxByOrNull { it.resolutionHeight } ?: return null
+        return PlatformExtraction(
+            title = metaContent(html, "og:title").orEmpty().ifBlank { "Eporner Video" },
+            primaryUrl = best.url,
+            thumbnailUrl = metaContent(html, "og:image").orEmpty(),
+            height = best.resolutionHeight,
+            confidenceScore = 86,
+            qualities = values.sortedByDescending { it.resolutionHeight },
+        )
+    }
+
+    @Suppress("LongMethod", "CyclomaticComplexMethod", "ReturnCount")
+    private suspend fun extractPornhub(
+        pageUrl: String,
+        fetchText: suspend (String) -> String?,
+    ): PlatformExtraction? {
+        val html = fetchText(pageUrl)?.capped() ?: return null
+        val embedUrl = pornhubEmbedRegex.find(html)?.value
+        val embedHtml = embedUrl?.let { fetchText(it)?.capped() } ?: html
+        val qualities = LinkedHashMap<String, MediaQualityOption>()
+        addPlayableSources(qualities, PlatformPageParsers.parseSetVideoVars(embedHtml))
+        val definitions = PlatformPageParsers.parseMediaDefinitions(embedHtml, embedUrl ?: pageUrl)
+        var remoteFetches = 0
+        var hlsFallback: PlatformPageParsers.MediaDefinition? = null
+        for (definition in definitions) {
+            when {
+                definition.format == "mp4" && definition.remote -> {
+                    if (remoteFetches >= MAX_REMOTE_DEFINITIONS) continue
+                    remoteFetches++
+                    val json = fetchText(definition.url)?.capped() ?: continue
+                    addPlayableSources(qualities, PlatformPageParsers.parseVideoUrlArray(json, definition.url))
+                }
+
+                definition.format == "mp4" -> {
+                    val option =
+                        videoQuality(labelForHeight(definition.height), definition.height, definition.url)
+                    qualities.putIfAbsent(definition.url, option)
+                }
+
+                definition.format == "hls" -> {
+                    if (hlsFallback == null) hlsFallback = definition
+                }
+            }
+        }
+        if (qualities.isEmpty()) hlsFallback?.let { hls -> qualities[hls.url] = hlsQuality(hls.url, hls.height) }
+        if (qualities.isEmpty()) return null
+        val values = qualities.values.toList()
+        val best = values.filter { !it.isHls }.maxByOrNull { it.resolutionHeight } ?: values.first()
+        return PlatformExtraction(
+            title = metaContent(html, "og:title").orEmpty().ifBlank { "Pornhub Video" },
+            primaryUrl = best.url,
+            thumbnailUrl = metaContent(html, "og:image").orEmpty(),
+            height = best.resolutionHeight,
+            confidenceScore = 86,
+            qualities = values.sortedByDescending { it.resolutionHeight },
+            hlsManifestUrl = values.firstOrNull { it.isHls }?.url.orEmpty(),
+        )
+    }
+
+    @Suppress("ReturnCount")
+    private suspend fun extractBilibiliTv(
+        pageUrl: String,
+        apiUrl: String,
+        fetchText: suspend (String) -> String?,
+    ): PlatformExtraction? {
+        val pageHtml = fetchText(pageUrl)?.capped().orEmpty()
+        val json = fetchText(apiUrl)?.capped() ?: return null
+        val info = PlatformPageParsers.parseBilibiliPlayUrl(json) ?: return null
+        val qualities = LinkedHashMap<String, MediaQualityOption>()
+        addPlayableSources(qualities, info.videos)
+        if (info.audioUrl.isNotBlank()) {
+            qualities.putIfAbsent(
+                info.audioUrl,
+                MediaQualityOption(
+                    label = "Audio Only (M4A)",
+                    resolutionHeight = 0,
+                    url = info.audioUrl,
+                    format = "M4A",
+                    mimeType = "audio/mp4",
+                ),
+            )
+        }
+        if (qualities.isEmpty()) return null
+        val values = qualities.values.toList()
+        val best = values.filter { it.resolutionHeight > 0 }.maxByOrNull { it.resolutionHeight } ?: values.first()
+        return PlatformExtraction(
+            title = metaContent(pageHtml, "og:title").orEmpty().ifBlank { "Bilibili TV Video" },
+            primaryUrl = best.url,
+            thumbnailUrl = metaContent(pageHtml, "og:image").orEmpty(),
+            durationSeconds = info.durationSeconds.toDouble(),
+            height = best.resolutionHeight,
+            isAudioOnly = info.videos.isEmpty(),
+            confidenceScore = 86,
+            qualities = values.sortedByDescending { it.resolutionHeight },
+        )
+    }
+
+    @Suppress("ReturnCount")
+    private suspend fun extractFc2(
+        contentId: String,
+        fetchText: suspend (String) -> String?,
+    ): PlatformExtraction? {
+        val apiUrl = FC2_PLAYLIST_PREFIX + contentId
+        val body = fetchText(apiUrl)?.capped() ?: return null
+        val rawManifest = body.trim().startsWith("#EXTM3U")
+        val sources = PlatformPageParsers.parseFc2Playlist(body, FC2_ORIGIN)
+        val qualities = LinkedHashMap<String, MediaQualityOption>()
+        addPlayableSources(qualities, sources)
+        if (qualities.isEmpty() && rawManifest) qualities[apiUrl] = hlsQuality(apiUrl, 0)
+        if (qualities.isEmpty()) return null
+        val values = qualities.values.toList()
+        val best = values.filter { !it.isHls }.maxByOrNull { it.resolutionHeight } ?: values.first()
+        return PlatformExtraction(
+            title = "FC2 Video",
+            primaryUrl = best.url,
+            height = best.resolutionHeight,
+            confidenceScore = 84,
+            qualities = values.sortedByDescending { it.resolutionHeight },
+            hlsManifestUrl = if (rawManifest) apiUrl else sources.firstOrNull { it.isHls }?.url.orEmpty(),
         )
     }
 

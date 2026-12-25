@@ -29,9 +29,16 @@ class MediaRequestHeaderStore(
         headers: Map<String, String>,
         mediaEvidence: Boolean,
     ) {
-        if (tabId.isBlank() || isMainFrame || method.uppercase() !in setOf("GET", "HEAD")) return
+        if (tabId.isBlank() || isMainFrame) return
         val origin = MediaRequestHeaderPolicy.originForUrl(url) ?: return
-        val safe = MediaRequestHeaderPolicy.sanitize(headers)
+        val normalizedMethod = method.uppercase()
+        val platformOrigin = PlatformAuthHeaderPolicy.allowedHeaderNamesForOrigin(origin).isNotEmpty()
+        // Metadata from GET/HEAD only; platform API POST traffic is also observed because
+        // that is where Instagram/X attach their app-id and CSRF headers.
+        val methodAllowed =
+            normalizedMethod in setOf("GET", "HEAD") || (normalizedMethod == "POST" && platformOrigin)
+        if (!methodAllowed) return
+        val safe = MediaRequestHeaderPolicy.sanitize(headers, origin)
         if (safe.isEmpty()) return
         val now = clock()
         synchronized(lock) {
@@ -41,7 +48,7 @@ class MediaRequestHeaderStore(
             entries[url] =
                 Entry(
                     origin = origin,
-                    headers = MediaRequestHeaderPolicy.sanitize(previous?.headers.orEmpty() + safe),
+                    headers = MediaRequestHeaderPolicy.sanitize(previous?.headers.orEmpty() + safe, origin),
                     capturedAt = now,
                     isMediaEvidence = mediaEvidence || previous?.isMediaEvidence == true,
                 )
@@ -103,10 +110,13 @@ class MediaRequestHeaderStore(
             val grouped =
                 entries
                     .groupBy { it.origin }
-                    .mapValues { (_, values) -> values.maxByOrNull { it.capturedAt }!!.headers }
+                    .mapValues { (origin, values) ->
+                        MediaRequestHeaderPolicy.sanitize(values.maxByOrNull { it.capturedAt }!!.headers, origin)
+                    }
             val selectedHeaders =
                 MediaRequestHeaderPolicy.sanitize(
                     exactSelected ?: grouped[selectedOrigin].orEmpty(),
+                    selectedOrigin,
                 )
             val otherOrigins = grouped.keys.filter { it != selectedOrigin }.sorted()
             val orderedOrigins = listOf(selectedOrigin) + otherOrigins
@@ -115,9 +125,54 @@ class MediaRequestHeaderStore(
                 .associateWith { origin ->
                     MediaRequestHeaderPolicy.sanitize(
                         if (origin == selectedOrigin) selectedHeaders else grouped[origin].orEmpty(),
+                        origin,
                     )
                 }.filterValues { it.isNotEmpty() }
         }
+    }
+
+    /**
+     * Platform authentication headers (Instagram / X / FC2) captured for the selected
+     * URL's own origin. Unlike [snapshot] this does not require media evidence on that
+     * origin, because the page's API traffic is where the tokens appear; the result is
+     * still restricted to the platform allow-list and to that exact origin.
+     */
+    fun platformAuthSnapshot(
+        tabId: String,
+        url: String,
+    ): Map<String, Map<String, String>> {
+        val origin = MediaRequestHeaderPolicy.originForUrl(url)
+        val eligible = origin != null && PlatformAuthHeaderPolicy.allowedHeaderNamesForOrigin(origin).isNotEmpty()
+        if (!eligible || origin == null) return emptyMap()
+        synchronized(lock) {
+            purgeExpired(clock())
+            val merged = linkedMapOf<String, String>()
+            tabs[tabId]
+                ?.values
+                ?.filter { it.origin == origin }
+                ?.sortedBy { it.capturedAt }
+                ?.forEach { entry -> merged.putAll(PlatformAuthHeaderPolicy.sanitize(origin, entry.headers)) }
+            return if (merged.isEmpty()) emptyMap() else mapOf(origin to merged)
+        }
+    }
+
+    /**
+     * Download/probe context for [url]: media-evidenced metadata for every relevant origin
+     * plus platform auth headers for the selected origin itself.
+     */
+    fun snapshotForDownload(
+        tabId: String,
+        url: String,
+    ): Map<String, Map<String, String>> {
+        val base = snapshot(tabId, url)
+        val auth = platformAuthSnapshot(tabId, url)
+        if (auth.isEmpty()) return base
+        val merged = linkedMapOf<String, MutableMap<String, String>>()
+        base.forEach { (origin, headers) -> merged[origin] = headers.toMutableMap() }
+        auth.forEach { (origin, headers) ->
+            merged.getOrPut(origin) { linkedMapOf() }.putAll(headers)
+        }
+        return merged.mapValues { (origin, headers) -> MediaRequestHeaderPolicy.sanitize(headers, origin) }
     }
 
     fun clearTab(tabId: String) {

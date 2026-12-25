@@ -101,6 +101,56 @@ object MediaPlatformDetector {
                 label = "OK.ru",
                 hosts = setOf("ok.ru", "odnoklassniki.ru", "okcdn.ru", "mycdn.me"),
             ),
+            Rule(
+                id = "bilibili",
+                label = "Bilibili",
+                hosts = setOf("bilibili.tv", "bilibili.com", "bilivideo.com", "bilivideo.cn"),
+            ),
+            Rule(
+                id = "fc2",
+                label = "FC2",
+                hosts = setOf("fc2.com", "fc2content.com"),
+            ),
+            Rule(
+                id = "eporner",
+                label = "Eporner",
+                hosts = setOf("eporner.com", "eporner.video"),
+            ),
+            Rule(
+                id = "pornhub",
+                label = "Pornhub",
+                hosts = setOf("pornhub.com", "phncdn.com"),
+            ),
+            Rule(
+                id = "xvideos",
+                label = "Xvideos",
+                hosts = setOf("xvideos.com", "xvideos.es", "xvideos-cdn.com"),
+            ),
+            Rule(
+                id = "xnxx",
+                label = "XNXX",
+                hosts = setOf("xnxx.com", "xnxx-cdn.com"),
+            ),
+            Rule(
+                id = "xhamster",
+                label = "xHamster",
+                hosts = setOf("xhamster.com", "xhamster.desi", "xhcdn.com"),
+            ),
+            Rule(
+                id = "redtube",
+                label = "Redtube",
+                hosts = setOf("redtube.com", "rdtcdn.com"),
+            ),
+            Rule(
+                id = "spankbang",
+                label = "SpankBang",
+                hosts = setOf("spankbang.com", "sb-cd.com"),
+            ),
+            Rule(
+                id = "thumbzilla",
+                label = "Thumbzilla",
+                hosts = setOf("thumbzilla.com", "thumbzilla.org"),
+            ),
         )
 
     fun detect(

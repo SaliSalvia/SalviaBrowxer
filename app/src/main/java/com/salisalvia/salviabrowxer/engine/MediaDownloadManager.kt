@@ -57,6 +57,7 @@ class MediaDownloadManager(
 ) {
     private val activeJobs = ConcurrentHashMap<Long, Job>()
     private val pausedIds = ConcurrentHashMap.newKeySet<Long>()
+    private val manifestDownloadSlots = Semaphore(DownloadFilePolicy.MAX_CONCURRENT_MANIFEST_DOWNLOADS)
 
     private val client =
         OkHttpClient
@@ -331,43 +332,49 @@ class MediaDownloadManager(
                     withContext(MediaRequestHeaderContextElement(requestContexts)) {
                         when {
                             isHls -> {
-                                downloadHlsStream(
-                                    downloadId,
-                                    fileName,
-                                    url,
-                                    audioUrl,
-                                    referer,
-                                    userAgent,
-                                    sessionCookieManager,
-                                    allowGlobalCookieFallback,
-                                )
+                                manifestDownloadSlots.withPermit {
+                                    downloadHlsStream(
+                                        downloadId,
+                                        fileName,
+                                        url,
+                                        audioUrl,
+                                        referer,
+                                        userAgent,
+                                        sessionCookieManager,
+                                        allowGlobalCookieFallback,
+                                    )
+                                }
                             }
 
                             isDash && manifestRepresentationId.isNotBlank() -> {
-                                downloadDashManifestAndMux(
-                                    downloadId,
-                                    fileName,
-                                    url,
-                                    manifestRepresentationId,
-                                    manifestAudioRepresentationId,
-                                    referer,
-                                    userAgent,
-                                    sessionCookieManager,
-                                    allowGlobalCookieFallback,
-                                )
+                                manifestDownloadSlots.withPermit {
+                                    downloadDashManifestAndMux(
+                                        downloadId,
+                                        fileName,
+                                        url,
+                                        manifestRepresentationId,
+                                        manifestAudioRepresentationId,
+                                        referer,
+                                        userAgent,
+                                        sessionCookieManager,
+                                        allowGlobalCookieFallback,
+                                    )
+                                }
                             }
 
                             isDash && audioUrl.isNotBlank() -> {
-                                downloadDashAndMux(
-                                    downloadId,
-                                    fileName,
-                                    url,
-                                    audioUrl,
-                                    referer,
-                                    userAgent,
-                                    sessionCookieManager,
-                                    allowGlobalCookieFallback,
-                                )
+                                manifestDownloadSlots.withPermit {
+                                    downloadDashAndMux(
+                                        downloadId,
+                                        fileName,
+                                        url,
+                                        audioUrl,
+                                        referer,
+                                        userAgent,
+                                        sessionCookieManager,
+                                        allowGlobalCookieFallback,
+                                    )
+                                }
                             }
 
                             else -> {
@@ -605,6 +612,12 @@ class MediaDownloadManager(
 
             executeWithProfileCookies(request, sessionCookieManager, allowGlobalCookieFallback).use { response ->
                 if (response.code != 206) {
+                    if (existingBytes > 0L && DownloadFilePolicy.isGoneResumeError(response.code)) {
+                        // Signed URL for the half-downloaded part expired: start this part over.
+                        reporter.add(-existingBytes)
+                        partFile.delete()
+                        throw IOException("Partial range part expired (HTTP ${response.code}); restarting")
+                    }
                     if (response.isSuccessful) {
                         throw NonRetryableDownloadException("Range request was not honored (HTTP ${response.code})")
                     }
@@ -706,6 +719,11 @@ class MediaDownloadManager(
         knownTotalBytes: Long,
         reporter: ProgressReporter,
     ): Long {
+        if (existingBytes > 0L && DownloadFilePolicy.isGoneResumeError(response.code)) {
+            // Signed URL for the staged partial file expired: discard it and retry from zero.
+            singleFile.delete()
+            throw IOException("Partial download expired (HTTP ${response.code}); restarting")
+        }
         val append = SingleStreamResumePolicy.isAppendableResponse(response, existingBytes, knownTotalBytes)
         if (!append) reporter.reset(0L)
         val body = response.body ?: throw IOException("Empty download response body")
@@ -1114,6 +1132,22 @@ class MediaDownloadManager(
                 }
         }
         val plan = ManifestSegmentPlanner.parseHls(mediaUrl, text)
+        // InShot-style size preview: one metadata-only Range: bytes=0-0 on the first
+        // segment gives the full segment size, multiplied by the segment count (+20%
+        // margin below 3 GB with more than 10 segments). Byte-range playlists skip it.
+        val estimatedTotalBytes =
+            if (plan.segments.any { it.range != null }) {
+                -1L
+            } else {
+                estimateHlsTotalFromFirstSegment(
+                    firstSegmentUrl = plan.segments.firstOrNull()?.uri.orEmpty(),
+                    segmentCount = plan.segments.size,
+                    referer = referer,
+                    userAgent = userAgent,
+                    sessionCookieManager = sessionCookieManager,
+                    allowGlobalCookieFallback = allowGlobalCookieFallback,
+                )
+            }
         val keyCache = ConcurrentHashMap<String, ByteArray>()
         val prefix = targetFile.nameWithoutExtension + "_" + manifestFingerprint(text)
         val initFile = File(staging, prefix + "_hls_init.bin")
@@ -1174,9 +1208,23 @@ class MediaDownloadManager(
         val stagedBytes =
             (if (initFile.exists()) initFile.length() else 0L) +
                 alreadyDone.sumOf { segmentFiles[it].length() }
-        ensureStorageFor(estimateTotal(stagedBytes, alreadyDone.size, plan.segments.size), stagedBytes)
+        val knownTotal = estimatedTotalBytes.takeIf { it > 0L } ?: -1L
+        val storageBudget =
+            knownTotal.takeIf { it > 0L }
+                ?: estimateTotal(stagedBytes, alreadyDone.size, plan.segments.size)
+        ensureStorageFor(storageBudget, stagedBytes)
 
-        val reporter = ProgressReporter(downloadId, stagedBytes, -1L, supportsResume = true)
+        val reporter = ProgressReporter(downloadId, stagedBytes, knownTotal, supportsResume = true)
+        if (knownTotal > 0L) {
+            repository.updateDownloadProgress(
+                downloadId,
+                stagedBytes,
+                knownTotal,
+                0L,
+                "DOWNLOADING",
+                supportsResume = true,
+            )
+        }
         val completedSegments =
             java.util.concurrent.atomic
                 .AtomicInteger(alreadyDone.size)
@@ -1210,9 +1258,10 @@ class MediaDownloadManager(
                             if (written <= 0L) throw IOException("Empty HLS segment")
                             val doneCount = completedSegments.incrementAndGet()
                             val doneBytes = completedSegmentBytes.addAndGet(out.length())
-                            reporter.totalBytes =
-                                estimateTotal(doneBytes, doneCount, plan.segments.size)
-                                    .coerceAtLeast(reporter.downloaded.get())
+                            val runningEstimate = estimateTotal(doneBytes, doneCount, plan.segments.size)
+                            if (runningEstimate > 0L) {
+                                reporter.totalBytes = runningEstimate.coerceAtLeast(reporter.downloaded.get())
+                            }
                         }
                     }
                 }.awaitAll()
@@ -1503,6 +1552,39 @@ class MediaDownloadManager(
         }
     }
 
+    /**
+     * Size preview learned with a single one-byte range request on the first segment.
+     * Returns -1 when the server does not answer with a usable Content-Range.
+     */
+    @Suppress("LongParameterList")
+    private fun estimateHlsTotalFromFirstSegment(
+        firstSegmentUrl: String,
+        segmentCount: Int,
+        referer: String,
+        userAgent: String,
+        sessionCookieManager: CookieManager?,
+        allowGlobalCookieFallback: Boolean,
+    ): Long {
+        if (firstSegmentUrl.isBlank() || segmentCount <= 0) return -1L
+        return runCatching {
+            val request =
+                Request
+                    .Builder()
+                    .url(firstSegmentUrl)
+                    .header("User-Agent", userAgent)
+                    .header("Range", "bytes=0-0")
+                    .apply { if (referer.isNotBlank()) header("Referer", referer) }
+                    .build()
+            executeWithProfileCookies(request, sessionCookieManager, allowGlobalCookieFallback).use { response ->
+                if (response.code != HTTP_PARTIAL_CONTENT) return@use -1L
+                val parsed = RangeResponseParser.parse(response.header("Content-Range")) ?: return@use -1L
+                val segmentBytes = parsed.totalBytes
+                if (segmentBytes <= 0L) return@use -1L
+                SizeEstimatePolicy.estimateFromSegment(segmentBytes, segmentCount)
+            }
+        }.getOrDefault(-1L)
+    }
+
     private fun probeRangeSupport(
         url: String,
         referer: String,
@@ -1777,6 +1859,10 @@ class MediaDownloadManager(
                 val append =
                     existing > 0L && resp.code == 206 &&
                         RangeResponseParser.resumesFrom(resp.header("Content-Range"), existing)
+                if (existing > 0L && !append && DownloadFilePolicy.isGoneResumeError(resp.code)) {
+                    file.delete()
+                    throw IOException("Stale partial file discarded (HTTP ${resp.code})")
+                }
                 if (!append && !resp.isSuccessful) throw HttpStatusException(resp.code)
                 if (!append && resp.code == 206) throw NonRetryableDownloadException("Unexpected partial response")
                 val body = resp.body ?: throw IOException("Empty response body")
@@ -1900,19 +1986,11 @@ class MediaDownloadManager(
         var i = 0
         while (i < lines.size) {
             if (lines[i].startsWith("#EXT-X-STREAM-INF:")) {
-                val attrs = lines[i]
-                val bw =
-                    Regex("(?<![A-Z-])BANDWIDTH=(\\d+)")
-                        .find(attrs)
-                        ?.groupValues
-                        ?.getOrNull(1)
-                        ?.toLongOrNull() ?: 0L
-                val height =
-                    Regex("RESOLUTION=\\d+x(\\d+)")
-                        .find(attrs)
-                        ?.groupValues
-                        ?.getOrNull(1)
-                        ?.toIntOrNull() ?: 0
+                val attrs = lines[i].removePrefix("#EXT-X-STREAM-INF:")
+                val bw = HlsVariantPolicy.bandwidthFor(attrs)
+                // Selection keeps the 2.3.0 rule: a variant without a stated height must not
+                // outrank one with a real resolution; the 720 label default is for display only.
+                val height = HlsVariantPolicy.heightForAttributes(attrs, fallback = 0)
                 var j = i + 1
                 while (j < lines.size && (lines[j].isBlank() || lines[j].startsWith("#"))) j++
                 if (j < lines.size && (height > bestHeight || (height == bestHeight && bw >= bestBw))) {
@@ -1955,27 +2033,34 @@ class MediaDownloadManager(
         val redirectCodes = setOf(300, 301, 302, 303, 307, 308)
 
         var previouslyInjectedHeaderNames = emptySet<String>()
+        var userAgentFallbackUsed = false
         repeat(10) { redirectCount ->
-            val cookie =
-                resolveCookieHeader(
-                    request.url.toString(),
-                    sessionCookieManager,
-                    allowGlobalCookieFallback,
-                )
-            val requestWithCookies =
-                request
-                    .newBuilder()
-                    .removeHeader("Cookie")
-                    .apply { if (cookie.isNotBlank()) header("Cookie", cookie) }
-                    .build()
-            val execution =
-                MediaRequestHeaderExecution.execute(
-                    client = client,
-                    baseRequest = requestWithCookies,
-                    contextsByOrigin = MediaRequestHeaderContextElement.currentContexts(),
+            var execution =
+                executeMediaHop(
+                    request = request,
+                    sessionCookieManager = sessionCookieManager,
+                    allowGlobalCookieFallback = allowGlobalCookieFallback,
                     previouslyInjectedHeaderNames = previouslyInjectedHeaderNames,
                 )
-            val response = execution.response
+            var response = execution.response
+            // A CDN may reject the browser's own agent with 403; retry the same request
+            // once with the other identity (mobile <-> desktop), like the reference engine.
+            if (response.code == HTTP_FORBIDDEN && !userAgentFallbackUsed) {
+                val alternate = DownloadIdentityPolicy.alternateUserAgent(request.header("User-Agent"))
+                if (alternate != null) {
+                    userAgentFallbackUsed = true
+                    response.close()
+                    request = request.newBuilder().header("User-Agent", alternate).build()
+                    execution =
+                        executeMediaHop(
+                            request = request,
+                            sessionCookieManager = sessionCookieManager,
+                            allowGlobalCookieFallback = allowGlobalCookieFallback,
+                            previouslyInjectedHeaderNames = previouslyInjectedHeaderNames,
+                        )
+                    response = execution.response
+                }
+            }
             val location = response.header("Location")
             if (response.code !in redirectCodes || location.isNullOrBlank()) return response
 
@@ -2006,6 +2091,36 @@ class MediaDownloadManager(
         }
 
         throw ProtocolException("Redirect limit exceeded")
+    }
+
+    private fun executeMediaHop(
+        request: Request,
+        sessionCookieManager: CookieManager?,
+        allowGlobalCookieFallback: Boolean,
+        previouslyInjectedHeaderNames: Set<String>,
+    ): MediaRequestHeaderExecution.Result {
+        val cookie =
+            resolveCookieHeader(
+                request.url.toString(),
+                sessionCookieManager,
+                allowGlobalCookieFallback,
+            )
+        val hasAcceptLanguage = request.headers["Accept-Language"] != null
+        val requestWithCookies =
+            request
+                .newBuilder()
+                .removeHeader("Cookie")
+                .apply {
+                    if (cookie.isNotBlank()) header("Cookie", cookie)
+                    if (!hasAcceptLanguage) header("Accept-Language", DownloadIdentityPolicy.ACCEPT_LANGUAGE)
+                }
+                .build()
+        return MediaRequestHeaderExecution.execute(
+            client = client,
+            baseRequest = requestWithCookies,
+            contextsByOrigin = MediaRequestHeaderContextElement.currentContexts(),
+            previouslyInjectedHeaderNames = previouslyInjectedHeaderNames,
+        )
     }
 
     private fun resolveCookieHeader(
@@ -2073,5 +2188,7 @@ class MediaDownloadManager(
         const val MAX_MANIFEST_BYTES = 16L * 1024L * 1024L
         const val MAX_INDEX_BYTES = 16L * 1024L * 1024L
         const val MAX_KEY_BYTES = 4L * 1024L
+        const val HTTP_PARTIAL_CONTENT = 206
+        const val HTTP_FORBIDDEN = 403
     }
 }
