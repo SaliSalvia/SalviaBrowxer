@@ -63,18 +63,47 @@ class MediaSnifferEngine {
                 ".flv",
                 ".3gp",
                 ".ogv",
+                ".avi",
+                ".wmv",
+                ".mpg",
+                ".mpeg",
+                ".m2ts",
+                ".mts",
+                ".f4v",
+                ".asf",
             )
         internal val audioExtensions =
             listOf(
                 ".mp3",
                 ".m4a",
+                ".m4b",
                 ".aac",
                 ".ogg",
+                ".oga",
                 ".opus",
                 ".wav",
                 ".flac",
                 ".weba",
+                ".mka",
+                ".wma",
+                ".amr",
+                ".aiff",
+                ".ape",
+                ".mid",
+                ".midi",
             )
+
+        /** MIME type that matches the audio file extension in [url]; audio/mpeg otherwise. */
+        internal fun audioMimeTypeForUrl(url: String): String =
+            when (PlatformMediaExtractors.audioFormatForUrl(url)) {
+                "M4A" -> "audio/mp4"
+                "AAC" -> "audio/aac"
+                "OGG", "OPUS" -> "audio/ogg"
+                "WAV" -> "audio/wav"
+                "FLAC" -> "audio/flac"
+                "WEBA" -> "audio/webm"
+                else -> "audio/mpeg"
+            }
         private val chunkSegmentExtensions = listOf(".ts", ".m4s", ".cmfv", ".cmfa")
         private val initSegmentFileNames = setOf("init.mp4", "init.m4v", "init.webm", "init.mkv")
 
@@ -526,7 +555,7 @@ class MediaSnifferEngine {
                                 resolutionHeight = res,
                                 url = sUrl,
                                 format = format,
-                                mimeType = if (isAudio) "audio/mpeg" else "video/mp4",
+                                mimeType = if (isAudio) audioMimeTypeForUrl(sUrl) else "video/mp4",
                                 isHls = isHls,
                                 isDash = isDash,
                             ),
@@ -558,7 +587,7 @@ class MediaSnifferEngine {
                             resolutionHeight = resolvedHeight,
                             url = src,
                             format = format,
-                            mimeType = if (isAudio) "audio/mpeg" else "video/mp4",
+                            mimeType = if (isAudio) audioMimeTypeForUrl(src) else "video/mp4",
                             isHls = isHls,
                             isDash = isDash,
                         ),
@@ -1193,14 +1222,17 @@ class MediaSnifferEngine {
         contentType: String,
     ): String {
         val lower = url.lowercase()
+        val audioFormat = PlatformMediaExtractors.audioFormatForUrl(lower)
         return when {
             lower.contains(".m3u8") || contentType.contains("mpegurl") -> "HLS"
             lower.contains(".mpd") || contentType.contains("dash+xml") -> "DASH"
+            audioFormat.isNotBlank() -> audioFormat
             lower.contains(".mp4") || contentType.contains("mp4") -> "MP4"
             lower.contains(".webm") || contentType.contains("webm") -> "WEBM"
-            lower.contains(".m4a") -> "M4A"
-            lower.contains(".mp3") || contentType.contains("mpeg") -> "MP3"
-            lower.contains(".aac") -> "AAC"
+            contentType.contains("mpeg") -> "MP3"
+            contentType.contains("ogg") -> "OGG"
+            contentType.contains("flac") -> "FLAC"
+            contentType.contains("wav") -> "WAV"
             else -> "MP4"
         }
     }
@@ -1547,19 +1579,21 @@ class MediaSnifferEngine {
                             const data = JSON.parse(sc.textContent || '{}');
                             const items = Array.isArray(data) ? data : [data];
                             items.forEach(item => {
-                                if (item && item['@type'] === 'VideoObject' && item.contentUrl) {
+                                const isAudioObject = item && item['@type'] === 'AudioObject';
+                                const isVideoObject = item && item['@type'] === 'VideoObject';
+                                if ((isVideoObject || isAudioObject) && item.contentUrl) {
                                     list.push({
                                         src: item.contentUrl,
-                                        sources: [{ url: item.contentUrl, height: 720, label: 'VideoObject' }],
+                                        sources: [{ url: item.contentUrl, height: isAudioObject ? 0 : 720, label: isAudioObject ? 'AudioObject' : 'VideoObject' }],
                                         source: 'JSON_LD',
                                         duration: 0,
-                                        width: 1280,
-                                        height: 720,
-                                        area: 220000,
+                                        width: isAudioObject ? 0 : 1280,
+                                        height: isAudioObject ? 0 : 720,
+                                        area: isAudioObject ? 0 : 220000,
                                         visible: true,
-                                        isAudio: false,
+                                        isAudio: isAudioObject,
                                         isAdElement: false,
-                                        poster: item.thumbnailUrl || '',
+                                        poster: (item.thumbnailUrl || item.image || ''),
                                         title: item.name || pageTitle
                                     });
                                 }
@@ -1581,6 +1615,23 @@ class MediaSnifferEngine {
                             area: 200000,
                             visible: true,
                             isAudio: false,
+                            isAdElement: false,
+                            poster: ogImage ? ogImage.content : '',
+                            title: pageTitle
+                        });
+                    }
+                    const ogAudio = document.querySelector('meta[property="og:audio"], meta[property="og:audio:secure_url"]');
+                    if (ogAudio && ogAudio.content && !list.some(i => i.src === ogAudio.content)) {
+                        list.push({
+                            src: ogAudio.content,
+                            sources: [{ url: ogAudio.content, height: 0, label: 'OG Audio' }],
+                            source: 'OPEN_GRAPH',
+                            duration: 0,
+                            width: 0,
+                            height: 0,
+                            area: 0,
+                            visible: true,
+                            isAudio: true,
                             isAdElement: false,
                             poster: ogImage ? ogImage.content : '',
                             title: pageTitle
