@@ -382,13 +382,34 @@ class MediaSnifferEngine {
             // Expand platform master manifests into explicit per-resolution choices (with paired
             // audio for DASH), so platform pages offer the same quality picker as generic HLS/DASH.
             // CDN manifests are fetched without page cookies.
+            // Page cookies only travel to manifests on the page's own site; third-party CDN
+            // manifests are fetched without cookies.
+            val manifestCookies = { manifestUrl: String ->
+                if (cookies.isNotBlank() && isSameSiteHost(pageHost, pageHostOf(manifestUrl))) cookies else ""
+            }
             val expanded =
                 buildList {
                     if (extraction.hlsManifestUrl.isNotBlank()) {
-                        addAll(parseHlsPlaylist(extraction.hlsManifestUrl, pageUrl, userAgent, "", requestHeadersByOrigin))
+                        addAll(
+                            parseHlsPlaylist(
+                                extraction.hlsManifestUrl,
+                                pageUrl,
+                                userAgent,
+                                manifestCookies(extraction.hlsManifestUrl),
+                                requestHeadersByOrigin,
+                            ),
+                        )
                     }
                     if (extraction.dashManifestUrl.isNotBlank()) {
-                        addAll(parseDashManifest(extraction.dashManifestUrl, pageUrl, userAgent, "", requestHeadersByOrigin))
+                        addAll(
+                            parseDashManifest(
+                                extraction.dashManifestUrl,
+                                pageUrl,
+                                userAgent,
+                                manifestCookies(extraction.dashManifestUrl),
+                                requestHeadersByOrigin,
+                            ),
+                        )
                     }
                 }
             val mergedQualities =

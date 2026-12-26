@@ -245,7 +245,7 @@ class MediaDownloadManager(
                 userAgent = userAgent,
                 mimeType = download.mimeType,
                 isHls = download.isHlsStream || download.url.lowercase().contains(".m3u8"),
-                isDash = download.isDashStream,
+                isDash = download.isDashStream || download.url.lowercase().contains(".mpd"),
                 manifestRepresentationId = download.manifestRepresentationId,
                 manifestAudioRepresentationId = download.manifestAudioRepresentationId,
                 sessionCookieManager = sessionCookieManager,
@@ -747,6 +747,12 @@ class MediaDownloadManager(
      * Downloads HLS (.m3u8) with native AES-128 decryption (#EXT-X-KEY), #EXT-X-MAP init segment,
      * optional separate audio rendition, and remuxes into standard playable .mp4 via MediaMuxer.
      */
+    /** Result of one HLS media-playlist download plus any separate audio rendition it names. */
+    private data class HlsTrackDownload(
+        val bytes: Long,
+        val audioPlaylistUrl: String,
+    )
+
     private suspend fun downloadHlsStream(
         downloadId: Long,
         fileName: String,
@@ -762,7 +768,7 @@ class MediaDownloadManager(
             repository.updateDownloadProgress(downloadId, 0L, -1L, 0L, "DOWNLOADING", supportsResume = true)
 
             val rawVideoFile = File(tempDir, "hls_video.raw")
-            val totalWritten =
+            val videoDownload =
                 downloadSingleHlsPlaylistToFile(
                     downloadId = downloadId,
                     playlistUrl = playlistUrl,
@@ -772,29 +778,39 @@ class MediaDownloadManager(
                     sessionCookieManager = sessionCookieManager,
                     allowGlobalCookieFallback = allowGlobalCookieFallback,
                 )
+            val totalWritten = videoDownload.bytes
             if (totalWritten <= 0L) {
                 repository.updateDownloadStatus(downloadId, "FAILED")
                 return
             }
 
+            // A master playlist selected as "Auto" may name its audio through
+            // #EXT-X-MEDIA:TYPE=AUDIO. The video playlist then carries no sound, so the
+            // paired audio rendition is downloaded and muxed like an explicitly chosen one.
+            val effectiveAudioUrl = audioPlaylistUrl.ifBlank { videoDownload.audioPlaylistUrl }
             var rawAudioFile: File? = null
-            if (audioPlaylistUrl.isNotBlank()) {
+            if (effectiveAudioUrl.isNotBlank()) {
                 val audioTemp = File(tempDir, "hls_audio.raw")
                 val audioBytes =
                     downloadSingleHlsPlaylistToFile(
                         downloadId = downloadId,
-                        playlistUrl = audioPlaylistUrl,
+                        playlistUrl = effectiveAudioUrl,
                         targetFile = audioTemp,
                         referer = referer,
                         userAgent = userAgent,
                         sessionCookieManager = sessionCookieManager,
                         allowGlobalCookieFallback = allowGlobalCookieFallback,
-                    )
+                    ).bytes
                 if (audioBytes > 0L) rawAudioFile = audioTemp
             }
 
-            val mp4FileName = fileName.substringBeforeLast('.') + ".mp4"
-            val remuxedTempMp4 = File(tempDir, "muxed_output.mp4")
+            // Audio-only HLS ("Audio Only (M4A)") keeps an audio container name and MIME so
+            // the published file is never labeled as a video.
+            val audioContainer = fileName.substringAfterLast('.', "").lowercase() in AUDIO_CONTAINER_EXTENSIONS
+            val outputExtension = if (audioContainer) "m4a" else "mp4"
+            val outputMime = if (audioContainer) "audio/mp4" else "video/mp4"
+            val mp4FileName = fileName.substringBeforeLast('.') + "." + outputExtension
+            val remuxedTempMp4 = File(tempDir, "muxed_output.$outputExtension")
             val remuxSuccess = remuxToMp4(rawVideoFile, rawAudioFile, remuxedTempMp4)
 
             val remuxed = remuxSuccess && remuxedTempMp4.exists() && remuxedTempMp4.length() > 0L
@@ -803,7 +819,7 @@ class MediaDownloadManager(
             val outputName = if (remuxed) mp4FileName else DownloadFilePolicy.withExtension(fileName, "ts")
             val published =
                 if (remuxed) {
-                    publishFromFile(remuxedTempMp4, outputName, "video/mp4")
+                    publishFromFile(remuxedTempMp4, outputName, outputMime)
                 } else {
                     publishFromFile(rawVideoFile, outputName, "video/mp2t")
                 }
@@ -1114,17 +1130,21 @@ class MediaDownloadManager(
         userAgent: String,
         sessionCookieManager: CookieManager?,
         allowGlobalCookieFallback: Boolean,
-    ): Long {
+    ): HlsTrackDownload {
         val staging = chunkDir(downloadId).apply { if (!exists()) mkdirs() }
         var mediaUrl = playlistUrl
+        var derivedAudioUrl = ""
         var text =
             withRetries {
                 fetchText(mediaUrl, referer, userAgent, sessionCookieManager, allowGlobalCookieFallback)
                     ?: throw IOException("Could not fetch HLS playlist")
             }
         if (text.contains("#EXT-X-STREAM-INF")) {
-            mediaUrl = extractHighestVariantUrl(mediaUrl, text)
-                ?: throw IOException("Could not resolve HLS master playlist")
+            val master =
+                extractHighestHlsVariant(mediaUrl, text)
+                    ?: throw IOException("Could not resolve HLS master playlist")
+            mediaUrl = master.first
+            derivedAudioUrl = master.second
             text =
                 withRetries {
                     fetchText(mediaUrl, referer, userAgent, sessionCookieManager, allowGlobalCookieFallback)
@@ -1284,7 +1304,7 @@ class MediaDownloadManager(
                 }
             }
         }
-        return targetFile.length()
+        return HlsTrackDownload(targetFile.length(), derivedAudioUrl)
     }
 
     /** Extrapolates a manifest's total size from the segments finished so far. */
@@ -1472,45 +1492,20 @@ class MediaDownloadManager(
             val buffer = ByteBuffer.allocate(maxBufSize)
             val bufferInfo = MediaCodec.BufferInfo()
 
-            // Write video & audio samples interleaved by presentation timestamp for universal playback
+            // Video and audio samples are interleaved by presentation timestamp. HLS segments are
+            // concatenated into one raw stream and many servers restart each segment's MPEG-TS
+            // timestamps at zero; MediaMuxer rejects a backward timestamp, so each track is
+            // rebased on discontinuity (the reference engine's FFmpeg "-c copy" does the same).
             val videoDstBySrc = trackMap.filter { it.first === videoExtractor }.associate { it.second to it.third }
+            val pumps = mutableListOf(MuxPump(videoExtractor, videoDstBySrc))
             if (audioExtractor != null) {
                 val audioDstBySrc = trackMap.filter { it.first === audioExtractor }.associate { it.second to it.third }
-                while (true) {
-                    val vTrack = videoExtractor.sampleTrackIndex
-                    val aTrack = audioExtractor.sampleTrackIndex
-                    if (vTrack < 0 && aTrack < 0) break
-
-                    val useVideo =
-                        when {
-                            vTrack < 0 -> false
-                            aTrack < 0 -> true
-                            else -> videoExtractor.sampleTime <= audioExtractor.sampleTime
-                        }
-                    val activeExtractor = if (useVideo) videoExtractor else audioExtractor
-                    val activeTrack = if (useVideo) vTrack else aTrack
-                    val dstTrack = if (useVideo) videoDstBySrc[activeTrack] else audioDstBySrc[activeTrack]
-
-                    if (dstTrack == null) {
-                        activeExtractor.advance()
-                        continue
-                    }
-                    buffer.clear()
-                    val size = activeExtractor.readSampleData(buffer, 0)
-                    if (size < 0) {
-                        activeExtractor.advance()
-                        continue
-                    }
-                    bufferInfo.offset = 0
-                    bufferInfo.size = size
-                    bufferInfo.presentationTimeUs = activeExtractor.sampleTime.coerceAtLeast(0L)
-                    @Suppress("WrongConstant")
-                    bufferInfo.flags = activeExtractor.sampleFlags
-                    muxer.writeSampleData(dstTrack, buffer, bufferInfo)
-                    activeExtractor.advance()
-                }
-            } else {
-                pumpExtractorToMuxer(videoExtractor, videoDstBySrc, muxer, buffer, bufferInfo)
+                pumps.add(MuxPump(audioExtractor, audioDstBySrc))
+            }
+            while (true) {
+                val active = pumps.filter { it.hasSample() }.minByOrNull { it.currentTimeUs } ?: break
+                active.writeCurrent(muxer, buffer, bufferInfo)
+                active.advance()
             }
 
             muxer.stop()
@@ -1524,31 +1519,71 @@ class MediaDownloadManager(
         }
     }
 
-    private fun pumpExtractorToMuxer(
-        extractor: MediaExtractor,
-        dstBySrc: Map<Int, Int>,
-        muxer: MediaMuxer,
-        buffer: ByteBuffer,
-        info: MediaCodec.BufferInfo,
+    /**
+     * Reads one extractor's selected tracks in timestamp order. A timestamp that goes backward
+     * on one track (segment boundary reset) is shifted after the last written sample of that
+     * track, so the muxer always receives a monotonic timeline.
+     */
+    private class MuxPump(
+        private val extractor: MediaExtractor,
+        private val dstBySrc: Map<Int, Int>,
     ) {
-        while (true) {
-            val sampleTrack = extractor.sampleTrackIndex
-            if (sampleTrack < 0) break
-            val dstTrack = dstBySrc[sampleTrack]
-            if (dstTrack == null) {
-                extractor.advance()
-                continue
+        private val offsets = mutableMapOf<Int, Long>()
+        private val lastRawUs = mutableMapOf<Int, Long>()
+        private val lastOutUs = mutableMapOf<Int, Long>()
+        private var sourceTrack = -1
+        var currentTimeUs: Long = Long.MAX_VALUE
+            private set
+
+        init {
+            advance()
+        }
+
+        fun hasSample(): Boolean = sourceTrack >= 0
+
+        fun advance() {
+            while (true) {
+                val track = extractor.sampleTrackIndex
+                if (track < 0) {
+                    sourceTrack = -1
+                    currentTimeUs = Long.MAX_VALUE
+                    return
+                }
+                if (track !in dstBySrc) {
+                    extractor.advance()
+                    continue
+                }
+                val raw = extractor.sampleTime.coerceAtLeast(0L)
+                val previousRaw = lastRawUs[track]
+                val previousOut = lastOutUs[track]
+                if (previousRaw != null && previousOut != null && raw < previousRaw) {
+                    val rebased = previousOut + TIMESTAMP_GAP_US
+                    offsets[track] = rebased - raw
+                }
+                lastRawUs[track] = raw
+                val shifted = raw + (offsets[track] ?: 0L)
+                lastOutUs[track] = shifted
+                sourceTrack = track
+                currentTimeUs = shifted
+                return
             }
+        }
+
+        fun writeCurrent(
+            muxer: MediaMuxer,
+            buffer: ByteBuffer,
+            info: MediaCodec.BufferInfo,
+        ) {
+            val dstTrack = dstBySrc[sourceTrack] ?: return
             buffer.clear()
             val size = extractor.readSampleData(buffer, 0)
-            if (size < 0) break
+            if (size < 0) return
             info.offset = 0
             info.size = size
-            info.presentationTimeUs = extractor.sampleTime.coerceAtLeast(0L)
+            info.presentationTimeUs = currentTimeUs
             @Suppress("WrongConstant")
             info.flags = extractor.sampleFlags
             muxer.writeSampleData(dstTrack, buffer, info)
-            extractor.advance()
         }
     }
 
@@ -1972,17 +2007,37 @@ class MediaDownloadManager(
 
     /**
      * Picks the best HLS variant: highest resolution first, then highest bandwidth, so a
-     * high-bitrate low-resolution rendition never wins over real HD.
+     * high-bitrate low-resolution rendition never wins over real HD. The returned pair is
+     * (variant URL, paired audio rendition URL). A master playlist that keeps video and
+     * audio in separate renditions (#EXT-X-MEDIA:TYPE=AUDIO) yields the audio URL of the
+     * selected variant's AUDIO group, or "" when the variant already carries its sound.
      */
-    private fun extractHighestVariantUrl(
+    private fun extractHighestHlsVariant(
         masterUrl: String,
         text: String,
-    ): String? {
+    ): Pair<String, String>? {
         val base = Uri.parse(masterUrl)
         val lines = text.lines().map { it.trim() }
+        val audioGroups = mutableMapOf<String, String>()
+        lines.forEach { line ->
+            if (line.startsWith("#EXT-X-MEDIA:") && line.contains("TYPE=AUDIO", ignoreCase = true)) {
+                val attrs = line.removePrefix("#EXT-X-MEDIA:")
+                val groupId = Regex("GROUP-ID=\"([^\"]+)\"").find(attrs)?.groupValues?.getOrNull(1)
+                val uri = Regex("URI=\"([^\"]+)\"").find(attrs)?.groupValues?.getOrNull(1)
+                if (!groupId.isNullOrBlank() && !uri.isNullOrBlank()) {
+                    val resolved = resolveUrl(base, uri)
+                    if (attrs.contains("DEFAULT=YES", ignoreCase = true)) {
+                        audioGroups[groupId] = resolved
+                    } else {
+                        audioGroups.putIfAbsent(groupId, resolved)
+                    }
+                }
+            }
+        }
         var bestHeight = -1
         var bestBw = -1L
         var bestUrl: String? = null
+        var bestAudio = ""
         var i = 0
         while (i < lines.size) {
             if (lines[i].startsWith("#EXT-X-STREAM-INF:")) {
@@ -1997,13 +2052,15 @@ class MediaDownloadManager(
                     bestHeight = height
                     bestBw = bw
                     bestUrl = resolveUrl(base, lines[j])
+                    val audioGroup = Regex("AUDIO=\"([^\"]+)\"").find(attrs)?.groupValues?.getOrNull(1)
+                    bestAudio = audioGroup?.let { audioGroups[it] }.orEmpty()
                 }
                 i = j
             } else {
                 i++
             }
         }
-        return bestUrl
+        return bestUrl?.let { it to bestAudio }
     }
 
     private fun resolveUrl(
@@ -2190,5 +2247,7 @@ class MediaDownloadManager(
         const val MAX_KEY_BYTES = 4L * 1024L
         const val HTTP_PARTIAL_CONTENT = 206
         const val HTTP_FORBIDDEN = 403
+        const val TIMESTAMP_GAP_US = 1_000L
+        val AUDIO_CONTAINER_EXTENSIONS = setOf("m4a", "mp3", "aac", "opus", "ogg", "oga", "flac", "wav")
     }
 }
