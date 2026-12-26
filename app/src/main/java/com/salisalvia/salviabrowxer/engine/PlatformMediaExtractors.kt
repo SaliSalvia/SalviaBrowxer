@@ -94,6 +94,13 @@ object PlatformMediaExtractors {
 
     private val okRuVideoPathRegex = Regex("^/(?:video|live)/(\\d+)(?:[/?#].*)?$")
 
+    // --- Music sites ---
+
+    private val bandcampPathRegex = Regex("^/(?:track|album)/[^/]+/?$")
+    private val soundCloudAssetRegex = Regex("src=\"(https://a-v2\\.sndcdn\\.com/assets/[^\"]+\\.js)\"")
+    private val soundCloudClientIdRegex = Regex("client_id\\s*[:=]\\s*\"?([A-Za-z0-9]{32})")
+    private const val MAX_SOUNDCLOUD_ASSETS = 3
+
     // Watch pages whose players expose setVideoUrl*/playerConfig/mediaDefinitions inline.
     private val inlinePlayerHosts =
         setOf(
@@ -117,7 +124,7 @@ object PlatformMediaExtractors {
             matchPinterestPin(url) != null || matchTwitchPage(url) != null || matchImgurUrl(url) != null ||
             matchStreamable(url) != null || matchVkVideo(url) != null || matchOkRuVideo(url) != null ||
             matchEporner(url) || matchPornhub(url) || bilibiliTvApiUrl(url) != null || matchFc2(url) != null ||
-            matchInlinePlayerPage(url)
+            matchInlinePlayerPage(url) || matchBandcamp(url) != null
 
     /** Returns the Aparat video hash of a watch or embed page, or null. */
     internal fun matchAparatVideo(url: String): String? {
@@ -208,6 +215,7 @@ object PlatformMediaExtractors {
             matchVimeoVideo(pageUrl)?.let { return@runCatching extractVimeo(pageUrl, it, fetchText) }
             matchFacebookVideo(pageUrl)?.let { return@runCatching extractFacebook(pageUrl, fetchText) }
             matchSoundCloudTrack(pageUrl)?.let { return@runCatching extractSoundCloud(pageUrl, fetchText) }
+            matchBandcamp(pageUrl)?.let { return@runCatching extractBandcamp(pageUrl, fetchText) }
             matchPinterestPin(pageUrl)?.let { return@runCatching extractPinterest(pageUrl, fetchText) }
             matchTwitchPage(pageUrl)?.let { return@runCatching extractTwitch(pageUrl, fetchText) }
             matchImgurUrl(pageUrl)?.let { return@runCatching extractImgur(pageUrl, fetchText) }
@@ -769,6 +777,92 @@ object PlatformMediaExtractors {
             isHls = true,
         )
 
+    private fun audioQuality(
+        label: String,
+        url: String,
+        mimeTypeOverride: String = "",
+    ): MediaQualityOption {
+        val format =
+            audioFormatForUrl(url).ifBlank {
+                if (mimeTypeOverride.contains("mp4")) "M4A" else "MP3"
+            }
+        return MediaQualityOption(
+            label = label,
+            resolutionHeight = 0,
+            url = url,
+            format = format,
+            mimeType = mimeTypeOverride.ifBlank { audioMimeTypeForFormat(format) },
+        )
+    }
+
+    /** Audio container per URL path extension; empty when the URL does not name an audio file. */
+    internal fun audioFormatForUrl(url: String): String {
+        val path = url.substringBefore('?').substringBefore('#').lowercase()
+        return when {
+            path.endsWith(".mp3") -> "MP3"
+            path.endsWith(".m4a") || path.endsWith(".m4b") -> "M4A"
+            path.endsWith(".aac") -> "AAC"
+            path.endsWith(".ogg") || path.endsWith(".oga") -> "OGG"
+            path.endsWith(".opus") -> "OPUS"
+            path.endsWith(".wav") -> "WAV"
+            path.endsWith(".flac") -> "FLAC"
+            path.endsWith(".weba") -> "WEBA"
+            else -> ""
+        }
+    }
+
+    internal fun audioMimeTypeForFormat(format: String): String =
+        when (format.uppercase()) {
+            "M4A", "MP4" -> "audio/mp4"
+            "AAC" -> "audio/aac"
+            "OGG", "OPUS" -> "audio/ogg"
+            "WAV" -> "audio/wav"
+            "FLAC" -> "audio/flac"
+            "WEBA" -> "audio/webm"
+            else -> "audio/mpeg"
+        }
+
+    private fun normalizeProtocolRelative(value: String?): String? {
+        val trimmed = value?.trim().orEmpty()
+        return when {
+            trimmed.startsWith("//") -> "https:$trimmed"
+            trimmed.isNotEmpty() -> trimmed
+            else -> null
+        }
+    }
+
+    /** Adds a generic candidate, classifying audio containers separately from video. */
+    private fun addGenericQuality(
+        qualities: LinkedHashMap<String, MediaQualityOption>,
+        url: String,
+    ) {
+        if (qualities.size >= MAX_GENERIC_QUALITIES) return
+        val lower = url.lowercase()
+        val audioFormat = audioFormatForUrl(url)
+        when {
+            lower.contains(".m3u8") -> {
+                val option = hlsQuality(url, 0)
+                val audioHint = lower.contains("audio")
+                qualities.putIfAbsent(
+                    url,
+                    if (audioHint) option.copy(label = "Audio (HLS -> M4A)", mimeType = "audio/mp4") else option,
+                )
+            }
+
+            lower.contains(".mpd") -> {
+                qualities.putIfAbsent(url, videoQuality("DASH", 0, url))
+            }
+
+            audioFormat.isNotBlank() -> {
+                qualities.putIfAbsent(url, audioQuality("Audio ($audioFormat)", url))
+            }
+
+            else -> {
+                qualities.putIfAbsent(url, videoQuality("Original (MP4)", 0, url))
+            }
+        }
+    }
+
     private fun queryParam(
         uri: URI,
         name: String,
@@ -1291,7 +1385,124 @@ object PlatformMediaExtractors {
         fetchText: suspend (String) -> String?,
     ): PlatformExtraction? {
         val html = fetchText(pageUrl)?.capped() ?: return null
-        return parseSoundCloudPage(html)
+        val base = parseSoundCloudPage(html)
+        val resolvedStreams = resolveSoundCloudStreams(html, fetchText)
+        if (resolvedStreams.isEmpty()) return base
+        val qualities = LinkedHashMap<String, MediaQualityOption>()
+        resolvedStreams.forEach { url ->
+            val format = audioFormatForUrl(url).ifBlank { "MP3" }
+            qualities.putIfAbsent(url, audioQuality("Audio Stream ($format)", url))
+        }
+        base?.qualities?.forEach { option -> qualities.putIfAbsent(option.url, option) }
+        val first = qualities.values.first()
+        return PlatformExtraction(
+            title = base?.title?.takeIf { it.isNotBlank() && it != "SoundCloud Track" } ?: "SoundCloud Track",
+            primaryUrl = first.url,
+            thumbnailUrl = base?.thumbnailUrl.orEmpty().ifBlank { metaContent(html, "og:image").orEmpty() },
+            durationSeconds = base?.durationSeconds ?: 0.0,
+            isAudioOnly = true,
+            confidenceScore = 90,
+            qualities = qualities.values.toList(),
+        )
+    }
+
+    /**
+     * Resolves public SoundCloud progressive streams from the page's `__sc_hydration` payload:
+     * the sound's progressive transcoding URL is called with the site's public client_id and
+     * answers with the signed stream location. Fails closed (empty list) when any step is
+     * missing; the page-level parser remains the fallback.
+     */
+    private suspend fun resolveSoundCloudStreams(
+        html: String,
+        fetchText: suspend (String) -> String?,
+    ): List<String> {
+        val track = soundCloudHydrationSound(html) ?: return emptyList()
+        val transcodings = track.optJSONObject("media")?.optJSONArray("transcodings") ?: return emptyList()
+        val progressiveUrls = mutableListOf<String>()
+        for (i in 0 until transcodings.length()) {
+            val entry = transcodings.optJSONObject(i) ?: continue
+            val format = entry.optJSONObject("format") ?: continue
+            if (!format.optString("protocol").equals("progressive", ignoreCase = true)) continue
+            sanitizeMediaUrl(entry.optString("url"))?.let(progressiveUrls::add)
+        }
+        if (progressiveUrls.isEmpty()) return emptyList()
+        val clientId = soundCloudClientId(html, fetchText) ?: return emptyList()
+        val streams = mutableListOf<String>()
+        progressiveUrls.take(2).forEach { url ->
+            val separator = if (url.contains("?")) "&" else "?"
+            val payload = fetchText("$url${separator}client_id=$clientId") ?: return@forEach
+            val json = runCatching { JSONObject(payload) }.getOrNull() ?: return@forEach
+            sanitizeMediaUrl(json.optString("url"))?.let(streams::add)
+        }
+        return streams
+    }
+
+    private fun soundCloudHydrationSound(html: String): JSONObject? {
+        val anchor = html.indexOf("__sc_hydration")
+        if (anchor < 0) return null
+        val open = html.indexOf('[', anchor)
+        if (open < 0) return null
+        val array = parseJsonArrayAt(html, open) ?: return null
+        var first: JSONObject? = null
+        for (i in 0 until array.length()) {
+            val entry = array.optJSONObject(i) ?: continue
+            if (first == null) first = entry
+            if (entry.optString("hydratable").equals("sound", ignoreCase = true)) {
+                entry.optJSONObject("data")?.let { return it }
+            }
+        }
+        return first?.optJSONObject("data")
+    }
+
+    private fun parseJsonArrayAt(html: String, open: Int): JSONArray? {
+        var depth = 0
+        var inString = false
+        var escaped = false
+        for (i in open until minOf(html.length, open + 2_000_000)) {
+            val c = html[i]
+            if (escaped) {
+                escaped = false
+                continue
+            }
+            when {
+                inString && c == '\\' -> {
+                    escaped = true
+                }
+
+                c == '"' -> {
+                    inString = !inString
+                }
+
+                !inString && c == '[' -> {
+                    depth++
+                }
+
+                !inString && c == ']' -> {
+                    depth--
+                    if (depth == 0) return runCatching { JSONArray(html.substring(open, i + 1)) }.getOrNull()
+                }
+            }
+        }
+        return null
+    }
+
+    private suspend fun soundCloudClientId(
+        html: String,
+        fetchText: suspend (String) -> String?,
+    ): String? {
+        soundCloudClientIdRegex.find(html)?.groupValues?.getOrNull(1)?.let { return it }
+        val assets =
+            soundCloudAssetRegex
+                .findAll(html)
+                .map { it.groupValues[1] }
+                .distinct()
+                .take(MAX_SOUNDCLOUD_ASSETS)
+                .toList()
+        for (asset in assets) {
+            val script = fetchText(asset) ?: continue
+            soundCloudClientIdRegex.find(script)?.groupValues?.getOrNull(1)?.let { return it }
+        }
+        return null
     }
 
     internal fun parseSoundCloudPage(html: String): PlatformExtraction? {
@@ -1299,7 +1510,9 @@ object PlatformMediaExtractors {
         // Progressive download / stream URLs embedded in the page.
         val streamUrls = Regex("https?://[^\"'<>\\s]+\\.(?:mp3|m4a|ogg|wav|flac|aac)[^\"'<>\\s]*").findAll(html)
         streamUrls.forEach { m ->
-            sanitizeMediaUrl(m.value)?.let { url -> qualities.putIfAbsent(url, videoQuality("Audio (MP3)", 0, url)) }
+            sanitizeMediaUrl(m.value)?.let { url ->
+                qualities.putIfAbsent(url, audioQuality("Audio (${audioFormatForUrl(url).ifBlank { "MP3" }})", url))
+            }
         }
         // OpenGraph audio.
         val ogAudio = sanitizeMediaUrl(metaContent(html, "og:audio") ?: metaContent(html, "og:audio:secure_url"))
@@ -1318,6 +1531,77 @@ object PlatformMediaExtractors {
             isAudioOnly = true,
             confidenceScore = 78,
             qualities = qualities.values.toList(),
+        )
+    }
+
+    // --- Bandcamp ---
+
+    /** Returns the page path marker when the URL is a Bandcamp track or album page. */
+    internal fun matchBandcamp(url: String): String? {
+        val uri = safeUri(url) ?: return null
+        val host = uri.host?.lowercase() ?: return null
+        if (!hostMatches(host, "bandcamp.com")) return null
+        return uri.rawPath.orEmpty().takeIf { bandcampPathRegex.matches(it) }
+    }
+
+    private suspend fun extractBandcamp(
+        pageUrl: String,
+        fetchText: suspend (String) -> String?,
+    ): PlatformExtraction? {
+        val html = fetchText(pageUrl)?.capped() ?: return null
+        return parseBandcampPage(html)
+    }
+
+    /**
+     * Parses a public Bandcamp track or album page. The `data-tralbum` JSON names each track's
+     * streaming rendition (`mp3-128`), which is the same stream the page player uses.
+     */
+    @Suppress("LongMethod", "CyclomaticComplexMethod", "ReturnCount")
+    internal fun parseBandcampPage(html: String): PlatformExtraction? {
+        val qualities = LinkedHashMap<String, MediaQualityOption>()
+        val rawTralbum =
+            Regex("data-tralbum=\"([^\"]+)\"")
+                .find(html)
+                ?.groupValues
+                ?.getOrNull(1)
+                ?.let(::decodeHtmlEntities)
+        val tracks = rawTralbum?.let { runCatching { JSONObject(it) }.getOrNull() }?.optJSONArray("trackinfo")
+        if (tracks != null) {
+            for (i in 0 until tracks.length()) {
+                if (qualities.size >= MAX_GENERIC_QUALITIES) break
+                val track = tracks.optJSONObject(i) ?: continue
+                val file = track.optJSONObject("file") ?: continue
+                val trackTitle = track.optString("title").trim()
+                val keys = file.keys()
+                while (keys.hasNext()) {
+                    val key = keys.next()
+                    if (!key.startsWith("mp3")) continue
+                    val url = sanitizeMediaUrl(normalizeProtocolRelative(file.optString(key))) ?: continue
+                    val label = if (trackTitle.isNotBlank()) "$trackTitle (MP3)" else "Audio (MP3)"
+                    qualities.putIfAbsent(url, audioQuality(label, url, "audio/mpeg"))
+                }
+            }
+        }
+        if (qualities.isEmpty()) {
+            Regex("\"mp3-128\"\\s*:\\s*\"([^\"]+)\"").findAll(html).forEach { m ->
+                if (qualities.size >= MAX_GENERIC_QUALITIES) return@forEach
+                sanitizeMediaUrl(normalizeProtocolRelative(m.groupValues[1].replace("\\/", "/")))?.let { url ->
+                    qualities.putIfAbsent(url, audioQuality("Audio (MP3)", url, "audio/mpeg"))
+                }
+            }
+        }
+        sanitizeMediaUrl(metaContent(html, "og:audio") ?: metaContent(html, "og:audio:secure_url"))?.let { url ->
+            if (qualities.size < MAX_GENERIC_QUALITIES) qualities.putIfAbsent(url, audioQuality("Audio", url))
+        }
+        if (qualities.isEmpty()) return null
+        val values = qualities.values.toList()
+        return PlatformExtraction(
+            title = metaContent(html, "og:title").orEmpty().ifBlank { "Bandcamp Track" },
+            primaryUrl = values.first().url,
+            thumbnailUrl = metaContent(html, "og:image").orEmpty(),
+            isAudioOnly = true,
+            confidenceScore = 86,
+            qualities = values,
         )
     }
 
@@ -1949,19 +2233,11 @@ object PlatformMediaExtractors {
         pageUrl: String = "",
     ): PlatformExtraction? {
         val qualities = LinkedHashMap<String, MediaQualityOption>()
-        // JSON-LD VideoObject.
+        // JSON-LD VideoObject or AudioObject.
         val contentUrl = jsonLdString(html, "contentUrl")
         sanitizeMediaUrl(contentUrl)?.let { url ->
-            if (qualities.size >= MAX_GENERIC_QUALITIES) return@let
             val isStream = url.contains(".m3u8") || url.contains(".mpd")
-            if (!isStream && !MediaSnifferEngine().isCandidateMediaUrl(url)) return@let
-            if (url.contains(".m3u8")) {
-                qualities.putIfAbsent(url, hlsQuality(url, 0))
-            } else if (url.contains(".mpd")) {
-                qualities.putIfAbsent(url, videoQuality("DASH", 0, url))
-            } else {
-                qualities.putIfAbsent(url, videoQuality("Original (MP4)", 0, url))
-            }
+            if (isStream || MediaSnifferEngine().isCandidateMediaUrl(url)) addGenericQuality(qualities, url)
         }
         // Universal player-config and hydration-JSON scan (jwplayer / Video.js / Flowplayer /
         // Kaltura / __NEXT_DATA__ / initial-state families) — the "almost every website"
@@ -1985,33 +2261,29 @@ object PlatformMediaExtractors {
                     ?: metaContent(html, "twitter:player:stream"),
             )
         ogVideo?.let { url ->
-            if (qualities.size >= MAX_GENERIC_QUALITIES) return@let
             val isStream = url.contains(".m3u8") || url.contains(".mpd")
-            if (!isStream && !MediaSnifferEngine().isCandidateMediaUrl(url)) return@let
-            if (url.contains(".m3u8")) {
-                qualities.putIfAbsent(url, hlsQuality(url, 0))
-            } else if (url.contains(".mpd")) {
-                qualities.putIfAbsent(url, videoQuality("DASH", 0, url))
-            } else {
-                qualities.putIfAbsent(url, videoQuality("Original (MP4)", 0, url))
-            }
+            if (isStream || MediaSnifferEngine().isCandidateMediaUrl(url)) addGenericQuality(qualities, url)
         }
-        // Inline <video>/<source> src via regex (server-rendered only).
-        Regex("<(?:video|source)[^>]+src\\s*=\\s*\"([^\"]+)\"").findAll(html).forEach { m ->
-            val raw = m.groupValues.getOrNull(1)
-            val url = sanitizeMediaUrl(raw)
-            if (url != null && qualities.size < MAX_GENERIC_QUALITIES) {
-                val isStream = url.contains(".m3u8") || url.contains(".mpd")
-                if (isStream || MediaSnifferEngine().isCandidateMediaUrl(url)) {
-                    if (url.contains(".m3u8")) {
-                        qualities.putIfAbsent(url, hlsQuality(url, 0))
-                    } else if (url.contains(".mpd")) {
-                        qualities.putIfAbsent(url, videoQuality("DASH", 0, url))
-                    } else {
-                        qualities.putIfAbsent(url, videoQuality("Original (MP4)", 0, url))
-                    }
-                }
-            }
+        // OpenGraph / Twitter audio, for music pages without a video element.
+        val twitterAudio = metaContent(html, "twitter:player:stream")?.takeIf { audioFormatForUrl(it).isNotBlank() }
+        val ogAudio =
+            sanitizeMediaUrl(
+                metaContent(html, "og:audio:secure_url") ?: metaContent(html, "og:audio") ?: twitterAudio,
+            )
+        ogAudio?.let { url -> addGenericQuality(qualities, url) }
+        // Inline <video>/<audio>/<source> src via regex (server-rendered only).
+        Regex("<(?:video|audio|source)[^>]+src\\s*=\\s*\"([^\"]+)\"").findAll(html).forEach { m ->
+            val url = sanitizeMediaUrl(normalizeProtocolRelative(m.groupValues.getOrNull(1))) ?: return@forEach
+            val isStream = url.contains(".m3u8") || url.contains(".mpd")
+            if (isStream || MediaSnifferEngine().isCandidateMediaUrl(url)) addGenericQuality(qualities, url)
+        }
+        // Inline audio file URLs anywhere in the HTML (track listings, player configs).
+        Regex(
+            "https?://[^\"'<>\\s]+?\\.(?:mp3|m4a|aac|ogg|opus|flac|wav)(?:\\?[^\"'<>\\s]*)?",
+            RegexOption.IGNORE_CASE,
+        ).findAll(html).forEach { m ->
+            if (qualities.size >= MAX_GENERIC_QUALITIES) return@forEach
+            sanitizeMediaUrl(m.value)?.let { url -> addGenericQuality(qualities, url) }
         }
         // Inline HLS/DASH URLs anywhere in the HTML.
         Regex("https?://[^\"'<>\\s]+\\.m3u8[^\"'<>\\s]*").findAll(html).forEach { m ->
@@ -2030,15 +2302,23 @@ object PlatformMediaExtractors {
         if (qualities.isEmpty()) return null
 
         val ogImage = metaContent(html, "og:image")
-        val primary = qualities.values.filter { !it.isHls }.maxByOrNull { it.resolutionHeight } ?: qualities.values.first()
+        val values = qualities.values.toList()
+        val isAudioOnly = values.all { it.mimeType.startsWith("audio/") }
+        val primary =
+            if (isAudioOnly) {
+                values.first()
+            } else {
+                values.filter { !it.isHls }.maxByOrNull { it.resolutionHeight } ?: values.first()
+            }
         val hlsUrl = qualities.keys.firstOrNull { it.contains(".m3u8") }.orEmpty()
         val dashUrl = qualities.keys.firstOrNull { it.contains(".mpd") }.orEmpty()
         return PlatformExtraction(
-            title = metaContent(html, "og:title").orEmpty().ifBlank { "Page Video" },
+            title = metaContent(html, "og:title").orEmpty().ifBlank { if (isAudioOnly) "Page Audio" else "Page Video" },
             primaryUrl = primary.url,
             thumbnailUrl = ogImage.orEmpty(),
-            confidenceScore = 70,
-            qualities = qualities.values.toList(),
+            isAudioOnly = isAudioOnly,
+            confidenceScore = if (isAudioOnly) 76 else 70,
+            qualities = values,
             hlsManifestUrl = hlsUrl,
             dashManifestUrl = dashUrl,
         )
