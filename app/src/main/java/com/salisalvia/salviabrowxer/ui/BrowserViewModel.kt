@@ -49,7 +49,6 @@ import com.salisalvia.salviabrowxer.engine.MediaRequestHeaderPolicy
 import com.salisalvia.salviabrowxer.engine.MediaRequestHeaderStore
 import com.salisalvia.salviabrowxer.engine.MediaSnifferEngine
 import com.salisalvia.salviabrowxer.engine.MseNetworkAttributionPolicy
-import com.salisalvia.salviabrowxer.engine.PlatformMediaExtractors
 import com.salisalvia.salviabrowxer.engine.SearchEngineRegistry
 import com.salisalvia.salviabrowxer.engine.SitePermissionStore
 import com.salisalvia.salviabrowxer.engine.StartupRestorePolicy
@@ -1082,7 +1081,10 @@ class BrowserViewModel(
             }
         }
 
-        if (tab != null && PlatformMediaExtractors.isSupported(url)) {
+        // Automatic page extraction runs for every http(s) page, like the reference engine's
+        // onPageFinished parser: dedicated platform extractors first, then the fail-closed
+        // generic extractor (OpenGraph / JSON-LD / inline players / hydration JSON / audio).
+        if (tab != null && (url.startsWith("http://") || url.startsWith("https://"))) {
             val platformTab = tab
             val platformCacheKey = tabId + "|platform|" + url
             if (pendingProbedUrls.add(platformCacheKey)) {

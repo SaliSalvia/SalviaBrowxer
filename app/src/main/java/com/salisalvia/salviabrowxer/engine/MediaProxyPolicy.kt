@@ -16,7 +16,7 @@ object MediaProxyPolicy {
     private const val CONTROL_CHAR_LIMIT = 0x20
     private const val DELETE_CODE = 0x7f
 
-    private val manifestPattern = Regex("\\.(m3u8|mpd)(?:[?#&]|$)", RegexOption.IGNORE_CASE)
+    private val manifestPattern = Regex("\\.(m3u8|mpd)(?:[?#&/]|$)", RegexOption.IGNORE_CASE)
     private val segmentPattern =
         Regex("\\.(ts|m4s|cmfv|cmfa|aac|vtt|key)(?:[?#&]|$)", RegexOption.IGNORE_CASE)
     private val hopByHopHeaders =
