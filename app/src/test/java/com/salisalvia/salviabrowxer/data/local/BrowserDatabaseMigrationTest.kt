@@ -82,6 +82,10 @@ class BrowserDatabaseMigrationTest {
         assertTrue("manifestAudioRepresentationId", "manifestAudioRepresentationId" in downloads)
         assertTrue(tableExists("media_download_request_contexts"))
         assertTrue(indexExists("media_download_request_contexts", "index_media_download_request_contexts_expiresAt"))
+        assertTrue(indexExists("bookmarks", "index_bookmarks_url"))
+        assertTrue(indexExists("bookmarks", "index_bookmarks_parentId"))
+        assertTrue(indexExists("history", "index_history_url"))
+        assertTrue(indexExists("history", "index_history_visitedAt"))
 
         db
             .query(
@@ -121,6 +125,27 @@ class BrowserDatabaseMigrationTest {
 
         BrowserDatabase.MIGRATION_5_6.migrate(db)
         assertTrue(tableExists("media_download_request_contexts"))
+    }
+
+    @Test
+    fun `migration 8_9 is idempotent and keeps rows intact`() {
+        BrowserDatabase.ALL_MIGRATIONS.forEach { it.migrate(db) }
+        db.execSQL(
+            "INSERT INTO history (title, url, visitedAt) VALUES ('Keep', 'https://keep.example.com', 1700000000000)",
+        )
+
+        // A retried upgrade path must not fail: the migration uses IF NOT EXISTS, and a
+        // second run must not lose the row written between the two attempts.
+        BrowserDatabase.MIGRATION_8_9.migrate(db)
+
+        assertTrue(indexExists("bookmarks", "index_bookmarks_url"))
+        assertTrue(indexExists("bookmarks", "index_bookmarks_parentId"))
+        assertTrue(indexExists("history", "index_history_url"))
+        assertTrue(indexExists("history", "index_history_visitedAt"))
+        db.query("SELECT COUNT(*) FROM history WHERE url = 'https://keep.example.com'").use { cursor ->
+            assertTrue(cursor.moveToFirst())
+            assertEquals("rows survive a repeated 8->9 migration", 1, cursor.getInt(0))
+        }
     }
 
     @Test

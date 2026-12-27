@@ -99,6 +99,37 @@ class BrowserRepository(
 
     suspend fun removeBookmarkById(id: Long) = bookmarkDao.deleteById(id)
 
+    /**
+     * Adds [url] as a bookmark when it is not stored yet and removes it otherwise, deciding
+     * and writing inside one transaction.
+     *
+     * The star toggle used to read the UI-side `bookmarks` StateFlow first and then add or
+     * remove; that check-then-act lags the Room write by one emission and loses quick
+     * double-toggles. This is the single atomic entry point for that button.
+     *
+     * @return true when the URL ended up added, false when it was removed.
+     */
+    suspend fun toggleBookmarkByUrl(
+        title: String,
+        url: String,
+    ): Boolean =
+        db.withTransaction {
+            val existing = bookmarkDao.findByUrl(url)
+            if (existing == null) {
+                bookmarkDao.insert(
+                    BookmarkEntity(
+                        title = title.ifBlank { url },
+                        url = url,
+                        category = "Bookmarks",
+                    ),
+                )
+                true
+            } else {
+                bookmarkDao.deleteByUrl(url)
+                false
+            }
+        }
+
     suspend fun recordHistory(
         title: String,
         url: String,
