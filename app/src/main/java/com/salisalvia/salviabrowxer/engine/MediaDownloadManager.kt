@@ -20,6 +20,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancelAndJoin
@@ -183,8 +184,10 @@ class MediaDownloadManager(
             job.join()
         } finally {
             // Stop the process-wide IO task when its owning Worker/JobService is cancelled.
+            // NonCancellable: this coroutine is already cancelled, so an unprotected join()
+            // would throw immediately and skip waiting for the transfer's terminal status write.
             if (cancelTransferWhenCallerCancelled && !callerContext.isActive && job.isActive) {
-                job.cancelAndJoin()
+                withContext(NonCancellable) { job.cancelAndJoin() }
             }
         }
         return repository.getDownloadById(downloadId)
@@ -438,8 +441,12 @@ class MediaDownloadManager(
                     sessionCookieManager = sessionCookieManager,
                     allowGlobalCookieFallback = allowGlobalCookieFallback,
                 )
-            val totalBytes = rangeProbe.first
-            var supportsRanges = rangeProbe.second
+            val totalBytes = rangeProbe.totalBytes
+            var supportsRanges = rangeProbe.rangesUsable
+            // Validator (ETag / Last-Modified) seen by the probe; sent as If-Range on every
+            // resumed request so a resource that changed server-side restarts instead of
+            // silently stitching old and new bytes into one corrupt file.
+            val resumeValidator = rangeProbe.validator
             val partCount = if (supportsRanges) DownloadFilePolicy.partCountFor(totalBytes) else 1
 
             if (supportsRanges && partCount > 1) {
@@ -457,6 +464,7 @@ class MediaDownloadManager(
                             mimeType = mimeType,
                             sessionCookieManager = sessionCookieManager,
                             allowGlobalCookieFallback = allowGlobalCookieFallback,
+                            resumeValidator = resumeValidator,
                         )
                         true
                     }.getOrElse { error ->
@@ -485,13 +493,18 @@ class MediaDownloadManager(
                 mimeType = mimeType,
                 sessionCookieManager = sessionCookieManager,
                 allowGlobalCookieFallback = allowGlobalCookieFallback,
+                resumeValidator = resumeValidator,
             )
         } catch (_: CancellationException) {
-            if (pausedIds.remove(downloadId)) {
-                repository.updateDownloadStatus(downloadId, "PAUSED")
-            } else {
-                tempDir.deleteRecursively()
-                repository.updateDownloadStatus(downloadId, "CANCELLED")
+            // NonCancellable: Room suspends are cancellable, and this catch block runs on a
+            // cancelled job; without it the terminal status write can be skipped entirely.
+            withContext(NonCancellable) {
+                if (pausedIds.remove(downloadId)) {
+                    repository.updateDownloadStatus(downloadId, "PAUSED")
+                } else {
+                    tempDir.deleteRecursively()
+                    repository.updateDownloadStatus(downloadId, "CANCELLED")
+                }
             }
         } catch (e: Exception) {
             android.util.Log.w("SalviaDownloads", "Download $downloadId failed: ${e.javaClass.simpleName}: ${e.message?.take(200)}")
@@ -514,11 +527,19 @@ class MediaDownloadManager(
         mimeType: String,
         sessionCookieManager: CookieManager?,
         allowGlobalCookieFallback: Boolean,
+        resumeValidator: String?,
     ) {
         val layout = DownloadFilePolicy.layoutMarker(totalBytes, partCount)
         val marker = File(tempDir, "layout.txt")
         val markerMatches = marker.exists() && runCatching { marker.readText() }.getOrNull() == layout
-        if (!markerMatches) {
+        // Staged parts are only reusable while the remote resource is byte-identical to the
+        // one that produced them. A changed ETag/Last-Modified (or a server that now sends
+        // none where one was recorded) discards them instead of corrupting the output.
+        val validatorFile = File(tempDir, "etag.txt")
+        val storedValidator =
+            runCatching { if (validatorFile.exists()) validatorFile.readText() else null }.getOrNull()
+        val validatorMatches = storedValidator == (resumeValidator ?: "")
+        if (!markerMatches || !validatorMatches) {
             // Never append to part files produced by a different split (older versions used
             // a fixed 4-part layout) — that would silently corrupt the output.
             tempDir
@@ -526,6 +547,7 @@ class MediaDownloadManager(
                 ?.filter { it.name.startsWith("part_") || it.name == "single.bin" }
                 ?.forEach { it.delete() }
             marker.writeText(layout)
+            runCatching { validatorFile.writeText(resumeValidator ?: "") }
         }
 
         val ranges = DownloadFilePolicy.partRanges(totalBytes, partCount)
@@ -552,6 +574,7 @@ class MediaDownloadManager(
                             sessionCookieManager = sessionCookieManager,
                             allowGlobalCookieFallback = allowGlobalCookieFallback,
                             reporter = reporter,
+                            resumeValidator = resumeValidator,
                         )
                     }
                 }.awaitAll()
@@ -589,6 +612,7 @@ class MediaDownloadManager(
         sessionCookieManager: CookieManager?,
         allowGlobalCookieFallback: Boolean,
         reporter: ProgressReporter,
+        resumeValidator: String?,
     ) {
         val expectedPartLength = range.last - range.first + 1L
         withRetries {
@@ -607,8 +631,15 @@ class MediaDownloadManager(
                     .url(url)
                     .header("User-Agent", userAgent)
                     .header("Range", "bytes=$requestStart-${range.last}")
-                    .apply { if (referer.isNotBlank()) header("Referer", referer) }
-                    .build()
+                    .apply {
+                        if (referer.isNotBlank()) header("Referer", referer)
+                        // If-Range: a server whose resource changed answers 200 instead of 206,
+                        // which the code != 206 path treats as non-retryable — the parts are
+                        // wiped and the download restarts instead of mixing byte versions.
+                        if (existingBytes > 0L && !resumeValidator.isNullOrBlank()) {
+                            header("If-Range", resumeValidator)
+                        }
+                    }.build()
 
             executeWithProfileCookies(request, sessionCookieManager, allowGlobalCookieFallback).use { response ->
                 if (response.code != 206) {
@@ -660,9 +691,19 @@ class MediaDownloadManager(
         mimeType: String,
         sessionCookieManager: CookieManager?,
         allowGlobalCookieFallback: Boolean,
+        resumeValidator: String?,
     ) {
         val singleFile = File(tempDir, "single.bin")
         if (!rangesUsable && singleFile.exists()) singleFile.delete()
+        if (rangesUsable) {
+            // Staged bytes are only reusable while the remote resource is byte-identical;
+            // a changed ETag/Last-Modified discards them instead of corrupting the output.
+            val validatorFile = File(tempDir, "etag.txt")
+            val storedValidator =
+                runCatching { if (validatorFile.exists()) validatorFile.readText() else null }.getOrNull()
+            if (storedValidator != (resumeValidator ?: "") && singleFile.exists()) singleFile.delete()
+            runCatching { validatorFile.writeText(resumeValidator ?: "") }
+        }
         val staged = if (singleFile.exists()) singleFile.length() else 0L
         ensureStorageFor(knownTotalBytes, staged)
 
@@ -681,7 +722,12 @@ class MediaDownloadManager(
                     .header("User-Agent", userAgent)
                     .apply {
                         if (referer.isNotBlank()) header("Referer", referer)
-                        if (existingBytes > 0L) header("Range", "bytes=$existingBytes-")
+                        if (existingBytes > 0L) {
+                            header("Range", "bytes=$existingBytes-")
+                            // A changed resource answers 200 instead of 206; the append check
+                            // then rewrites the file from zero instead of stitching versions.
+                            if (!resumeValidator.isNullOrBlank()) header("If-Range", resumeValidator)
+                        }
                     }.build()
 
             expectedTotal =
@@ -811,11 +857,13 @@ class MediaDownloadManager(
             tempDir.deleteRecursively()
             completeDownload(downloadId, fileName, published, finalSize, supportsResume = true)
         } catch (_: CancellationException) {
-            if (pausedIds.remove(downloadId)) {
-                repository.updateDownloadStatus(downloadId, "PAUSED")
-            } else {
-                tempDir.deleteRecursively()
-                repository.updateDownloadStatus(downloadId, "CANCELLED")
+            withContext(NonCancellable) {
+                if (pausedIds.remove(downloadId)) {
+                    repository.updateDownloadStatus(downloadId, "PAUSED")
+                } else {
+                    tempDir.deleteRecursively()
+                    repository.updateDownloadStatus(downloadId, "CANCELLED")
+                }
             }
         } catch (e: Exception) {
             android.util.Log.w("SalviaDownloads", "Download $downloadId failed: ${e.javaClass.simpleName}: ${e.message?.take(200)}")
@@ -915,11 +963,13 @@ class MediaDownloadManager(
             tempDir.deleteRecursively()
             completeDownload(downloadId, fileName, published, bytes, supportsResume)
         } catch (_: CancellationException) {
-            if (pausedIds.remove(downloadId)) {
-                repository.updateDownloadStatus(downloadId, "PAUSED")
-            } else {
-                tempDir.deleteRecursively()
-                repository.updateDownloadStatus(downloadId, "CANCELLED")
+            withContext(NonCancellable) {
+                if (pausedIds.remove(downloadId)) {
+                    repository.updateDownloadStatus(downloadId, "PAUSED")
+                } else {
+                    tempDir.deleteRecursively()
+                    repository.updateDownloadStatus(downloadId, "CANCELLED")
+                }
             }
         } catch (e: Exception) {
             android.util.Log.w("SalviaDownloads", "Download $downloadId failed: ${e.javaClass.simpleName}: ${e.message?.take(200)}")
@@ -964,7 +1014,11 @@ class MediaDownloadManager(
                 urls.add(rep.sidxUrl)
                 ranges.add(0L..(indexRange.first - 1L))
             }
-            var cursor = indexRange.last + 1L + sidx.boxSize + sidx.firstOffset
+            // ISO 14496-12: the anchor of the first referenced subsegment sits `firstOffset`
+            // bytes after the END of the sidx box, which starts at `indexRange.first` — the
+            // previous formula added `boxSize` on top of `indexRange.last + 1` and shifted
+            // every SegmentBase media window past the real data (corrupt output).
+            var cursor = indexRange.first + sidx.boxSize + sidx.firstOffset
             for (entry in sidx.entries) {
                 urls.add(rep.sidxUrl)
                 ranges.add(cursor..(cursor + entry.size - 1L))
@@ -1091,11 +1145,13 @@ class MediaDownloadManager(
             tempDir.deleteRecursively()
             completeDownload(downloadId, fileName, published, len, supportsResume = true)
         } catch (_: CancellationException) {
-            if (pausedIds.remove(downloadId)) {
-                repository.updateDownloadStatus(downloadId, "PAUSED")
-            } else {
-                tempDir.deleteRecursively()
-                repository.updateDownloadStatus(downloadId, "CANCELLED")
+            withContext(NonCancellable) {
+                if (pausedIds.remove(downloadId)) {
+                    repository.updateDownloadStatus(downloadId, "PAUSED")
+                } else {
+                    tempDir.deleteRecursively()
+                    repository.updateDownloadStatus(downloadId, "CANCELLED")
+                }
             }
         } catch (e: Exception) {
             android.util.Log.w("SalviaDownloads", "Download $downloadId failed: ${e.javaClass.simpleName}: ${e.message?.take(200)}")
@@ -1140,7 +1196,11 @@ class MediaDownloadManager(
                 -1L
             } else {
                 estimateHlsTotalFromFirstSegment(
-                    firstSegmentUrl = plan.segments.firstOrNull()?.uri.orEmpty(),
+                    firstSegmentUrl =
+                        plan.segments
+                            .firstOrNull()
+                            ?.uri
+                            .orEmpty(),
                     segmentCount = plan.segments.size,
                     referer = referer,
                     userAgent = userAgent,
@@ -1585,13 +1645,21 @@ class MediaDownloadManager(
         }.getOrDefault(-1L)
     }
 
+    /** Result of [probeRangeSupport]: total size, range support and an If-Range validator. */
+    private data class RangeProbe(
+        val totalBytes: Long,
+        val rangesUsable: Boolean,
+        val validator: String?,
+    )
+
     private fun probeRangeSupport(
         url: String,
         referer: String,
         userAgent: String,
         sessionCookieManager: CookieManager?,
         allowGlobalCookieFallback: Boolean,
-    ): Pair<Long, Boolean> {
+    ): RangeProbe {
+        val noSupport = RangeProbe(-1L, false, null)
         return runCatching {
             val req =
                 Request
@@ -1603,16 +1671,20 @@ class MediaDownloadManager(
                     .apply { if (referer.isNotBlank()) header("Referer", referer) }
                     .build()
             executeWithProfileCookies(req, sessionCookieManager, allowGlobalCookieFallback).use { resp ->
-                if (resp.code != 206) return@use -1L to false
+                if (resp.code != 206) return@use noSupport
                 val parsedRange =
-                    RangeResponseParser.parse(resp.header("Content-Range")) ?: return@use -1L to false
-                if (parsedRange.start != 0L || parsedRange.end != 0L) return@use -1L to false
+                    RangeResponseParser.parse(resp.header("Content-Range")) ?: return@use noSupport
+                if (parsedRange.start != 0L || parsedRange.end != 0L) return@use noSupport
                 val total = parsedRange.totalBytes
-                val bodySize = resp.body?.let { readCapped(it, 1024L).size } ?: return@use -1L to false
-                if (bodySize != 1) return@use -1L to false
-                total to (total > 0L)
+                val bodySize = resp.body?.let { readCapped(it, 1024L).size } ?: return@use noSupport
+                if (bodySize != 1) return@use noSupport
+                // RFC 9110 If-Range validator: prefer the ETag, fall back to Last-Modified.
+                val validator =
+                    resp.header("ETag")?.takeIf { it.isNotBlank() }
+                        ?: resp.header("Last-Modified")?.takeIf { it.isNotBlank() }
+                RangeProbe(total, total > 0L, validator)
             }
-        }.getOrDefault(-1L to false)
+        }.getOrDefault(noSupport)
     }
 
     // --- Transfer infrastructure -------------------------------------------------------------
@@ -2113,8 +2185,7 @@ class MediaDownloadManager(
                 .apply {
                     if (cookie.isNotBlank()) header("Cookie", cookie)
                     if (!hasAcceptLanguage) header("Accept-Language", DownloadIdentityPolicy.ACCEPT_LANGUAGE)
-                }
-                .build()
+                }.build()
         return MediaRequestHeaderExecution.execute(
             client = client,
             baseRequest = requestWithCookies,

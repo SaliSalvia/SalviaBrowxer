@@ -903,7 +903,9 @@ class MediaSnifferEngine {
             // Parse finite DASH manifests with SegmentTemplate, SegmentTimeline, SegmentList,
             // and SegmentBase metadata. DRM/live manifests are rejected before the legacy path.
             val parsedDash = runCatching { DashManifestParser.parse(xml, mpdUrl) }.getOrNull()
-            if (parsedDash?.unsupported == "DRM") {
+            if (parsedDash?.unsupported != null) {
+                // DRM and LIVE (dynamic) MPDs are both unsupported downstream; offering them
+                // would queue a download that always fails. Drop them here instead.
                 return@runCatching emptyList()
             }
             if (parsedDash != null && parsedDash.unsupported == null) {
