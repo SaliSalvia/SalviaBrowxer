@@ -145,7 +145,9 @@ object DashManifestParser {
         periodSeconds: Double?,
         merged: LinkedHashMap<String, DashRepresentation>,
     ) {
-        for (set in childElements(period, "AdaptationSet")) {
+        // The synthetic fallback id must be unique per AdaptationSet: reusing "rep$index"
+        // merged a video-set rep and an audio-set rep into one corrupt mixed representation.
+        for ((setIndex, set) in childElements(period, "AdaptationSet").withIndex()) {
             val setBase = applyBaseUrl(periodBase, set)
             val setMime = (attr(set, "mimeType") ?: "").lowercase()
             val setType = (attr(set, "contentType") ?: "").lowercase()
@@ -165,7 +167,9 @@ object DashManifestParser {
                 val isAudio = mime.startsWith("audio") || setType == "audio"
                 if (!isVideo && !isAudio) continue
 
-                val id = attr(rep, "id") ?: "rep$index"
+                // "s{set}rep{index}": per-AdaptationSet fallback that still merges the same
+                // representation across periods (same set position, same rep position).
+                val id = attr(rep, "id") ?: "s${setIndex}rep$index"
                 val bandwidth = attr(rep, "bandwidth")?.toLongOrNull() ?: 0L
                 val codecs = attr(rep, "codecs") ?: attr(set, "codecs") ?: ""
                 val repBase = applyBaseUrl(setBase, rep)

@@ -30,7 +30,10 @@ object SidxParser {
      * (i.e. the bytes requested via indexRange, or a buffer positioned at the box start).
      */
     fun parse(bytes: ByteArray): SidxInfo? {
-        if (bytes.size < 8 + 24) return null
+        // Minimum header is 32 bytes (version 0) / 40 bytes (version 1); each referenced
+        // subsegment adds 12 more. The old 32-byte guard let a truncated v1 header through
+        // and threw a runtime BufferUnderflowException instead of returning null.
+        if (bytes.size < 40) return null
         val buf = ByteBuffer.wrap(bytes)
         val boxSize = buf.int.toLong() and 0xFFFFFFFFL
         val type = ByteArray(4).also { buf.get(it) }
@@ -57,6 +60,7 @@ object SidxParser {
         buf.short // reserved
         val referenceCount = buf.short.toInt() and 0xFFFF
         if (referenceCount <= 0 || referenceCount > 100_000) return null
+        if (buf.remaining() / 12L < referenceCount) return null
 
         val entries = ArrayList<SidxEntry>(referenceCount)
         var cursor = 0L
