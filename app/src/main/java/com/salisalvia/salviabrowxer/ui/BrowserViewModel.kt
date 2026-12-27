@@ -550,18 +550,21 @@ class BrowserViewModel(
 
         // The whole list replacement is one CAS update: WebView IO threads may be bumping
         // per-tab counters through updateTab{} while this runs on the Main dispatcher.
+        // MutableStateFlow.update{} returns Unit, so the filtered list is captured inside the
+        // lambda; if CAS contention re-runs the lambda, the last captured write wins.
         var freshTab: BrowserTab? = null
-        val remaining =
-            _tabs.update { list ->
-                val next = list.filterNot { it.id == tabId }
-                if (next.isEmpty()) {
-                    val fresh = BrowserTab(title = s().startPageTitle, isStartPage = true, isIncognito = false)
-                    freshTab = fresh
-                    listOf(fresh)
-                } else {
-                    next
-                }
+        var remaining: List<BrowserTab> = emptyList()
+        _tabs.update { list ->
+            val next = list.filterNot { it.id == tabId }
+            remaining = next
+            if (next.isEmpty()) {
+                val fresh = BrowserTab(title = s().startPageTitle, isStartPage = true, isIncognito = false)
+                freshTab = fresh
+                listOf(fresh)
+            } else {
+                next
             }
+        }
         val fresh = freshTab
         if (fresh != null) {
             _activeTabId.value = fresh.id
@@ -645,19 +648,21 @@ class BrowserViewModel(
             synchronized(tabMruOrder) { tabMruOrder.remove(id) }
             pendingProbedUrls.removeIf { it.startsWith("$id|") }
         }
-        // CAS list replacement, same discipline as closeTab.
+        // CAS list replacement, same discipline as closeTab: MutableStateFlow.update{}
+        // returns Unit, so the filtered list is captured inside the lambda.
         var freshTab: BrowserTab? = null
-        val normalTabs =
-            _tabs.update { list ->
-                val next = list.filterNot { it.isIncognito }
-                if (next.isEmpty()) {
-                    val fresh = BrowserTab(title = s().startPageTitle, isStartPage = true, isIncognito = false)
-                    freshTab = fresh
-                    listOf(fresh)
-                } else {
-                    next
-                }
+        var normalTabs: List<BrowserTab> = emptyList()
+        _tabs.update { list ->
+            val next = list.filterNot { it.isIncognito }
+            normalTabs = next
+            if (next.isEmpty()) {
+                val fresh = BrowserTab(title = s().startPageTitle, isStartPage = true, isIncognito = false)
+                freshTab = fresh
+                listOf(fresh)
+            } else {
+                next
             }
+        }
         val fresh = freshTab
         if (fresh != null) {
             _activeTabId.value = fresh.id
