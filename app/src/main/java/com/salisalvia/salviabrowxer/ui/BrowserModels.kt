@@ -68,6 +68,20 @@ data class DetectedMedia(
     val platformLabel: String = "Web",
     val mimeType: String = "",
     val detectedAt: Long = System.currentTimeMillis(),
+    /**
+     * InShot-parity playback evidence (see [DomSnifferScriptV2] in the engine package).
+     * The element the user is actively watching outranks every static size/quality signal,
+     * which is how the reference engine picks the page's main video.
+     */
+    val isPlaying: Boolean = false,
+    /** Total seconds of this element the user has actually watched so far. */
+    val playedSeconds: Double = 0.0,
+    /** A muted playing element is usually an autoplay preview, not the main video. */
+    val isMuted: Boolean = false,
+    /** Fraction (0..1) of the element currently visible inside the viewport. */
+    val viewportIntersectionRatio: Double = 0.0,
+    /** Distance in px from the element center to the viewport center (0 = dead center). */
+    val viewportCenterOffsetPx: Long = 0L,
 ) {
     val downloadableQualities: List<MediaQualityOption>
         get() =
@@ -79,6 +93,14 @@ data class DetectedMedia(
 
     val isDownloadable: Boolean
         get() = downloadableQualities.isNotEmpty()
+
+    /** Strong "the user is watching THIS one" evidence: unmuted, playing, in the viewport. */
+    val isActivelyWatched: Boolean
+        get() =
+            isPlaying &&
+                !isMuted &&
+                !isAudioOnly &&
+                viewportIntersectionRatio > 0.0
 }
 
 data class ConsoleLogEntry(

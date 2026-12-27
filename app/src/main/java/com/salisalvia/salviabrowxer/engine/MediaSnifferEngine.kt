@@ -477,6 +477,11 @@ class MediaSnifferEngine {
             val isVisible = obj.optBoolean("visible", false)
             val isAudio = obj.optBoolean("isAudio", false)
             val isAdClass = obj.optBoolean("isAdElement", false)
+            val isPlaying = obj.optBoolean("isPlaying", false)
+            val playedSeconds = obj.optDouble("playedSeconds", 0.0)
+            val isMuted = obj.optBoolean("isMuted", false)
+            val intersectionRatio = obj.optDouble("intersectionRatio", 0.0)
+            val viewportCenterOffset = obj.optLong("viewportCenterOffsetPx", 0L)
             val poster = obj.optString("poster", "")
             val titleHint = obj.optString("title", "").ifBlank { pageTitle }
             val declaredSource =
@@ -576,6 +581,8 @@ class MediaSnifferEngine {
             }
             if (height >= 720) score += 25
             if (isAudio) score -= 40
+            if (isPlaying) score += 120
+            if (playedSeconds >= 30.0) score += 20
             if (qualityList.isEmpty()) score = 0
 
             val platform = MediaPlatformDetector.detect(pageUrl, src)
@@ -603,6 +610,11 @@ class MediaSnifferEngine {
                     height = height,
                     domAreaPx = domArea,
                     priorityScore = score,
+                    isPlaying = isPlaying,
+                    playedSeconds = playedSeconds,
+                    isMuted = isMuted,
+                    viewportIntersectionRatio = intersectionRatio,
+                    viewportCenterOffsetPx = viewportCenterOffset,
                     isAudioOnly = isAudio,
                     qualities = qualityList.distinctBy { it.url }.sortedByDescending { it.resolutionHeight },
                     detectionSource = detectionSource,
@@ -682,6 +694,19 @@ class MediaSnifferEngine {
                     width = maxOf(current.width, incoming.width),
                     height = maxOf(current.height, incoming.height),
                     domAreaPx = maxOf(current.domAreaPx, incoming.domAreaPx),
+                    isPlaying = current.isPlaying || incoming.isPlaying,
+                    playedSeconds = maxOf(current.playedSeconds, incoming.playedSeconds),
+                    isMuted = if (incoming.isPlaying) incoming.isMuted else current.isMuted,
+                    viewportIntersectionRatio = maxOf(
+                        current.viewportIntersectionRatio,
+                        incoming.viewportIntersectionRatio,
+                    ),
+                    viewportCenterOffsetPx =
+                        if (incoming.isPlaying) {
+                            incoming.viewportCenterOffsetPx
+                        } else {
+                            current.viewportCenterOffsetPx
+                        },
                     priorityScore = maxOf(current.priorityScore, incoming.priorityScore),
                     qualities = mergedQualities,
                     detectionSource = strongerEvidence.detectionSource,
@@ -1478,194 +1503,5 @@ class MediaSnifferEngine {
         })();
         """.trimIndent()
 
-    fun domSnifferScript(): String =
-        """
-        (function() {
-            function scanMedia() {
-                try {
-                    if (document.hidden) return;
-                    const list = [];
-                    const adRegex = /(ad[-_]?break|preroll|midroll|vast|vmap|doubleclick|imasdk|sponsored|ad-showing)/i;
-                    const pageTitle = document.title || '';
-
-                    document.querySelectorAll('video, audio').forEach((el, elementIndex) => {
-                        const isAudio = el.tagName.toLowerCase() === 'audio';
-                        const rect = el.getBoundingClientRect();
-                        const area = Math.round(rect.width * rect.height);
-                        const visible = rect.width >= 120 && rect.height >= 90 && el.offsetParent !== null;
-                        const classText = (el.className || '') + ' ' + (el.id || '') + ' ' + ((el.parentElement && el.parentElement.className) || '');
-                        const isAdEl = adRegex.test(classText);
-
-                        const sources = [];
-                        const dataSrc = el.getAttribute('data-src') || el.getAttribute('data-mp4') || el.getAttribute('data-hls') || '';
-                        if (el.currentSrc) {
-                            sources.push({ url: el.currentSrc, height: el.videoHeight || 0, label: '' });
-                        }
-                        if (el.src && el.src !== el.currentSrc) {
-                            sources.push({ url: el.src, height: el.videoHeight || 0, label: '' });
-                        }
-                        if (dataSrc && dataSrc !== el.currentSrc && dataSrc !== el.src) {
-                            sources.push({ url: dataSrc, height: el.videoHeight || 0, label: '' });
-                        }
-                        el.querySelectorAll('source').forEach(s => {
-                            const sUrl = s.src || s.getAttribute('data-src') || '';
-                            if (sUrl) {
-                                const h = parseInt(s.getAttribute('res') || s.getAttribute('size') || '0', 10) || (el.videoHeight || 0);
-                                const lbl = s.getAttribute('label') || '';
-                                sources.push({ url: sUrl, height: h, label: lbl });
-                            }
-                        });
-
-                        const primary = (sources[0] && sources[0].url) || '';
-                        const isLive = el.duration === Infinity ||
-                            (typeof MediaStream !== 'undefined' && el.srcObject instanceof MediaStream);
-                        if (!primary && !isLive) return;
-                        const sourceReference = primary ||
-                            ('mediastream:' + window.location.origin + window.location.pathname +
-                                '/__salvia_media_element_' + elementIndex);
-
-                        list.push({
-                            src: sourceReference,
-                            sources: sources,
-                            source: 'HTML5_ELEMENT',
-                            isLive: isLive,
-                            duration: isFinite(el.duration) ? el.duration : 0,
-                            width: el.videoWidth || Math.round(rect.width),
-                            height: el.videoHeight || Math.round(rect.height),
-                            area: area,
-                            visible: visible,
-                            isAudio: isAudio,
-                            isAdElement: isAdEl,
-                            poster: el.poster || '',
-                            title: pageTitle
-                        });
-                    });
-
-                    // JSON-LD VideoObject extraction
-                    document.querySelectorAll('script[type="application/ld+json"]').forEach(sc => {
-                        try {
-                            const data = JSON.parse(sc.textContent || '{}');
-                            const items = Array.isArray(data) ? data : [data];
-                            items.forEach(item => {
-                                if (item && item['@type'] === 'VideoObject' && item.contentUrl) {
-                                    list.push({
-                                        src: item.contentUrl,
-                                        sources: [{ url: item.contentUrl, height: 720, label: 'VideoObject' }],
-                                        source: 'JSON_LD',
-                                        duration: 0,
-                                        width: 1280,
-                                        height: 720,
-                                        area: 220000,
-                                        visible: true,
-                                        isAudio: false,
-                                        isAdElement: false,
-                                        poster: item.thumbnailUrl || '',
-                                        title: item.name || pageTitle
-                                    });
-                                }
-                            });
-                        } catch(e) {}
-                    });
-
-                    // OpenGraph / Twitter video fallback
-                    const ogVideo = document.querySelector('meta[property="og:video"], meta[property="og:video:url"], meta[property="og:video:secure_url"], meta[name="twitter:player:stream"]');
-                    const ogImage = document.querySelector('meta[property="og:image"]');
-                    if (ogVideo && ogVideo.content && !list.some(i => i.src === ogVideo.content)) {
-                        list.push({
-                            src: ogVideo.content,
-                            sources: [{ url: ogVideo.content, height: 720, label: 'OG Video' }],
-                            source: 'OPEN_GRAPH',
-                            duration: 0,
-                            width: 1280,
-                            height: 720,
-                            area: 200000,
-                            visible: true,
-                            isAudio: false,
-                            isAdElement: false,
-                            poster: ogImage ? ogImage.content : '',
-                            title: pageTitle
-                        });
-                    }
-
-                    if (list.length > 0 && mediaBridge()) {
-                        mediaBridge().onMediaFound(JSON.stringify(list));
-                    }
-                    scanInlineSources(false);
-                } catch (err) {}
-            }
-
-            // Universal inline-source scan: the page's own HTML — including inline player
-            // configs (jwplayer/Video.js/Flowplayer) and hydration JSON (__NEXT_DATA__ and
-            // friends) — frequently carries the real media URLs even when no <video> element
-            // exposes them. Reported URLs flow through the same verified native probe as
-            // every other hooked URL (MIME check / manifest expansion), never straight into
-            // the download list.
-            window.__salviaInlineSeen = window.__salviaInlineSeen || {};
-            var inlineSeen = window.__salviaInlineSeen;
-            var lastInlineScan = 0;
-            function scanInlineSources(force) {
-                try {
-                    var now = Date.now();
-                    if (!force && now - lastInlineScan < 15000) return;
-                    lastInlineScan = now;
-                    if (!mediaBridge()) return;
-                    var html = '';
-                    try { html = document.documentElement.outerHTML || ''; } catch (e) { return; }
-                    if (!html || html.length < 24) return;
-                    if (html.length > 2500000) html = html.slice(0, 2500000);
-                    var re = /https?:\/\/[^\s"'<>]+?\.(?:m3u8|mpd|mp4|m4v|webm)(?:\?[^\s"'<>]+)?/gi;
-                    var matches = html.match(re);
-                    if (!matches || matches.length === 0) return;
-                    var reported = 0;
-                    var adRx = /(doubleclick|googlesyndication|imasdk|vast|vmap|preroll|midroll|bumper|adserver|ad-break|sponsored)/i;
-                    for (var i = 0; i < matches.length && reported < 8; i++) {
-                        var clean = matches[i].replace(/\\u002[fF]/g, '/').replace(/\\u0026/g, '&').replace(/\\\//g, '/');
-                        if (inlineSeen[clean] || adRx.test(clean)) continue;
-                        if (!/^https?:\/\//i.test(clean)) continue;
-                        inlineSeen[clean] = 1;
-                        try { mediaBridge().onHookedUrl(clean, document.title || ''); reported++; } catch (e) {}
-                    }
-                } catch (e) {}
-            }
-
-            window.__salviaScanMediaNow = scanMedia;
-            scanMedia();
-
-            if (window.__navaMediaSnifferInstalled) return;
-            window.__navaMediaSnifferInstalled = true;
-
-            document.addEventListener('play', scanMedia, true);
-            document.addEventListener('loadedmetadata', scanMedia, true);
-            document.addEventListener('play', function() { scanInlineSources(true); }, true);
-            if (window.MutationObserver && document.documentElement) {
-                var timer = null;
-                var mo = new MutationObserver(function(mutations) {
-                    for (var i = 0; i < mutations.length; i++) {
-                        if (mutations[i].addedNodes && mutations[i].addedNodes.length > 0) {
-                            clearTimeout(timer);
-                            timer = setTimeout(scanMedia, 500);
-                            break;
-                        }
-                    }
-                });
-                mo.observe(document.documentElement, { childList: true, subtree: true });
-            }
-            // Adaptive polling instead of a fixed forever-interval: rescans back off from 4.5s
-            // to 30s while nothing changes, reset on playback, and stop while the page is hidden
-            // or in the back/forward cache.
-            var idleDelay = 4500;
-            function scheduleScan() {
-                clearTimeout(window.__salviaScanTimer);
-                window.__salviaScanTimer = setTimeout(function() {
-                    scanMedia();
-                    idleDelay = Math.min(Math.round(idleDelay * 1.5), 30000);
-                    scheduleScan();
-                }, idleDelay);
-            }
-            document.addEventListener('play', function() { idleDelay = 4500; scheduleScan(); }, true);
-            window.addEventListener('pagehide', function() { clearTimeout(window.__salviaScanTimer); });
-            window.addEventListener('pageshow', function() { idleDelay = 4500; scheduleScan(); });
-            scheduleScan();
-        })();
-        """.trimIndent()
+    fun domSnifferScript(): String = DomSnifferScriptV2.script()
 }

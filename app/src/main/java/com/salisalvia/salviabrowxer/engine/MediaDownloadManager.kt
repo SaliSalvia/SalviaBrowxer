@@ -333,16 +333,37 @@ class MediaDownloadManager(
                         when {
                             isHls -> {
                                 manifestDownloadSlots.withPermit {
-                                    downloadHlsStream(
-                                        downloadId,
-                                        fileName,
-                                        url,
-                                        audioUrl,
-                                        referer,
-                                        userAgent,
-                                        sessionCookieManager,
-                                        allowGlobalCookieFallback,
-                                    )
+                                    val isLiveStream =
+                                        LiveHlsRecorder.isLivePlaylist(
+                                            playlistUrl = url,
+                                            referer = referer,
+                                            userAgent = userAgent,
+                                            sessionCookieManager = sessionCookieManager,
+                                            allowGlobalCookieFallback = allowGlobalCookieFallback,
+                                        )
+                                    if (isLiveStream) {
+                                        recordLiveHlsStream(
+                                            downloadId,
+                                            fileName,
+                                            url,
+                                            audioUrl,
+                                            referer,
+                                            userAgent,
+                                            sessionCookieManager,
+                                            allowGlobalCookieFallback,
+                                        )
+                                    } else {
+                                        downloadHlsStream(
+                                            downloadId,
+                                            fileName,
+                                            url,
+                                            audioUrl,
+                                            referer,
+                                            userAgent,
+                                            sessionCookieManager,
+                                            allowGlobalCookieFallback,
+                                        )
+                                    }
                                 }
                             }
 
@@ -823,6 +844,83 @@ class MediaDownloadManager(
             repository.updateDownloadStatus(downloadId, "FAILED")
         } finally {
             // activeJobs is cleared by the central Job completion handler.
+        }
+    }
+
+
+    /**
+     * Live-HLS recording path (InShot parity): the playlist never ends, so the window is
+     * followed until the broadcaster stops (or the safety limit); then the same
+     * remux + publish pipeline as VOD finishes the file.
+     */
+    private suspend fun recordLiveHlsStream(
+        downloadId: Long,
+        fileName: String,
+        playlistUrl: String,
+        audioPlaylistUrl: String,
+        referer: String,
+        userAgent: String,
+        sessionCookieManager: CookieManager?,
+        allowGlobalCookieFallback: Boolean,
+    ) {
+        val tempDir = chunkDir(downloadId).apply { if (!exists()) mkdirs() }
+        try {
+            repository.updateDownloadProgress(downloadId, 0L, -1L, 0L, "DOWNLOADING", supportsResume = true)
+
+            val rawVideoFile = File(tempDir, "live_video.raw")
+            val written =
+                LiveHlsRecorder.record(
+                    playlistUrl = playlistUrl,
+                    targetRawFile = rawVideoFile,
+                    stagingDir = tempDir,
+                    referer = referer,
+                    userAgent = userAgent,
+                    sessionCookieManager = sessionCookieManager,
+                    allowGlobalCookieFallback = allowGlobalCookieFallback,
+                ) { downloaded, _ ->
+                    repository.updateDownloadProgress(
+                        downloadId,
+                        downloaded,
+                        -1L,
+                        0L,
+                        "DOWNLOADING",
+                        supportsResume = true,
+                    )
+                }
+            if (written <= 0L) {
+                repository.updateDownloadStatus(downloadId, "FAILED")
+                return
+            }
+
+            val mp4FileName = fileName.substringBeforeLast('.') + ".mp4"
+            val remuxedTempMp4 = File(tempDir, "muxed_output.mp4")
+            val remuxed = remuxToMp4(rawVideoFile, null, remuxedTempMp4) &&
+                remuxedTempMp4.exists() && remuxedTempMp4.length() > 0L
+            // When remux is impossible (rare codecs), the untouched MPEG-TS stream is kept
+            // with an honest .ts name/MIME instead of being mislabeled as MP4.
+            val outputName = if (remuxed) mp4FileName else DownloadFilePolicy.withExtension(fileName, "ts")
+            val published =
+                if (remuxed) {
+                    publishFromFile(remuxedTempMp4, outputName, "video/mp4")
+                } else {
+                    publishFromFile(rawVideoFile, outputName, "video/mp2t")
+                }
+            val finalSize = if (remuxed) remuxedTempMp4.length() else written
+            tempDir.deleteRecursively()
+            completeDownload(downloadId, fileName, published, finalSize, supportsResume = true)
+        } catch (_: CancellationException) {
+            if (pausedIds.remove(downloadId)) {
+                repository.updateDownloadStatus(downloadId, "PAUSED")
+            } else {
+                tempDir.deleteRecursively()
+                repository.updateDownloadStatus(downloadId, "CANCELLED")
+            }
+        } catch (e: Exception) {
+            android.util.Log.w(
+                "SalviaDownloads",
+                "Live download $downloadId failed: ${e.javaClass.simpleName}: ${e.message?.take(200)}",
+            )
+            repository.updateDownloadStatus(downloadId, "FAILED")
         }
     }
 
@@ -1428,6 +1526,8 @@ class MediaDownloadManager(
         audioInput: File?,
         outputMp4: File,
     ): Boolean {
+        // InShot-grade native remux when FFmpegKit is linked; silent fallback otherwise.
+        if (TurboMuxer.remux(videoInput, audioInput, outputMp4)) return true
         var muxer: MediaMuxer? = null
         val videoExtractor = MediaExtractor()
         val audioExtractor = if (audioInput != null && audioInput.exists()) MediaExtractor() else null
