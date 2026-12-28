@@ -42,7 +42,15 @@ class DownloadUidtJobService : JobService() {
         setNotification(
             params,
             DownloadNotificationHelper.notificationId(downloadId),
-            DownloadNotificationHelper.build(applicationContext, downloadId, fileName),
+            // A resumed live capture must show Stop & Save from the very first frame, so the
+            // scheduler passes the persisted live flag through job extras instead of waiting
+            // for the first Room-driven refresh.
+            DownloadNotificationHelper.build(
+                applicationContext,
+                downloadId,
+                fileName,
+                params.extras.getBoolean(EXTRA_IS_LIVE, false),
+            ),
             JOB_END_NOTIFICATION_POLICY_REMOVE,
         )
 
@@ -129,5 +137,6 @@ class DownloadUidtJobService : JobService() {
     companion object {
         const val EXTRA_DOWNLOAD_ID = "salvia_uidt_download_id"
         const val EXTRA_FILE_NAME = "salvia_uidt_file_name"
+        const val EXTRA_IS_LIVE = "salvia_uidt_is_live"
     }
 }

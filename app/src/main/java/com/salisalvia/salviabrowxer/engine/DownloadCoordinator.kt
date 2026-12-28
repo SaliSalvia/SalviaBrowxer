@@ -269,6 +269,7 @@ class DownloadCoordinator(
             PersistableBundle().apply {
                 putLong(DownloadUidtJobService.EXTRA_DOWNLOAD_ID, download.id)
                 putString(DownloadUidtJobService.EXTRA_FILE_NAME, download.fileName)
+                putBoolean(DownloadUidtJobService.EXTRA_IS_LIVE, download.isLiveStream)
             }
         val builder =
             JobInfo
