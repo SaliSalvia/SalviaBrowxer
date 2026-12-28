@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <baseline version="1.0">
     <file name="src/main/java/com/salisalvia/salviabrowxer/data/local/BrowserDatabase.kt">
-        <error line="121" column="21" source="standard:property-naming" />
+        <error line="145" column="21" source="standard:property-naming" />
     </file>
     <file name="src/main/java/com/salisalvia/salviabrowxer/engine/DownloadIdentityPolicy.kt">
         <error line="21" column="39" source="standard:chain-method-continuation" />

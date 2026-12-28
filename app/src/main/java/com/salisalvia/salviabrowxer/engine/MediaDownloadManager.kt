@@ -20,6 +20,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancelAndJoin
@@ -39,7 +40,6 @@ import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.IOException
 import java.io.OutputStream
-import java.net.ProtocolException
 import java.nio.ByteBuffer
 import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
@@ -57,6 +57,8 @@ class MediaDownloadManager(
 ) {
     private val activeJobs = ConcurrentHashMap<Long, Job>()
     private val pausedIds = ConcurrentHashMap.newKeySet<Long>()
+    private val liveRecordingIds = ConcurrentHashMap.newKeySet<Long>()
+    private val finalizeRequestedIds = ConcurrentHashMap.newKeySet<Long>()
     private val manifestDownloadSlots = Semaphore(DownloadFilePolicy.MAX_CONCURRENT_MANIFEST_DOWNLOADS)
 
     private val client =
@@ -159,6 +161,7 @@ class MediaDownloadManager(
 
         // A fresh explicit resume must not inherit an old scheduler-stop marker.
         pausedIds.remove(downloadId)
+        finalizeRequestedIds.remove(downloadId)
 
         val job =
             launchJobForEntity(
@@ -183,8 +186,10 @@ class MediaDownloadManager(
             job.join()
         } finally {
             // Stop the process-wide IO task when its owning Worker/JobService is cancelled.
+            // NonCancellable: this coroutine is already cancelled, so an unprotected join()
+            // would throw immediately and skip waiting for the transfer's terminal status write.
             if (cancelTransferWhenCallerCancelled && !callerContext.isActive && job.isActive) {
-                job.cancelAndJoin()
+                withContext(NonCancellable) { job.cancelAndJoin() }
             }
         }
         return repository.getDownloadById(downloadId)
@@ -195,7 +200,13 @@ class MediaDownloadManager(
         // Explicit user pause/cancel always wins over a concurrent scheduler stop.
         if (before.status in setOf("PAUSED", "CANCELLED", "COMPLETED", "FAILED")) return
 
-        pausedIds.add(downloadId)
+        if (liveRecordingIds.contains(downloadId)) {
+            // System stop of a live recording publishes the captured segments instead of
+            // resuming later; the queued-retry path only handles VOD transfers.
+            finalizeRequestedIds.add(downloadId)
+        } else {
+            pausedIds.add(downloadId)
+        }
         activeJobs[downloadId]?.cancelAndJoin()
         val after = repository.getDownloadById(downloadId) ?: return
         if (after.status !in setOf("CANCELLED", "COMPLETED", "FAILED")) {
@@ -206,12 +217,14 @@ class MediaDownloadManager(
     fun isDownloadExecuting(downloadId: Long): Boolean = activeJobs[downloadId]?.isActive == true
 
     suspend fun pauseDownloadAndWait(download: DownloadEntity) {
+        finalizeRequestedIds.remove(download.id)
         pausedIds.add(download.id)
         activeJobs[download.id]?.cancelAndJoin()
         repository.updateDownloadStatus(download.id, "PAUSED")
     }
 
     suspend fun cancelDownloadAndWait(download: DownloadEntity) {
+        finalizeRequestedIds.remove(download.id)
         pausedIds.remove(download.id)
         activeJobs[download.id]?.cancelAndJoin()
         chunkDir(download.id).deleteRecursively()
@@ -220,6 +233,7 @@ class MediaDownloadManager(
     }
 
     fun pauseDownload(download: DownloadEntity) {
+        finalizeRequestedIds.remove(download.id)
         pausedIds.add(download.id)
         activeJobs.remove(download.id)?.cancel()
         scope.launch(Dispatchers.IO) {
@@ -235,6 +249,7 @@ class MediaDownloadManager(
         requestHeaderContextOverride: Map<String, Map<String, String>> = emptyMap(),
     ) {
         pausedIds.remove(download.id)
+        finalizeRequestedIds.remove(download.id)
         scope.launch(Dispatchers.IO) {
             launchJobForEntity(
                 downloadId = download.id,
@@ -280,7 +295,23 @@ class MediaDownloadManager(
         // A new private session started during cleanup keeps its own queue entries.
     }
 
+    /**
+     * Stops a live recording and publishes everything captured so far (distinct from cancel,
+     * which discards the staging data). Works both while recording and from a paused state.
+     */
+    suspend fun stopAndSaveLiveRecording(downloadId: Long) {
+        val job = activeJobs[downloadId]
+        if (job != null && job.isActive) {
+            pausedIds.remove(downloadId)
+            finalizeRequestedIds.add(downloadId)
+            job.cancelAndJoin()
+        } else {
+            finalizePersistedLiveCapture(downloadId)
+        }
+    }
+
     fun cancelDownload(download: DownloadEntity) {
+        finalizeRequestedIds.remove(download.id)
         pausedIds.remove(download.id)
         activeJobs.remove(download.id)?.cancel()
         chunkDir(download.id).deleteRecursively()
@@ -333,15 +364,18 @@ class MediaDownloadManager(
                         when {
                             isHls -> {
                                 manifestDownloadSlots.withPermit {
-                                    downloadHlsStream(
-                                        downloadId,
-                                        fileName,
-                                        url,
-                                        audioUrl,
-                                        referer,
-                                        userAgent,
-                                        sessionCookieManager,
-                                        allowGlobalCookieFallback,
+                                    routeHlsDownload(
+                                        LiveDownloadSpec(
+                                            downloadId = downloadId,
+                                            fileName = fileName,
+                                            playlistUrl = url,
+                                            audioPlaylistUrl = audioUrl,
+                                            referer = referer,
+                                            userAgent = userAgent,
+                                            sessionCookieManager = sessionCookieManager,
+                                            allowGlobalCookieFallback = allowGlobalCookieFallback,
+                                            route = null,
+                                        ),
                                     )
                                 }
                             }
@@ -438,25 +472,34 @@ class MediaDownloadManager(
                     sessionCookieManager = sessionCookieManager,
                     allowGlobalCookieFallback = allowGlobalCookieFallback,
                 )
-            val totalBytes = rangeProbe.first
-            var supportsRanges = rangeProbe.second
+            val totalBytes = rangeProbe.totalBytes
+            var supportsRanges = rangeProbe.rangesUsable
+            // Validator (ETag / Last-Modified) seen by the probe; sent as If-Range on every
+            // resumed request so a resource that changed server-side restarts instead of
+            // silently stitching old and new bytes into one corrupt file.
+            val resumeValidator = rangeProbe.validator
             val partCount = if (supportsRanges) DownloadFilePolicy.partCountFor(totalBytes) else 1
+            val spec =
+                TransferSpec(
+                    downloadId = downloadId,
+                    fileName = fileName,
+                    url = url,
+                    referer = referer,
+                    userAgent = userAgent,
+                    mimeType = mimeType,
+                    sessionCookieManager = sessionCookieManager,
+                    allowGlobalCookieFallback = allowGlobalCookieFallback,
+                )
 
             if (supportsRanges && partCount > 1) {
                 val completed =
                     runCatching {
                         downloadInParallelParts(
-                            downloadId = downloadId,
-                            fileName = fileName,
-                            url = url,
+                            spec = spec,
                             totalBytes = totalBytes,
                             partCount = partCount,
                             tempDir = tempDir,
-                            referer = referer,
-                            userAgent = userAgent,
-                            mimeType = mimeType,
-                            sessionCookieManager = sessionCookieManager,
-                            allowGlobalCookieFallback = allowGlobalCookieFallback,
+                            resumeValidator = resumeValidator,
                         )
                         true
                     }.getOrElse { error ->
@@ -474,24 +517,22 @@ class MediaDownloadManager(
             }
 
             downloadSingleStream(
-                downloadId = downloadId,
-                fileName = fileName,
-                url = url,
+                spec = spec,
                 knownTotalBytes = totalBytes,
                 rangesUsable = supportsRanges,
                 tempDir = tempDir,
-                referer = referer,
-                userAgent = userAgent,
-                mimeType = mimeType,
-                sessionCookieManager = sessionCookieManager,
-                allowGlobalCookieFallback = allowGlobalCookieFallback,
+                resumeValidator = resumeValidator,
             )
         } catch (_: CancellationException) {
-            if (pausedIds.remove(downloadId)) {
-                repository.updateDownloadStatus(downloadId, "PAUSED")
-            } else {
-                tempDir.deleteRecursively()
-                repository.updateDownloadStatus(downloadId, "CANCELLED")
+            // NonCancellable: Room suspends are cancellable, and this catch block runs on a
+            // cancelled job; without it the terminal status write can be skipped entirely.
+            withContext(NonCancellable) {
+                if (pausedIds.remove(downloadId)) {
+                    repository.updateDownloadStatus(downloadId, "PAUSED")
+                } else {
+                    tempDir.deleteRecursively()
+                    repository.updateDownloadStatus(downloadId, "CANCELLED")
+                }
             }
         } catch (e: Exception) {
             android.util.Log.w("SalviaDownloads", "Download $downloadId failed: ${e.javaClass.simpleName}: ${e.message?.take(200)}")
@@ -502,32 +543,143 @@ class MediaDownloadManager(
         }
     }
 
+    /** Immutable request context shared by the direct-transfer helpers. */
+    private data class TransferSpec(
+        val downloadId: Long,
+        val fileName: String,
+        val url: String,
+        val referer: String,
+        val userAgent: String,
+        val mimeType: String,
+        val sessionCookieManager: CookieManager?,
+        val allowGlobalCookieFallback: Boolean,
+    )
+
+    /** One byte-range part of a parallel transfer. */
+    private data class RangePart(
+        val range: LongRange,
+        val partFile: File,
+        val totalBytes: Long,
+    )
+
+    /**
+     * Reusable staged parts are only valid while the remote resource is byte-identical to the
+     * one that produced them. A changed ETag/Last-Modified (or a server that now sends none
+     * where one was recorded) clears the staged data instead of corrupting the output.
+     */
+    private fun discardStalePartsIfNeeded(
+        tempDir: File,
+        layout: String,
+        resumeValidator: String?,
+    ) {
+        val marker = File(tempDir, "layout.txt")
+        val markerMatches = marker.exists() && runCatching { marker.readText() }.getOrNull() == layout
+        val validatorFile = File(tempDir, "etag.txt")
+        val storedValidator =
+            runCatching { if (validatorFile.exists()) validatorFile.readText() else null }.getOrNull()
+        if (markerMatches && storedValidator == (resumeValidator ?: "")) return
+        // Never append to part files produced by a different split (older versions used a
+        // fixed 4-part layout) — that would silently corrupt the output.
+        tempDir
+            .listFiles()
+            ?.filter { it.name.startsWith("part_") || it.name == "single.bin" }
+            ?.forEach { it.delete() }
+        marker.writeText(layout)
+        runCatching { validatorFile.writeText(resumeValidator ?: "") }
+    }
+
+    private fun parallelRangeRequest(
+        spec: TransferSpec,
+        requestStart: Long,
+        part: RangePart,
+        existingBytes: Long,
+        resumeValidator: String?,
+    ): Request =
+        Request
+            .Builder()
+            .url(spec.url)
+            .header("User-Agent", spec.userAgent)
+            .header("Range", "bytes=$requestStart-${part.range.last}")
+            .apply {
+                if (spec.referer.isNotBlank()) header("Referer", spec.referer)
+                // If-Range: a server whose resource changed answers 200 instead of 206,
+                // which the validation below treats as non-retryable — the parts are
+                // wiped and the download restarts instead of mixing byte versions.
+                if (existingBytes > 0L && !resumeValidator.isNullOrBlank()) {
+                    header("If-Range", resumeValidator)
+                }
+            }.build()
+
+    /** Returns the exception describing an unusable range response, or null when it is valid. */
+    private suspend fun rangeResponseError(
+        response: okhttp3.Response,
+        requestStart: Long,
+        part: RangePart,
+        existingBytes: Long,
+        reporter: ProgressReporter,
+    ): IOException? {
+        val rangeMatch =
+            if (response.code == 206) {
+                RangeResponseParser.parse(response.header("Content-Range"))
+            } else {
+                null
+            }
+        return when {
+            response.code != 206 && existingBytes > 0L && DownloadFilePolicy.isGoneResumeError(response.code) -> {
+                // Signed URL for the half-downloaded part expired: start this part over.
+                reporter.add(-existingBytes)
+                part.partFile.delete()
+                IOException("Partial range part expired (HTTP ${response.code}); restarting")
+            }
+
+            response.code != 206 && response.isSuccessful -> {
+                NonRetryableDownloadException("Range request was not honored (HTTP ${response.code})")
+            }
+
+            response.code != 206 -> {
+                HttpStatusException(response.code)
+            }
+
+            rangeMatch == null -> {
+                NonRetryableDownloadException("Missing or invalid Content-Range")
+            }
+
+            rangeMatch.start != requestStart ||
+                rangeMatch.end != part.range.last ||
+                rangeMatch.totalBytes != part.totalBytes -> {
+                NonRetryableDownloadException("Unexpected Content-Range")
+            }
+
+            else -> {
+                null
+            }
+        }
+    }
+
+    private suspend fun writeRangeBody(
+        response: okhttp3.Response,
+        part: RangePart,
+        existingBytes: Long,
+        reporter: ProgressReporter,
+    ) {
+        val input = response.body?.byteStream() ?: throw IOException("Empty range response body")
+        FileOutputStream(part.partFile, existingBytes > 0L).use { output ->
+            input.use { stream -> copyWithProgress(stream, output, reporter) }
+        }
+    }
+
     private suspend fun downloadInParallelParts(
-        downloadId: Long,
-        fileName: String,
-        url: String,
+        spec: TransferSpec,
         totalBytes: Long,
         partCount: Int,
         tempDir: File,
-        referer: String,
-        userAgent: String,
-        mimeType: String,
-        sessionCookieManager: CookieManager?,
-        allowGlobalCookieFallback: Boolean,
+        resumeValidator: String?,
     ) {
-        val layout = DownloadFilePolicy.layoutMarker(totalBytes, partCount)
-        val marker = File(tempDir, "layout.txt")
-        val markerMatches = marker.exists() && runCatching { marker.readText() }.getOrNull() == layout
-        if (!markerMatches) {
-            // Never append to part files produced by a different split (older versions used
-            // a fixed 4-part layout) — that would silently corrupt the output.
-            tempDir
-                .listFiles()
-                ?.filter { it.name.startsWith("part_") || it.name == "single.bin" }
-                ?.forEach { it.delete() }
-            marker.writeText(layout)
-        }
-
+        discardStalePartsIfNeeded(
+            tempDir = tempDir,
+            layout = DownloadFilePolicy.layoutMarker(totalBytes, partCount),
+            resumeValidator = resumeValidator,
+        )
         val ranges = DownloadFilePolicy.partRanges(totalBytes, partCount)
         val partFiles = ranges.indices.map { index -> File(tempDir, "part_$index.bin") }
         partFiles.forEachIndexed { index, part ->
@@ -537,22 +689,13 @@ class MediaDownloadManager(
         val staged = partFiles.sumOf { if (it.exists()) it.length() else 0L }
         ensureStorageFor(totalBytes, staged)
 
-        val reporter = ProgressReporter(downloadId, staged, totalBytes, supportsResume = true)
+        val reporter = ProgressReporter(spec.downloadId, staged, totalBytes, supportsResume = true)
+        val parts = ranges.mapIndexed { index, range -> RangePart(range, partFiles[index], totalBytes) }
         coroutineScope {
-            ranges
-                .mapIndexed { index, range ->
+            parts
+                .map { part ->
                     async(Dispatchers.IO) {
-                        downloadRangePart(
-                            url = url,
-                            range = range,
-                            partFile = partFiles[index],
-                            totalBytes = totalBytes,
-                            referer = referer,
-                            userAgent = userAgent,
-                            sessionCookieManager = sessionCookieManager,
-                            allowGlobalCookieFallback = allowGlobalCookieFallback,
-                            reporter = reporter,
-                        )
+                        downloadRangePart(spec, part, reporter, resumeValidator)
                     }
                 }.awaitAll()
         }
@@ -561,9 +704,17 @@ class MediaDownloadManager(
         if (assembledBytes != totalBytes) {
             throw IOException("Incomplete download: $assembledBytes of $totalBytes bytes")
         }
+        publishCompletedParts(spec, tempDir, partFiles, totalBytes)
+    }
 
+    private suspend fun publishCompletedParts(
+        spec: TransferSpec,
+        tempDir: File,
+        partFiles: List<File>,
+        totalBytes: Long,
+    ) {
         val published =
-            publishFile(fileName, mimeType) { output ->
+            publishFile(spec.fileName, spec.mimeType) { output ->
                 val buffer = ByteArray(64 * 1024)
                 partFiles.forEach { part ->
                     FileInputStream(part).use { input ->
@@ -576,69 +727,37 @@ class MediaDownloadManager(
                 }
             }
         tempDir.deleteRecursively()
-        completeDownload(downloadId, fileName, published, totalBytes, supportsResume = true)
+        completeDownload(spec.downloadId, spec.fileName, published, totalBytes, supportsResume = true)
     }
 
     private suspend fun downloadRangePart(
-        url: String,
-        range: LongRange,
-        partFile: File,
-        totalBytes: Long,
-        referer: String,
-        userAgent: String,
-        sessionCookieManager: CookieManager?,
-        allowGlobalCookieFallback: Boolean,
+        spec: TransferSpec,
+        part: RangePart,
         reporter: ProgressReporter,
+        resumeValidator: String?,
     ) {
-        val expectedPartLength = range.last - range.first + 1L
+        val expectedPartLength = part.range.last - part.range.first + 1L
         withRetries {
-            var existingBytes = if (partFile.exists()) partFile.length() else 0L
+            var existingBytes = if (part.partFile.exists()) part.partFile.length() else 0L
             if (existingBytes > expectedPartLength) {
                 reporter.add(-existingBytes)
-                partFile.delete()
+                part.partFile.delete()
                 existingBytes = 0L
             }
             if (existingBytes == expectedPartLength) return@withRetries
 
-            val requestStart = range.first + existingBytes
-            val request =
-                Request
-                    .Builder()
-                    .url(url)
-                    .header("User-Agent", userAgent)
-                    .header("Range", "bytes=$requestStart-${range.last}")
-                    .apply { if (referer.isNotBlank()) header("Referer", referer) }
-                    .build()
-
-            executeWithProfileCookies(request, sessionCookieManager, allowGlobalCookieFallback).use { response ->
-                if (response.code != 206) {
-                    if (existingBytes > 0L && DownloadFilePolicy.isGoneResumeError(response.code)) {
-                        // Signed URL for the half-downloaded part expired: start this part over.
-                        reporter.add(-existingBytes)
-                        partFile.delete()
-                        throw IOException("Partial range part expired (HTTP ${response.code}); restarting")
-                    }
-                    if (response.isSuccessful) {
-                        throw NonRetryableDownloadException("Range request was not honored (HTTP ${response.code})")
-                    }
-                    throw HttpStatusException(response.code)
-                }
-                val rangeMatch =
-                    RangeResponseParser.parse(response.header("Content-Range"))
-                        ?: throw NonRetryableDownloadException("Missing or invalid Content-Range")
-                if (rangeMatch.start != requestStart ||
-                    rangeMatch.end != range.last ||
-                    rangeMatch.totalBytes != totalBytes
-                ) {
-                    throw NonRetryableDownloadException("Unexpected Content-Range")
-                }
-                val input = response.body?.byteStream() ?: throw IOException("Empty range response body")
-                FileOutputStream(partFile, existingBytes > 0L).use { output ->
-                    input.use { stream -> copyWithProgress(stream, output, reporter) }
-                }
+            val requestStart = part.range.first + existingBytes
+            val request = parallelRangeRequest(spec, requestStart, part, existingBytes, resumeValidator)
+            executeWithProfileCookies(
+                request,
+                spec.sessionCookieManager,
+                spec.allowGlobalCookieFallback,
+            ).use { response ->
+                rangeResponseError(response, requestStart, part, existingBytes, reporter)?.let { throw it }
+                writeRangeBody(response, part, existingBytes, reporter)
             }
-            if (partFile.length() != expectedPartLength) {
-                throw IOException("Incomplete range part: ${partFile.length()} of $expectedPartLength bytes")
+            if (part.partFile.length() != expectedPartLength) {
+                throw IOException("Incomplete range part: ${part.partFile.length()} of $expectedPartLength bytes")
             }
         }
     }
@@ -649,24 +768,27 @@ class MediaDownloadManager(
      */
     @Suppress("LongMethod", "CyclomaticComplexMethod", "ThrowsCount")
     private suspend fun downloadSingleStream(
-        downloadId: Long,
-        fileName: String,
-        url: String,
+        spec: TransferSpec,
         knownTotalBytes: Long,
         rangesUsable: Boolean,
         tempDir: File,
-        referer: String,
-        userAgent: String,
-        mimeType: String,
-        sessionCookieManager: CookieManager?,
-        allowGlobalCookieFallback: Boolean,
+        resumeValidator: String?,
     ) {
         val singleFile = File(tempDir, "single.bin")
         if (!rangesUsable && singleFile.exists()) singleFile.delete()
+        if (rangesUsable) {
+            // Staged bytes are only reusable while the remote resource is byte-identical;
+            // a changed ETag/Last-Modified discards them instead of corrupting the output.
+            val validatorFile = File(tempDir, "etag.txt")
+            val storedValidator =
+                runCatching { if (validatorFile.exists()) validatorFile.readText() else null }.getOrNull()
+            if (storedValidator != (resumeValidator ?: "") && singleFile.exists()) singleFile.delete()
+            runCatching { validatorFile.writeText(resumeValidator ?: "") }
+        }
         val staged = if (singleFile.exists()) singleFile.length() else 0L
         ensureStorageFor(knownTotalBytes, staged)
 
-        val reporter = ProgressReporter(downloadId, staged, knownTotalBytes, supportsResume = rangesUsable)
+        val reporter = ProgressReporter(spec.downloadId, staged, knownTotalBytes, supportsResume = rangesUsable)
         var expectedTotal = knownTotalBytes
         withRetries {
             val existingBytes = if (rangesUsable && singleFile.exists()) singleFile.length() else 0L
@@ -677,15 +799,24 @@ class MediaDownloadManager(
             val request =
                 Request
                     .Builder()
-                    .url(url)
-                    .header("User-Agent", userAgent)
+                    .url(spec.url)
+                    .header("User-Agent", spec.userAgent)
                     .apply {
-                        if (referer.isNotBlank()) header("Referer", referer)
-                        if (existingBytes > 0L) header("Range", "bytes=$existingBytes-")
+                        if (spec.referer.isNotBlank()) header("Referer", spec.referer)
+                        if (existingBytes > 0L) {
+                            header("Range", "bytes=$existingBytes-")
+                            // A changed resource answers 200 instead of 206; the append check
+                            // then rewrites the file from zero instead of stitching versions.
+                            if (!resumeValidator.isNullOrBlank()) header("If-Range", resumeValidator)
+                        }
                     }.build()
 
             expectedTotal =
-                executeWithProfileCookies(request, sessionCookieManager, allowGlobalCookieFallback).use { response ->
+                executeWithProfileCookies(
+                    request,
+                    spec.sessionCookieManager,
+                    spec.allowGlobalCookieFallback,
+                ).use { response ->
                     writeSingleStreamResponse(
                         response = response,
                         singleFile = singleFile,
@@ -700,12 +831,12 @@ class MediaDownloadManager(
         }
 
         val published =
-            publishFile(fileName, mimeType) { output ->
+            publishFile(spec.fileName, spec.mimeType) { output ->
                 FileInputStream(singleFile).use { input -> input.copyTo(output, 64 * 1024) }
             }
         val completedBytes = singleFile.length()
         tempDir.deleteRecursively()
-        completeDownload(downloadId, fileName, published, completedBytes, supportsResume = rangesUsable)
+        completeDownload(spec.downloadId, spec.fileName, published, completedBytes, supportsResume = rangesUsable)
     }
 
     /**
@@ -811,11 +942,13 @@ class MediaDownloadManager(
             tempDir.deleteRecursively()
             completeDownload(downloadId, fileName, published, finalSize, supportsResume = true)
         } catch (_: CancellationException) {
-            if (pausedIds.remove(downloadId)) {
-                repository.updateDownloadStatus(downloadId, "PAUSED")
-            } else {
-                tempDir.deleteRecursively()
-                repository.updateDownloadStatus(downloadId, "CANCELLED")
+            withContext(NonCancellable) {
+                if (pausedIds.remove(downloadId)) {
+                    repository.updateDownloadStatus(downloadId, "PAUSED")
+                } else {
+                    tempDir.deleteRecursively()
+                    repository.updateDownloadStatus(downloadId, "CANCELLED")
+                }
             }
         } catch (e: Exception) {
             android.util.Log.w("SalviaDownloads", "Download $downloadId failed: ${e.javaClass.simpleName}: ${e.message?.take(200)}")
@@ -824,6 +957,186 @@ class MediaDownloadManager(
         } finally {
             // activeJobs is cleared by the central Job completion handler.
         }
+    }
+
+    private suspend fun routeHlsDownload(spec: LiveDownloadSpec) {
+        val pipeline = mediaPipeline(spec.sessionCookieManager, spec.allowGlobalCookieFallback)
+        val route =
+            LiveHlsRecorder.resolveRoute(
+                playlistUrl = spec.playlistUrl,
+                preferredAudioUrl = spec.audioPlaylistUrl,
+                referer = spec.referer,
+                userAgent = spec.userAgent,
+                pipeline = pipeline,
+            )
+        val routeToRecorder =
+            route?.live == true || LiveHlsRecorder.hasPersistedSession(chunkDir(spec.downloadId))
+        if (routeToRecorder) {
+            recordLiveHlsStream(spec.copy(route = route))
+        } else {
+            downloadHlsStream(
+                spec.downloadId,
+                spec.fileName,
+                spec.playlistUrl,
+                spec.audioPlaylistUrl,
+                spec.referer,
+                spec.userAgent,
+                spec.sessionCookieManager,
+                spec.allowGlobalCookieFallback,
+            )
+        }
+    }
+
+    /**
+     * Live-HLS recording path: the shared request pipeline follows the sliding window until
+     * the broadcaster ends it, the stream stalls, the safety cap is reached, the user stops or
+     * pauses, or Android stops the job. Persisted track state is finalized into the published
+     * file on every stop except an explicit cancel.
+     */
+    private suspend fun recordLiveHlsStream(spec: LiveDownloadSpec) {
+        val tempDir = chunkDir(spec.downloadId).apply { if (!exists()) mkdirs() }
+        liveRecordingIds.add(spec.downloadId)
+        try {
+            repository.updateDownloadProgress(spec.downloadId, 0L, -1L, 0L, "DOWNLOADING", supportsResume = true)
+            repository.updateDownloadLiveStream(spec.downloadId, true)
+            val recorded = runLiveRecorder(spec, tempDir)
+            publishLiveCapture(spec.downloadId, spec.fileName, tempDir, recorded)
+        } catch (_: CancellationException) {
+            withContext(NonCancellable) { handleLiveCancellation(spec, tempDir) }
+        } catch (refused: NonRetryableDownloadException) {
+            withContext(NonCancellable) { refuseLiveCapture(spec, tempDir, refused) }
+        } catch (error: IOException) {
+            // Network/server error after retries: publish whatever was captured first.
+            withContext(NonCancellable) { finalizeLiveAfterError(spec, tempDir, error) }
+        } finally {
+            liveRecordingIds.remove(spec.downloadId)
+            finalizeRequestedIds.remove(spec.downloadId)
+        }
+    }
+
+    private suspend fun runLiveRecorder(
+        spec: LiveDownloadSpec,
+        tempDir: File,
+    ): LiveHlsRecorder.LiveRecordingResult {
+        val pipeline = mediaPipeline(spec.sessionCookieManager, spec.allowGlobalCookieFallback)
+        val route =
+            spec.route ?: LiveHlsRecorder.HlsRoute(
+                mediaPlaylistUrl = spec.playlistUrl,
+                audioPlaylistUrl = spec.audioPlaylistUrl,
+                live = true,
+            )
+        val options =
+            LiveHlsRecorder.RecordingOptions(
+                referer = spec.referer,
+                userAgent = spec.userAgent,
+                pipeline = pipeline,
+                onProgress = { downloaded, _ ->
+                    repository.updateDownloadProgress(
+                        spec.downloadId,
+                        downloaded,
+                        -1L,
+                        0L,
+                        "DOWNLOADING",
+                        supportsResume = true,
+                    )
+                },
+            )
+        return LiveHlsRecorder.record(
+            route = route,
+            stagingRoot = tempDir,
+            videoOutput = File(tempDir, "live_video.raw"),
+            audioOutput = File(tempDir, "live_audio.raw"),
+            options = options,
+        )
+    }
+
+    private suspend fun handleLiveCancellation(
+        spec: LiveDownloadSpec,
+        tempDir: File,
+    ) {
+        when {
+            finalizeRequestedIds.remove(spec.downloadId) -> {
+                publishLiveCapture(spec.downloadId, spec.fileName, tempDir)
+            }
+
+            pausedIds.remove(spec.downloadId) -> {
+                repository.updateDownloadStatus(spec.downloadId, "PAUSED")
+            }
+
+            else -> {
+                tempDir.deleteRecursively()
+                repository.updateDownloadStatus(spec.downloadId, "CANCELLED")
+            }
+        }
+    }
+
+    private suspend fun refuseLiveCapture(
+        spec: LiveDownloadSpec,
+        tempDir: File,
+        refused: NonRetryableDownloadException,
+    ) {
+        // DRM/SAMPLE-AES or an unsupported manifest: fail closed, never publish it.
+        android.util.Log.w("SalviaDownloads", "Live download ${spec.downloadId} refused: ${refused.message}")
+        tempDir.deleteRecursively()
+        repository.updateDownloadStatus(spec.downloadId, "FAILED")
+    }
+
+    private suspend fun finalizeLiveAfterError(
+        spec: LiveDownloadSpec,
+        tempDir: File,
+        error: IOException,
+    ) {
+        android.util.Log.w("SalviaDownloads", "Live download ${spec.downloadId} ended: ${error.javaClass.simpleName}")
+        if (!publishLiveCapture(spec.downloadId, spec.fileName, tempDir)) {
+            tempDir.deleteRecursively()
+        }
+    }
+
+    private suspend fun finalizePersistedLiveCapture(downloadId: Long) {
+        val tempDir = chunkDir(downloadId)
+        if (!LiveHlsRecorder.hasPersistedSession(tempDir)) return
+        val fileName = repository.getDownloadById(downloadId)?.fileName ?: return
+        try {
+            if (!publishLiveCapture(downloadId, fileName, tempDir)) tempDir.deleteRecursively()
+        } catch (error: IOException) {
+            android.util.Log.w("SalviaDownloads", "Live finalize $downloadId failed: ${error.javaClass.simpleName}")
+            repository.updateDownloadStatus(downloadId, "FAILED")
+        }
+    }
+
+    private suspend fun publishLiveCapture(
+        downloadId: Long,
+        fileName: String,
+        tempDir: File,
+        assembled: LiveHlsRecorder.LiveRecordingResult? = null,
+    ): Boolean {
+        val rawVideoFile = File(tempDir, "live_video.raw")
+        val rawAudioFile = File(tempDir, "live_audio.raw")
+        val captured = assembled ?: LiveHlsRecorder.finalizeToFiles(tempDir, rawVideoFile, rawAudioFile)
+        if (captured.videoBytes <= 0L || !rawVideoFile.exists()) {
+            repository.updateDownloadStatus(downloadId, "FAILED")
+            return false
+        }
+        val audioInput = rawAudioFile.takeIf { captured.audioBytes > 0L && it.exists() }
+        val mp4FileName = fileName.substringBeforeLast('.') + ".mp4"
+        val remuxedTempMp4 = File(tempDir, "muxed_output.mp4")
+        val remuxed =
+            remuxToMp4(rawVideoFile, audioInput, remuxedTempMp4) &&
+                remuxedTempMp4.exists() &&
+                remuxedTempMp4.length() > 0L
+        // When MediaMuxer cannot remux (rare codecs), the untouched MPEG-TS stream is kept
+        // with an honest .ts name/MIME instead of being mislabeled as MP4.
+        val outputName = if (remuxed) mp4FileName else DownloadFilePolicy.withExtension(fileName, "ts")
+        val published =
+            if (remuxed) {
+                publishFromFile(remuxedTempMp4, outputName, "video/mp4")
+            } else {
+                publishFromFile(rawVideoFile, outputName, "video/mp2t")
+            }
+        val finalSize = if (remuxed) remuxedTempMp4.length() else captured.videoBytes
+        tempDir.deleteRecursively()
+        completeDownload(downloadId, fileName, published, finalSize, supportsResume = true)
+        return true
     }
 
     private suspend fun downloadDashManifestAndMux(
@@ -915,11 +1228,13 @@ class MediaDownloadManager(
             tempDir.deleteRecursively()
             completeDownload(downloadId, fileName, published, bytes, supportsResume)
         } catch (_: CancellationException) {
-            if (pausedIds.remove(downloadId)) {
-                repository.updateDownloadStatus(downloadId, "PAUSED")
-            } else {
-                tempDir.deleteRecursively()
-                repository.updateDownloadStatus(downloadId, "CANCELLED")
+            withContext(NonCancellable) {
+                if (pausedIds.remove(downloadId)) {
+                    repository.updateDownloadStatus(downloadId, "PAUSED")
+                } else {
+                    tempDir.deleteRecursively()
+                    repository.updateDownloadStatus(downloadId, "CANCELLED")
+                }
             }
         } catch (e: Exception) {
             android.util.Log.w("SalviaDownloads", "Download $downloadId failed: ${e.javaClass.simpleName}: ${e.message?.take(200)}")
@@ -964,7 +1279,11 @@ class MediaDownloadManager(
                 urls.add(rep.sidxUrl)
                 ranges.add(0L..(indexRange.first - 1L))
             }
-            var cursor = indexRange.last + 1L + sidx.boxSize + sidx.firstOffset
+            // ISO 14496-12: the anchor of the first referenced subsegment sits `firstOffset`
+            // bytes after the END of the sidx box, which starts at `indexRange.first` — the
+            // previous formula added `boxSize` on top of `indexRange.last + 1` and shifted
+            // every SegmentBase media window past the real data (corrupt output).
+            var cursor = indexRange.first + sidx.boxSize + sidx.firstOffset
             for (entry in sidx.entries) {
                 urls.add(rep.sidxUrl)
                 ranges.add(cursor..(cursor + entry.size - 1L))
@@ -1091,11 +1410,13 @@ class MediaDownloadManager(
             tempDir.deleteRecursively()
             completeDownload(downloadId, fileName, published, len, supportsResume = true)
         } catch (_: CancellationException) {
-            if (pausedIds.remove(downloadId)) {
-                repository.updateDownloadStatus(downloadId, "PAUSED")
-            } else {
-                tempDir.deleteRecursively()
-                repository.updateDownloadStatus(downloadId, "CANCELLED")
+            withContext(NonCancellable) {
+                if (pausedIds.remove(downloadId)) {
+                    repository.updateDownloadStatus(downloadId, "PAUSED")
+                } else {
+                    tempDir.deleteRecursively()
+                    repository.updateDownloadStatus(downloadId, "CANCELLED")
+                }
             }
         } catch (e: Exception) {
             android.util.Log.w("SalviaDownloads", "Download $downloadId failed: ${e.javaClass.simpleName}: ${e.message?.take(200)}")
@@ -1140,7 +1461,11 @@ class MediaDownloadManager(
                 -1L
             } else {
                 estimateHlsTotalFromFirstSegment(
-                    firstSegmentUrl = plan.segments.firstOrNull()?.uri.orEmpty(),
+                    firstSegmentUrl =
+                        plan.segments
+                            .firstOrNull()
+                            ?.uri
+                            .orEmpty(),
                     segmentCount = plan.segments.size,
                     referer = referer,
                     userAgent = userAgent,
@@ -1428,100 +1753,117 @@ class MediaDownloadManager(
         audioInput: File?,
         outputMp4: File,
     ): Boolean {
+        // InShot-grade native remux when FFmpegKit is linked; silent fallback otherwise.
+        if (TurboMuxer.remux(videoInput, audioInput, outputMp4)) return true
         var muxer: MediaMuxer? = null
         val videoExtractor = MediaExtractor()
         val audioExtractor = if (audioInput != null && audioInput.exists()) MediaExtractor() else null
-        return try {
-            videoExtractor.setDataSource(videoInput.absolutePath)
-            muxer = MediaMuxer(outputMp4.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+        val muxed =
+            try {
+                videoExtractor.setDataSource(videoInput.absolutePath)
+                muxer = MediaMuxer(outputMp4.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
 
-            val trackMap = mutableListOf<Triple<MediaExtractor, Int, Int>>() // (extractor, srcTrack, dstTrack)
-            var maxBufSize = 512 * 1024
+                val trackMap = mutableListOf<Triple<MediaExtractor, Int, Int>>() // (extractor, srcTrack, dstTrack)
+                var maxBufSize = 512 * 1024
 
-            for (i in 0 until videoExtractor.trackCount) {
-                val format = videoExtractor.getTrackFormat(i)
-                val mime = format.getString(MediaFormat.KEY_MIME).orEmpty()
-                if (mime.startsWith("video/") || (audioExtractor == null && mime.startsWith("audio/"))) {
-                    videoExtractor.selectTrack(i)
-                    val dstTrack = muxer.addTrack(format)
-                    trackMap.add(Triple(videoExtractor, i, dstTrack))
-                    if (format.containsKey(MediaFormat.KEY_MAX_INPUT_SIZE)) {
-                        maxBufSize = maxOf(maxBufSize, format.getInteger(MediaFormat.KEY_MAX_INPUT_SIZE))
-                    }
-                }
-            }
-
-            if (audioExtractor != null && audioInput != null) {
-                audioExtractor.setDataSource(audioInput.absolutePath)
-                for (i in 0 until audioExtractor.trackCount) {
-                    val format = audioExtractor.getTrackFormat(i)
+                for (i in 0 until videoExtractor.trackCount) {
+                    val format = videoExtractor.getTrackFormat(i)
                     val mime = format.getString(MediaFormat.KEY_MIME).orEmpty()
-                    if (mime.startsWith("audio/")) {
-                        audioExtractor.selectTrack(i)
+                    if (mime.startsWith("video/") || (audioExtractor == null && mime.startsWith("audio/"))) {
+                        videoExtractor.selectTrack(i)
                         val dstTrack = muxer.addTrack(format)
-                        trackMap.add(Triple(audioExtractor, i, dstTrack))
+                        trackMap.add(Triple(videoExtractor, i, dstTrack))
                         if (format.containsKey(MediaFormat.KEY_MAX_INPUT_SIZE)) {
                             maxBufSize = maxOf(maxBufSize, format.getInteger(MediaFormat.KEY_MAX_INPUT_SIZE))
                         }
                     }
                 }
-            }
 
-            if (trackMap.isEmpty()) return false
-            muxer.start()
-            val buffer = ByteBuffer.allocate(maxBufSize)
-            val bufferInfo = MediaCodec.BufferInfo()
-
-            // Write video & audio samples interleaved by presentation timestamp for universal playback
-            val videoDstBySrc = trackMap.filter { it.first === videoExtractor }.associate { it.second to it.third }
-            if (audioExtractor != null) {
-                val audioDstBySrc = trackMap.filter { it.first === audioExtractor }.associate { it.second to it.third }
-                while (true) {
-                    val vTrack = videoExtractor.sampleTrackIndex
-                    val aTrack = audioExtractor.sampleTrackIndex
-                    if (vTrack < 0 && aTrack < 0) break
-
-                    val useVideo =
-                        when {
-                            vTrack < 0 -> false
-                            aTrack < 0 -> true
-                            else -> videoExtractor.sampleTime <= audioExtractor.sampleTime
+                if (audioExtractor != null && audioInput != null) {
+                    audioExtractor.setDataSource(audioInput.absolutePath)
+                    for (i in 0 until audioExtractor.trackCount) {
+                        val format = audioExtractor.getTrackFormat(i)
+                        val mime = format.getString(MediaFormat.KEY_MIME).orEmpty()
+                        if (mime.startsWith("audio/")) {
+                            audioExtractor.selectTrack(i)
+                            val dstTrack = muxer.addTrack(format)
+                            trackMap.add(Triple(audioExtractor, i, dstTrack))
+                            if (format.containsKey(MediaFormat.KEY_MAX_INPUT_SIZE)) {
+                                maxBufSize = maxOf(maxBufSize, format.getInteger(MediaFormat.KEY_MAX_INPUT_SIZE))
+                            }
                         }
-                    val activeExtractor = if (useVideo) videoExtractor else audioExtractor
-                    val activeTrack = if (useVideo) vTrack else aTrack
-                    val dstTrack = if (useVideo) videoDstBySrc[activeTrack] else audioDstBySrc[activeTrack]
-
-                    if (dstTrack == null) {
-                        activeExtractor.advance()
-                        continue
                     }
-                    buffer.clear()
-                    val size = activeExtractor.readSampleData(buffer, 0)
-                    if (size < 0) {
-                        activeExtractor.advance()
-                        continue
-                    }
-                    bufferInfo.offset = 0
-                    bufferInfo.size = size
-                    bufferInfo.presentationTimeUs = activeExtractor.sampleTime.coerceAtLeast(0L)
-                    @Suppress("WrongConstant")
-                    bufferInfo.flags = activeExtractor.sampleFlags
-                    muxer.writeSampleData(dstTrack, buffer, bufferInfo)
-                    activeExtractor.advance()
                 }
-            } else {
-                pumpExtractorToMuxer(videoExtractor, videoDstBySrc, muxer, buffer, bufferInfo)
-            }
 
-            muxer.stop()
-            true
-        } catch (_: Exception) {
-            false
-        } finally {
-            runCatching { muxer?.release() }
-            runCatching { videoExtractor.release() }
-            runCatching { audioExtractor?.release() }
+                if (trackMap.isNotEmpty()) {
+                    muxer.start()
+                    writeMuxTracks(videoExtractor, audioExtractor, trackMap, muxer, maxBufSize)
+                    muxer.stop()
+                }
+                trackMap.isNotEmpty()
+            } catch (_: Exception) {
+                false
+            } finally {
+                runCatching { muxer?.release() }
+                runCatching { videoExtractor.release() }
+                runCatching { audioExtractor?.release() }
+            }
+        return muxed
+    }
+
+    private fun writeMuxTracks(
+        videoExtractor: MediaExtractor,
+        audioExtractor: MediaExtractor?,
+        trackMap: List<Triple<MediaExtractor, Int, Int>>,
+        muxer: MediaMuxer,
+        maxBufSize: Int,
+    ) {
+        val sink = MuxSink(muxer, ByteBuffer.allocate(maxBufSize), MediaCodec.BufferInfo())
+        // Write video & audio samples interleaved by presentation timestamp for universal playback.
+        val videoDstBySrc = trackMap.filter { it.first === videoExtractor }.associate { it.second to it.third }
+        if (audioExtractor != null) {
+            val audioDstBySrc = trackMap.filter { it.first === audioExtractor }.associate { it.second to it.third }
+            pumpInterleaved(videoExtractor, audioExtractor, MuxTargets(videoDstBySrc, audioDstBySrc), sink)
+        } else {
+            pumpExtractorToMuxer(videoExtractor, videoDstBySrc, muxer, sink.buffer, sink.bufferInfo)
         }
+    }
+
+    private fun pumpInterleaved(
+        videoExtractor: MediaExtractor,
+        audioExtractor: MediaExtractor,
+        targets: MuxTargets,
+        sink: MuxSink,
+    ) {
+        while (true) {
+            val vTrack = videoExtractor.sampleTrackIndex
+            val aTrack = audioExtractor.sampleTrackIndex
+            if (vTrack < 0 && aTrack < 0) break
+            val useVideo = vTrack >= 0 && (aTrack < 0 || videoExtractor.sampleTime <= audioExtractor.sampleTime)
+            val extractor = if (useVideo) videoExtractor else audioExtractor
+            val sourceTrack = if (useVideo) vTrack else aTrack
+            val dstTrack = (if (useVideo) targets.video else targets.audio)[sourceTrack]
+            if (dstTrack != null) {
+                writeMuxSample(extractor, dstTrack, sink)
+            }
+            extractor.advance()
+        }
+    }
+
+    private fun writeMuxSample(
+        extractor: MediaExtractor,
+        dstTrack: Int,
+        sink: MuxSink,
+    ) {
+        sink.buffer.clear()
+        val size = extractor.readSampleData(sink.buffer, 0)
+        if (size < 0) return
+        sink.bufferInfo.offset = 0
+        sink.bufferInfo.size = size
+        sink.bufferInfo.presentationTimeUs = extractor.sampleTime.coerceAtLeast(0L)
+        @Suppress("WrongConstant")
+        sink.bufferInfo.flags = extractor.sampleFlags
+        sink.muxer.writeSampleData(dstTrack, sink.buffer, sink.bufferInfo)
     }
 
     private fun pumpExtractorToMuxer(
@@ -1585,13 +1927,21 @@ class MediaDownloadManager(
         }.getOrDefault(-1L)
     }
 
+    /** Result of [probeRangeSupport]: total size, range support and an If-Range validator. */
+    private data class RangeProbe(
+        val totalBytes: Long,
+        val rangesUsable: Boolean,
+        val validator: String?,
+    )
+
     private fun probeRangeSupport(
         url: String,
         referer: String,
         userAgent: String,
         sessionCookieManager: CookieManager?,
         allowGlobalCookieFallback: Boolean,
-    ): Pair<Long, Boolean> {
+    ): RangeProbe {
+        val noSupport = RangeProbe(-1L, false, null)
         return runCatching {
             val req =
                 Request
@@ -1603,16 +1953,20 @@ class MediaDownloadManager(
                     .apply { if (referer.isNotBlank()) header("Referer", referer) }
                     .build()
             executeWithProfileCookies(req, sessionCookieManager, allowGlobalCookieFallback).use { resp ->
-                if (resp.code != 206) return@use -1L to false
+                if (resp.code != 206) return@use noSupport
                 val parsedRange =
-                    RangeResponseParser.parse(resp.header("Content-Range")) ?: return@use -1L to false
-                if (parsedRange.start != 0L || parsedRange.end != 0L) return@use -1L to false
+                    RangeResponseParser.parse(resp.header("Content-Range")) ?: return@use noSupport
+                if (parsedRange.start != 0L || parsedRange.end != 0L) return@use noSupport
                 val total = parsedRange.totalBytes
-                val bodySize = resp.body?.let { readCapped(it, 1024L).size } ?: return@use -1L to false
-                if (bodySize != 1) return@use -1L to false
-                total to (total > 0L)
+                val bodySize = resp.body?.let { readCapped(it, 1024L).size } ?: return@use noSupport
+                if (bodySize != 1) return@use noSupport
+                // RFC 9110 If-Range validator: prefer the ETag, fall back to Last-Modified.
+                val validator =
+                    resp.header("ETag")?.takeIf { it.isNotBlank() }
+                        ?: resp.header("Last-Modified")?.takeIf { it.isNotBlank() }
+                RangeProbe(total, total > 0L, validator)
             }
-        }.getOrDefault(-1L to false)
+        }.getOrDefault(noSupport)
     }
 
     // --- Transfer infrastructure -------------------------------------------------------------
@@ -2019,109 +2373,23 @@ class MediaDownloadManager(
         }.getOrDefault(relative)
     }
 
+    private fun mediaPipeline(
+        sessionCookieManager: CookieManager?,
+        allowGlobalCookieFallback: Boolean,
+    ): MediaRequestPipeline =
+        ProfileRequestPipeline(client) { url ->
+            resolveCookieHeader(url, sessionCookieManager, allowGlobalCookieFallback)
+        }
+
     /**
-     * Resolve cookies from the selected browser profile for every redirect hop.
-     * OkHttp does not consistently strip a manually supplied Cookie header on
-     * cross-origin redirects, so redirects are followed explicitly here.
+     * Resolve cookies from the selected browser profile for every redirect hop through the
+     * shared media request pipeline (per-hop cookies, harvested headers, UA fallback).
      */
     private fun executeWithProfileCookies(
         initialRequest: Request,
         sessionCookieManager: CookieManager?,
         allowGlobalCookieFallback: Boolean,
-    ): okhttp3.Response {
-        var request = initialRequest.newBuilder().removeHeader("Cookie").build()
-        val redirectCodes = setOf(300, 301, 302, 303, 307, 308)
-
-        var previouslyInjectedHeaderNames = emptySet<String>()
-        var userAgentFallbackUsed = false
-        repeat(10) { redirectCount ->
-            var execution =
-                executeMediaHop(
-                    request = request,
-                    sessionCookieManager = sessionCookieManager,
-                    allowGlobalCookieFallback = allowGlobalCookieFallback,
-                    previouslyInjectedHeaderNames = previouslyInjectedHeaderNames,
-                )
-            var response = execution.response
-            // A CDN may reject the browser's own agent with 403; retry the same request
-            // once with the other identity (mobile <-> desktop), like the reference engine.
-            if (response.code == HTTP_FORBIDDEN && !userAgentFallbackUsed) {
-                val alternate = DownloadIdentityPolicy.alternateUserAgent(request.header("User-Agent"))
-                if (alternate != null) {
-                    userAgentFallbackUsed = true
-                    response.close()
-                    request = request.newBuilder().header("User-Agent", alternate).build()
-                    execution =
-                        executeMediaHop(
-                            request = request,
-                            sessionCookieManager = sessionCookieManager,
-                            allowGlobalCookieFallback = allowGlobalCookieFallback,
-                            previouslyInjectedHeaderNames = previouslyInjectedHeaderNames,
-                        )
-                    response = execution.response
-                }
-            }
-            val location = response.header("Location")
-            if (response.code !in redirectCodes || location.isNullOrBlank()) return response
-
-            val target = response.request.url.resolve(location)
-            if (target == null || (target.scheme != "http" && target.scheme != "https")) return response
-
-            val current = response.request.url
-            if (current.isHttps && !target.isHttps) return response
-
-            if (redirectCount == 9) {
-                response.close()
-                throw ProtocolException("Too many redirects")
-            }
-
-            val next =
-                MediaRequestRedirectPolicy.nextRequest(
-                    response = response,
-                    target = target,
-                    resolveCookiePerHop = true,
-                ) ?: return response
-
-            val sameOrigin =
-                MediaRequestHeaderPolicy.originForUrl(response.request.url.toString()) ==
-                    MediaRequestHeaderPolicy.originForUrl(target.toString())
-            previouslyInjectedHeaderNames = if (sameOrigin) execution.injectedHeaderNames else emptySet()
-            response.close()
-            request = next
-        }
-
-        throw ProtocolException("Redirect limit exceeded")
-    }
-
-    private fun executeMediaHop(
-        request: Request,
-        sessionCookieManager: CookieManager?,
-        allowGlobalCookieFallback: Boolean,
-        previouslyInjectedHeaderNames: Set<String>,
-    ): MediaRequestHeaderExecution.Result {
-        val cookie =
-            resolveCookieHeader(
-                request.url.toString(),
-                sessionCookieManager,
-                allowGlobalCookieFallback,
-            )
-        val hasAcceptLanguage = request.headers["Accept-Language"] != null
-        val requestWithCookies =
-            request
-                .newBuilder()
-                .removeHeader("Cookie")
-                .apply {
-                    if (cookie.isNotBlank()) header("Cookie", cookie)
-                    if (!hasAcceptLanguage) header("Accept-Language", DownloadIdentityPolicy.ACCEPT_LANGUAGE)
-                }
-                .build()
-        return MediaRequestHeaderExecution.execute(
-            client = client,
-            baseRequest = requestWithCookies,
-            contextsByOrigin = MediaRequestHeaderContextElement.currentContexts(),
-            previouslyInjectedHeaderNames = previouslyInjectedHeaderNames,
-        )
-    }
+    ): okhttp3.Response = mediaPipeline(sessionCookieManager, allowGlobalCookieFallback).execute(initialRequest)
 
     private fun resolveCookieHeader(
         url: String,
@@ -2182,6 +2450,18 @@ class MediaDownloadManager(
         )
     }
 
+    private data class LiveDownloadSpec(
+        val downloadId: Long,
+        val fileName: String,
+        val playlistUrl: String,
+        val audioPlaylistUrl: String,
+        val referer: String,
+        val userAgent: String,
+        val sessionCookieManager: CookieManager?,
+        val allowGlobalCookieFallback: Boolean,
+        val route: LiveHlsRecorder.HlsRoute?,
+    )
+
     private companion object {
         const val DOWNLOAD_FOLDER = DownloadFileAccess.DOWNLOAD_FOLDER
         const val PROGRESS_INTERVAL_MS = 500L
@@ -2192,3 +2472,14 @@ class MediaDownloadManager(
         const val HTTP_FORBIDDEN = 403
     }
 }
+
+private data class MuxSink(
+    val muxer: MediaMuxer,
+    val buffer: ByteBuffer,
+    val bufferInfo: MediaCodec.BufferInfo,
+)
+
+private data class MuxTargets(
+    val video: Map<Int, Int>,
+    val audio: Map<Int, Int>,
+)

@@ -87,7 +87,9 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        handleIncomingIntent(intent)
+        // Only handle the launch intent on a genuine launch: replaying it on every Activity
+        // recreation (rotation, theme/locale change, process-death restore) duplicated the tab.
+        if (savedInstanceState == null) handleIncomingIntent(intent)
 
         setContent {
             SalviaBrowserApp(viewModel = viewModel)
@@ -96,15 +98,20 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        // Keep getIntent() in sync so later code paths observe the newest intent.
+        setIntent(intent)
         handleIncomingIntent(intent)
     }
 
     override fun onDestroy() {
         // Compose disposal clears Activity-bound WebView callbacks first. The retained
         // ViewModel then snapshots and destroys WebViews so no instance keeps this Activity.
-        val recreating = isChangingConfigurations
+        // Release on system-initiated destroys as well (not just config changes): some OEM
+        // builds report isChangingConfigurations() unreliably, and a WebView that survives
+        // its destroyed Activity re-attaches the dead Context into the new hierarchy.
+        val releasing = isChangingConfigurations || !isFinishing
         super.onDestroy()
-        if (recreating) viewModel.releaseWebViewsForActivityRecreation()
+        if (releasing) viewModel.releaseWebViewsForActivityRecreation()
     }
 
     override fun onTrimMemory(level: Int) {
@@ -272,32 +279,15 @@ fun SalviaBrowserApp(viewModel: BrowserViewModel) {
         }
 
     // Bookmark import/export through the Storage Access Framework: no broad storage permission.
+    // The stream I/O runs in the ViewModel on Dispatchers.IO — reading or writing megabytes of
+    // bookmark HTML on the main thread janked the picker return.
     val exportBookmarksLauncher =
         rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/html")) { uri ->
-            if (uri != null) {
-                val strings = stringsFor(settings.appLanguage)
-                val written =
-                    runCatching {
-                        context.contentResolver.openOutputStream(uri)?.use {
-                            it.write(viewModel.exportBookmarksNetscape().toByteArray(Charsets.UTF_8))
-                        } != null
-                    }.getOrDefault(false)
-                viewModel.showToast(if (written) strings.toastBookmarksExported else strings.toastLibraryIoFailed)
-            }
+            if (uri != null) viewModel.exportBookmarksToSafUri(context.contentResolver, uri)
         }
     val importBookmarksLauncher =
         rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-            if (uri != null) {
-                val text =
-                    runCatching {
-                        context.contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) }
-                    }.getOrNull()
-                if (text.isNullOrBlank()) {
-                    viewModel.showToast(stringsFor(settings.appLanguage).toastLibraryIoFailed)
-                } else {
-                    viewModel.importBookmarksDocument(text)
-                }
-            }
+            if (uri != null) viewModel.importBookmarksFromSafUri(context.contentResolver, uri)
         }
 
     // Voice search uses the system recognizer, so the app itself needs no microphone permission.
@@ -553,6 +543,7 @@ fun SalviaBrowserApp(viewModel: BrowserViewModel) {
                                 downloads = downloads.filter { it.isIncognito == activeTab.isIncognito },
                                 onPause = { viewModel.pauseDownload(it) },
                                 onResume = { viewModel.resumeDownload(it) },
+                                onStopAndSave = { viewModel.stopAndSaveDownload(it) },
                                 onCancel = { viewModel.cancelDownload(it) },
                                 onDelete = { viewModel.deleteDownload(it) },
                                 onRename = { download, name -> viewModel.renameDownload(download, name) },

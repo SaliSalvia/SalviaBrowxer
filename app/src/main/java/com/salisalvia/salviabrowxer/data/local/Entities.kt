@@ -5,7 +5,11 @@ import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
 
-@Entity(tableName = "bookmarks")
+@Entity(
+    tableName = "bookmarks",
+    // Hot paths query by url (dedupe, star toggle, deletion) and by parentId (folder views).
+    indices = [Index("url"), Index("parentId")],
+)
 data class BookmarkEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val title: String,
@@ -17,7 +21,12 @@ data class BookmarkEntity(
     val createdAt: Long = System.currentTimeMillis(),
 )
 
-@Entity(tableName = "history")
+@Entity(
+    tableName = "history",
+    // Every visit deletes-by-url and trims by recency inside one transaction; without
+    // these indices both statements scanned the whole table on each page view.
+    indices = [Index("url"), Index("visitedAt")],
+)
 data class HistoryEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val title: String,
@@ -61,6 +70,7 @@ data class DownloadEntity(
     val systemDownloadId: Long = -1L,
     val isHlsStream: Boolean = false,
     val isDashStream: Boolean = false,
+    val isLiveStream: Boolean = false,
     val supportsResume: Boolean = false,
     val isIncognito: Boolean = false,
     val isDesktopMode: Boolean = false,

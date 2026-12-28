@@ -14,6 +14,19 @@ import com.salisalvia.salviabrowxer.data.local.DownloadEntity
 
 object DownloadNotificationHelper {
     const val CHANNEL_ID = "salvia_downloads"
+    private const val REQUEST_CODE_PAUSE = 1
+    private const val REQUEST_CODE_CANCEL = 2
+    private const val REQUEST_CODE_STOP_SAVE = 3
+    private const val PERCENT_SCALE = 100
+    private const val PERCENT_FACTOR = 100.0
+
+    private data class NotificationState(
+        val downloadId: Long,
+        val fileName: String,
+        val downloadedBytes: Long,
+        val totalBytes: Long,
+        val isLiveStream: Boolean,
+    )
 
     fun notificationId(downloadId: Long): Int = 10_000 + (downloadId % 1_000_000L).toInt()
 
@@ -21,91 +34,134 @@ object DownloadNotificationHelper {
         context: Context,
         downloadId: Long,
         fileName: String,
-    ): Notification = build(context, downloadId, fileName, downloadedBytes = 0L, totalBytes = -1L)
+    ): Notification = build(context, NotificationState(downloadId, fileName, 0L, -1L, false))
 
     fun build(
         context: Context,
         download: DownloadEntity,
     ): Notification =
         build(
-            context = context,
-            downloadId = download.id,
-            fileName = download.fileName,
-            downloadedBytes = download.downloadedBytes,
-            totalBytes = download.totalBytes,
+            context,
+            NotificationState(
+                downloadId = download.id,
+                fileName = download.fileName,
+                downloadedBytes = download.downloadedBytes,
+                totalBytes = download.totalBytes,
+                isLiveStream = download.isLiveStream,
+            ),
         )
 
     private fun build(
         context: Context,
-        downloadId: Long,
-        fileName: String,
-        downloadedBytes: Long,
-        totalBytes: Long,
+        state: NotificationState,
     ): Notification {
         ensureChannel(context)
+        val contentIntent = contentIntent(context, state.downloadId)
+        val hasKnownTotal = state.totalBytes > 0L
+        val percent = if (hasKnownTotal) percentOf(state) else 0
+        val builder =
+            NotificationCompat
+                .Builder(context, CHANNEL_ID)
+                .setSmallIcon(android.R.drawable.stat_sys_download)
+                .setContentTitle(context.getString(R.string.download_notification_title))
+                .setContentText(textFor(context, state, hasKnownTotal, percent))
+                .setContentIntent(contentIntent)
+                .setCategory(NotificationCompat.CATEGORY_PROGRESS)
+                .setPriority(NotificationCompat.PRIORITY_LOW)
+                .setOngoing(true)
+                .setOnlyAlertOnce(true)
+                .setProgress(if (hasKnownTotal) PERCENT_SCALE else 0, percent, !hasKnownTotal)
+                .addAction(
+                    action(
+                        context = context,
+                        iconRes = android.R.drawable.ic_media_pause,
+                        labelRes = R.string.download_notification_pause,
+                        downloadId = state.downloadId,
+                        action = DownloadActionReceiver.ACTION_PAUSE,
+                    ),
+                )
+        if (state.isLiveStream) {
+            builder.addAction(
+                action(
+                    context = context,
+                    iconRes = android.R.drawable.ic_menu_save,
+                    labelRes = R.string.download_notification_stop_and_save,
+                    downloadId = state.downloadId,
+                    action = DownloadActionReceiver.ACTION_STOP_SAVE,
+                ),
+            )
+        }
+        return builder
+            .addAction(
+                action(
+                    context = context,
+                    iconRes = android.R.drawable.ic_menu_close_clear_cancel,
+                    labelRes = R.string.download_notification_cancel,
+                    downloadId = state.downloadId,
+                    action = DownloadActionReceiver.ACTION_CANCEL,
+                ),
+            ).build()
+    }
+
+    private fun contentIntent(
+        context: Context,
+        downloadId: Long,
+    ): PendingIntent {
         val openApp =
             Intent(context, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
             }
-        val contentIntent =
-            PendingIntent.getActivity(
-                context,
-                notificationId(downloadId),
-                openApp,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-            )
-        val hasKnownTotal = totalBytes > 0L
-        val percent =
-            if (hasKnownTotal) {
-                (
-                    downloadedBytes.coerceAtLeast(0L).toDouble() /
-                        totalBytes.toDouble() * 100.0
-                ).toInt().coerceIn(0, 100)
-            } else {
-                0
-            }
-        val text =
-            if (hasKnownTotal) {
-                context.getString(R.string.download_notification_progress, fileName, percent)
-            } else {
-                context.getString(R.string.download_notification_text, fileName)
-            }
-        val pauseIntent = actionPendingIntent(context, downloadId, DownloadActionReceiver.ACTION_PAUSE)
-        val cancelIntent = actionPendingIntent(context, downloadId, DownloadActionReceiver.ACTION_CANCEL)
-
-        return NotificationCompat
-            .Builder(context, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.stat_sys_download)
-            .setContentTitle(context.getString(R.string.download_notification_title))
-            .setContentText(text)
-            .setContentIntent(contentIntent)
-            .setCategory(NotificationCompat.CATEGORY_PROGRESS)
-            .setPriority(NotificationCompat.PRIORITY_LOW)
-            .setOngoing(true)
-            .setOnlyAlertOnce(true)
-            .setProgress(if (hasKnownTotal) 100 else 0, percent, !hasKnownTotal)
-            .addAction(
-                NotificationCompat.Action
-                    .Builder(
-                        android.R.drawable.ic_media_pause,
-                        context.getString(R.string.download_notification_pause),
-                        pauseIntent,
-                    ).build(),
-            ).addAction(
-                NotificationCompat.Action
-                    .Builder(
-                        android.R.drawable.ic_menu_close_clear_cancel,
-                        context.getString(R.string.download_notification_cancel),
-                        cancelIntent,
-                    ).build(),
-            ).build()
+        return PendingIntent.getActivity(
+            context,
+            notificationId(downloadId),
+            openApp,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
     }
+
+    private fun percentOf(state: NotificationState): Int =
+        (
+            state.downloadedBytes.coerceAtLeast(0L).toDouble() /
+                state.totalBytes.toDouble() * PERCENT_FACTOR
+        ).toInt().coerceIn(0, PERCENT_SCALE)
+
+    private fun textFor(
+        context: Context,
+        state: NotificationState,
+        hasKnownTotal: Boolean,
+        percent: Int,
+    ): String =
+        if (hasKnownTotal) {
+            context.getString(R.string.download_notification_progress, state.fileName, percent)
+        } else {
+            context.getString(R.string.download_notification_text, state.fileName)
+        }
+
+    private fun action(
+        context: Context,
+        iconRes: Int,
+        labelRes: Int,
+        downloadId: Long,
+        action: String,
+    ): NotificationCompat.Action =
+        NotificationCompat.Action
+            .Builder(
+                iconRes,
+                context.getString(labelRes),
+                actionPendingIntent(context, downloadId, action),
+            ).build()
 
     private fun actionPendingIntent(
         context: Context,
         downloadId: Long,
         action: String,
     ): PendingIntent {
+        val offset =
+            when (action) {
+                DownloadActionReceiver.ACTION_PAUSE -> REQUEST_CODE_PAUSE
+                DownloadActionReceiver.ACTION_STOP_SAVE -> REQUEST_CODE_STOP_SAVE
+                else -> REQUEST_CODE_CANCEL
+            }
         val intent =
             Intent(context, DownloadActionReceiver::class.java).apply {
                 this.action = action
@@ -113,7 +169,7 @@ object DownloadNotificationHelper {
             }
         return PendingIntent.getBroadcast(
             context,
-            notificationId(downloadId) + if (action == DownloadActionReceiver.ACTION_PAUSE) 1 else 2,
+            notificationId(downloadId) + offset,
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )

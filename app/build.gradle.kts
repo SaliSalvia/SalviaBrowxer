@@ -114,6 +114,15 @@ ksp {
     arg("room.schemaLocation", "$projectDir/schemas")
 }
 
+// Room's KSP processor writes app/schemas/<db>/<version>.json from every variant. When the
+// debug and release KSP tasks run in parallel they create the same schema file at once and
+// one variant then reads a half-written JSON (JsonDecodingException at path $.database).
+// Ordering release after debug keeps a single schema writer active at a time without
+// disabling parallelism for unrelated tasks.
+tasks.matching { it.name == "kspReleaseKotlin" }.configureEach {
+    mustRunAfter(tasks.matching { it.name == "kspDebugKotlin" })
+}
+
 // Some unused dependencies are commented out below instead of being removed.
 // This makes it easy to add them back in the future if needed.
 dependencies {

@@ -21,6 +21,10 @@ internal object ManifestSegmentPlanner {
         val uri: String,
         val range: ByteRange?,
         val key: HlsKey?,
+        val initUri: String? = null,
+        val initRange: ByteRange? = null,
+        val initKey: HlsKey? = null,
+        val discontinuity: Boolean = false,
     )
 
     data class HlsPlan(
@@ -55,6 +59,7 @@ internal object ManifestSegmentPlanner {
         var pendingRange: String? = null
         var previousRangeUri = ""
         var nextRangeOffset = 0L
+        var pendingDiscontinuity = false
         val segments = mutableListOf<HlsSegment>()
         for (line in lines) {
             when {
@@ -97,6 +102,10 @@ internal object ManifestSegmentPlanner {
                     pendingRange = line.substringAfter(':')
                 }
 
+                line.startsWith("#EXT-X-DISCONTINUITY") -> {
+                    pendingDiscontinuity = true
+                }
+
                 line.isNotEmpty() && !line.startsWith("#") -> {
                     val segmentUrl = resolve(url, line)
                     requireHttp(segmentUrl)
@@ -123,8 +132,21 @@ internal object ManifestSegmentPlanner {
                         previousRangeUri = ""
                         nextRangeOffset = 0L
                     }
-                    segments.add(HlsSegment(segments.size, sequence++, segmentUrl, range, key))
+                    segments.add(
+                        HlsSegment(
+                            index = segments.size,
+                            sequence = sequence++,
+                            uri = segmentUrl,
+                            range = range,
+                            key = key,
+                            initUri = initUri,
+                            initRange = initRange,
+                            initKey = initKey,
+                            discontinuity = pendingDiscontinuity,
+                        ),
+                    )
                     pendingRange = null
+                    pendingDiscontinuity = false
                 }
             }
         }
