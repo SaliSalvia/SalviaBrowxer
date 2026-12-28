@@ -169,19 +169,21 @@ private val DOM_SNIFFER_SCRIPT =
                         const data = JSON.parse(sc.textContent || '{}');
                         const items = Array.isArray(data) ? data : [data];
                         items.forEach(item => {
-                            if (item && item['@type'] === 'VideoObject' && item.contentUrl) {
+                            const isAudioObject = item && item['@type'] === 'AudioObject';
+                            const isVideoObject = item && item['@type'] === 'VideoObject';
+                            if ((isVideoObject || isAudioObject) && item.contentUrl) {
                                 list.push({
                                     src: item.contentUrl,
-                                    sources: [{ url: item.contentUrl, height: 720, label: 'VideoObject' }],
+                                    sources: [{ url: item.contentUrl, height: isAudioObject ? 0 : 720, label: isAudioObject ? 'AudioObject' : 'VideoObject' }],
                                     source: 'JSON_LD',
                                     duration: 0,
-                                    width: 1280,
-                                    height: 720,
-                                    area: 220000,
+                                    width: isAudioObject ? 0 : 1280,
+                                    height: isAudioObject ? 0 : 720,
+                                    area: isAudioObject ? 0 : 220000,
                                     visible: true,
-                                    isAudio: false,
+                                    isAudio: isAudioObject,
                                     isAdElement: false,
-                                    poster: item.thumbnailUrl || '',
+                                    poster: (item.thumbnailUrl || item.image || ''),
                                     title: item.name || pageTitle,
                                     isPlaying: false,
                                     playedSeconds: 0,
@@ -208,6 +210,29 @@ private val DOM_SNIFFER_SCRIPT =
                         area: 200000,
                         visible: true,
                         isAudio: false,
+                        isAdElement: false,
+                        poster: ogImage ? ogImage.content : '',
+                        title: pageTitle,
+                        isPlaying: false,
+                        playedSeconds: 0,
+                        isMuted: false,
+                        intersectionRatio: 0,
+                        viewportCenterOffsetPx: 0
+                    });
+                }
+
+                const ogAudio = document.querySelector('meta[property="og:audio"], meta[property="og:audio:secure_url"]');
+                if (ogAudio && ogAudio.content && !list.some(i => i.src === ogAudio.content)) {
+                    list.push({
+                        src: ogAudio.content,
+                        sources: [{ url: ogAudio.content, height: 0, label: 'OG Audio' }],
+                        source: 'OPEN_GRAPH',
+                        duration: 0,
+                        width: 0,
+                        height: 0,
+                        area: 0,
+                        visible: true,
+                        isAudio: true,
                         isAdElement: false,
                         poster: ogImage ? ogImage.content : '',
                         title: pageTitle,

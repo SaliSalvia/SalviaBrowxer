@@ -66,18 +66,48 @@ class MediaSnifferEngine {
                 ".flv",
                 ".3gp",
                 ".ogv",
+                ".avi",
+                ".wmv",
+                ".mpg",
+                ".mpeg",
+                ".m2ts",
+                ".mts",
+                ".f4v",
+                ".asf",
             )
         internal val audioExtensions =
             listOf(
                 ".mp3",
                 ".m4a",
+                ".m4b",
                 ".aac",
                 ".ogg",
+                ".oga",
                 ".opus",
                 ".wav",
                 ".flac",
                 ".weba",
+                ".mka",
+                ".wma",
+                ".amr",
+                ".aiff",
+                ".ape",
+                ".mid",
+                ".midi",
             )
+
+        /** MIME type that matches the audio file extension in [url]; audio/mpeg otherwise. */
+        internal fun audioMimeTypeForUrl(url: String): String =
+            when (PlatformMediaExtractors.audioFormatForUrl(url)) {
+                "M4A" -> "audio/mp4"
+                "AAC" -> "audio/aac"
+                "OGG", "OPUS" -> "audio/ogg"
+                "WAV" -> "audio/wav"
+                "FLAC" -> "audio/flac"
+                "WEBA" -> "audio/webm"
+                else -> "audio/mpeg"
+            }
+
         private val chunkSegmentExtensions = listOf(".ts", ".m4s", ".cmfv", ".cmfa")
         private val initSegmentFileNames = setOf("init.mp4", "init.m4v", "init.webm", "init.mkv")
 
@@ -564,7 +594,7 @@ class MediaSnifferEngine {
                                 resolutionHeight = res,
                                 url = sUrl,
                                 format = format,
-                                mimeType = if (isAudio) "audio/mpeg" else "video/mp4",
+                                mimeType = if (isAudio) audioMimeTypeForUrl(sUrl) else "video/mp4",
                                 isHls = isHls,
                                 isDash = isDash,
                             ),
@@ -596,7 +626,7 @@ class MediaSnifferEngine {
                             resolutionHeight = resolvedHeight,
                             url = src,
                             format = format,
-                            mimeType = if (isAudio) "audio/mpeg" else "video/mp4",
+                            mimeType = if (isAudio) audioMimeTypeForUrl(src) else "video/mp4",
                             isHls = isHls,
                             isDash = isDash,
                         ),
@@ -1251,17 +1281,36 @@ class MediaSnifferEngine {
         contentType: String,
     ): String {
         val lower = url.lowercase()
-        return when {
-            lower.contains(".m3u8") || contentType.contains("mpegurl") -> "HLS"
-            lower.contains(".mpd") || contentType.contains("dash+xml") -> "DASH"
-            lower.contains(".mp4") || contentType.contains("mp4") -> "MP4"
-            lower.contains(".webm") || contentType.contains("webm") -> "WEBM"
-            lower.contains(".m4a") -> "M4A"
-            lower.contains(".mp3") || contentType.contains("mpeg") -> "MP3"
-            lower.contains(".aac") -> "AAC"
+        val audioFormat = PlatformMediaExtractors.audioFormatForUrl(lower)
+        return inferManifestOrAudioFormat(lower, contentType, audioFormat)
+            ?: inferFallbackFormat(lower, contentType)
+    }
+
+    private fun inferManifestOrAudioFormat(
+        lowerUrl: String,
+        contentType: String,
+        audioFormat: String,
+    ): String? =
+        when {
+            lowerUrl.contains(".m3u8") || contentType.contains("mpegurl") -> "HLS"
+            lowerUrl.contains(".mpd") || contentType.contains("dash+xml") -> "DASH"
+            audioFormat.isNotBlank() -> audioFormat
+            else -> null
+        }
+
+    private fun inferFallbackFormat(
+        lowerUrl: String,
+        contentType: String,
+    ): String =
+        when {
+            lowerUrl.contains(".mp4") || contentType.contains("mp4") -> "MP4"
+            lowerUrl.contains(".webm") || contentType.contains("webm") -> "WEBM"
+            contentType.contains("mpeg") -> "MP3"
+            contentType.contains("ogg") -> "OGG"
+            contentType.contains("flac") -> "FLAC"
+            contentType.contains("wav") -> "WAV"
             else -> "MP4"
         }
-    }
 
     private fun inferHeightFromUrl(url: String): Int {
         val match = Regex("(2160|1440|1080|720|480|360|240)p?").find(url.lowercase())

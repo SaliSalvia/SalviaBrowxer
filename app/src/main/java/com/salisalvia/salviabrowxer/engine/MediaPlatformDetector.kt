@@ -77,6 +77,11 @@ object MediaPlatformDetector {
                 hosts = setOf("soundcloud.com", "sndcdn.com", "soundcloud.app.goo.gl"),
             ),
             Rule(
+                id = "bandcamp",
+                label = "Bandcamp",
+                hosts = setOf("bandcamp.com", "bcbits.com"),
+            ),
+            Rule(
                 id = "pinterest",
                 label = "Pinterest",
                 hosts = setOf("pinterest.com", "pin.it", "pinimg.com"),
