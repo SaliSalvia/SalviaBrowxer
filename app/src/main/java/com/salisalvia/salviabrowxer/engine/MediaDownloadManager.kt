@@ -1047,7 +1047,17 @@ class MediaDownloadManager(
         val tempDir = chunkDir(spec.downloadId).apply { if (!exists()) mkdirs() }
         liveRecordingIds.add(spec.downloadId)
         try {
-            repository.updateDownloadProgress(spec.downloadId, 0L, -1L, 0L, "DOWNLOADING", supportsResume = true)
+            // A resumed recording starts from the persisted session's real byte count
+            // instead of flashing zero in the UI/notification before the first segment.
+            val persistedTotals = LiveHlsRecorder.persistedSessionTotals(tempDir)
+            repository.updateDownloadProgress(
+                spec.downloadId,
+                persistedTotals?.bytes ?: 0L,
+                -1L,
+                0L,
+                "DOWNLOADING",
+                supportsResume = true,
+            )
             repository.updateDownloadLiveStream(spec.downloadId, true)
             val recorded = runLiveRecorder(spec, tempDir)
             publishLiveCapture(spec.downloadId, spec.fileName, tempDir, recorded)

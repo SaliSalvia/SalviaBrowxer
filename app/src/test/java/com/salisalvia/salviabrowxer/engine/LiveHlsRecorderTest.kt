@@ -864,6 +864,109 @@ class LiveHlsRecorderTest {
             }
         }
 
+    @Test
+    fun `resumed recording seeds progress with persisted bytes and segments`() =
+        runBlocking {
+            val server = MockWebServer()
+            server.dispatcher =
+                object : Dispatcher() {
+                    override fun dispatch(request: RecordedRequest): MockResponse =
+                        when (request.path) {
+                            "/live.m3u8" -> {
+                                MockResponse()
+                                    .setResponseCode(200)
+                                    .setBody(mediaPlaylist(1, listOf(1, 2), endList = false))
+                            }
+
+                            "/seg/1.ts" -> {
+                                MockResponse().setResponseCode(200).setBody("C1")
+                            }
+
+                            "/seg/2.ts" -> {
+                                MockResponse().setResponseCode(200).setBody("C2")
+                            }
+
+                            else -> {
+                                MockResponse().setResponseCode(404)
+                            }
+                        }
+                }
+            server.start()
+            try {
+                val staging = tempFolder.newFolder("resume-progress")
+                val output = File(tempFolder.root, "resume_progress.raw")
+                val route =
+                    LiveHlsRecorder.HlsRoute(
+                        mediaPlaylistUrl = server.url("/live.m3u8").toString(),
+                        audioPlaylistUrl = "",
+                        live = true,
+                    )
+
+                // First run: capture both segments, then stop.
+                val firstBytes = AtomicLong(0L)
+                val firstRun =
+                    launch(Dispatchers.Default) {
+                        LiveHlsRecorder.record(
+                            route = route,
+                            stagingRoot = staging,
+                            videoOutput = output,
+                            audioOutput = null,
+                            options =
+                                recordingOptions(server, pipeline(), refreshIntervalMs = 20L, stallTimeoutMs = 10_000L)
+                                    .copy(onProgress = { bytes, _ -> firstBytes.set(bytes) }),
+                        )
+                    }
+                withTimeout(5_000L) {
+                    while (firstBytes.get() < 4L) {
+                        delay(5L)
+                    }
+                }
+                firstRun.cancelAndJoin()
+
+                assertTrue("stop must keep the persisted track state", LiveHlsRecorder.hasPersistedSession(staging))
+                val persisted = LiveHlsRecorder.persistedSessionTotals(staging)
+                assertNotNull("persisted session must expose totals", persisted)
+                assertEquals("persisted bytes must match the staged segments", 4L, persisted!!.bytes)
+                assertEquals(2, persisted.videoSegments)
+
+                // Second run over the same staging: the FIRST progress report must already
+                // carry the persisted totals, before anything new could be ingested.
+                val resumeReports = CopyOnWriteArrayList<Pair<Long, Int>>()
+                val resumeRun =
+                    launch(Dispatchers.Default) {
+                        LiveHlsRecorder.record(
+                            route = route,
+                            stagingRoot = staging,
+                            videoOutput = File(tempFolder.root, "resume_progress_2.raw"),
+                            audioOutput = null,
+                            options =
+                                recordingOptions(server, pipeline(), refreshIntervalMs = 20L, stallTimeoutMs = 10_000L)
+                                    .copy(onProgress = { bytes, count -> resumeReports += bytes to count }),
+                        )
+                    }
+                withTimeout(5_000L) {
+                    while (resumeReports.isEmpty()) {
+                        delay(5L)
+                    }
+                }
+                resumeRun.cancelAndJoin()
+
+                val firstResumeReport = resumeReports.first()
+                assertEquals(
+                    "resume must seed progress with persisted bytes",
+                    4L,
+                    firstResumeReport.first,
+                )
+                assertEquals(
+                    "resume must seed progress with persisted segment count",
+                    2,
+                    firstResumeReport.second,
+                )
+            } finally {
+                server.shutdown()
+            }
+        }
+
     private fun mediaPlaylist(
         mediaSequence: Int,
         segments: List<Int>,
