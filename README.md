@@ -1,114 +1,142 @@
 <div align="center">
 
 # SalviaBrowxer
-### مرورگر اندرویدی و موتور تشخیص و دریافت رسانه
+### Native Android Browser & Media Detection Engine
 
-**مرورگر چندتب مبتنی بر Android System WebView با مدیریت دانلود، تشخیص رسانه، حریم خصوصی و ابزارهای کاربردی وب.**
+**A multi-tab browser built on Android System WebView with a real media-sniffing engine, a multi-connection download manager, and privacy-first tooling.**
 
+[![Release](https://img.shields.io/github/v/release/SaliSalvia/SalviaBrowxer?label=Release&color=2da44e)](https://github.com/SaliSalvia/SalviaBrowxer/releases)
+[![Build](https://img.shields.io/github/actions/workflow/status/SaliSalvia/SalviaBrowxer/build-apk.yml?branch=main&label=Build)](https://github.com/SaliSalvia/SalviaBrowxer/actions/workflows/build-apk.yml)
 ![Android](https://img.shields.io/badge/Android-7.0%2B-3DDC84?logo=android&logoColor=white)
 ![Kotlin](https://img.shields.io/badge/Kotlin-Native-7F52FF?logo=kotlin&logoColor=white)
 ![Compose](https://img.shields.io/badge/UI-Jetpack%20Compose-4285F4)
-![Media](https://img.shields.io/badge/Media-HLS%20%7C%20DASH%20%7C%20MP4-0A7F5A)
+![License](https://img.shields.io/badge/License-MIT-0A7F5A)
 
-[دریافت آخرین APK پایدار](https://github.com/SaliSalvia/SalviaBrowxer/releases/latest/download/SalviaBrowxer-release.apk) · [همه انتشارها](https://github.com/SaliSalvia/SalviaBrowxer/releases)
+[Download the latest stable APK](https://github.com/SaliSalvia/SalviaBrowxer/releases/latest/download/SalviaBrowxer-release.apk) · [All releases](https://github.com/SaliSalvia/SalviaBrowxer/releases)
 
 </div>
 
 ---
 
-## معرفی
+## What is this?
 
-**SalviaBrowxer** یک مرورگر بومی اندروید است که تجربه مرور وب را با یک موتور تشخیص و مدیریت رسانه ترکیب می‌کند. تمرکز پروژه روی چندتب واقعی، کنترل دسترسی سایت‌ها، حریم خصوصی، مدیریت دانلود و تشخیص منبع اصلی رسانه در صفحات پویا است.
+**SalviaBrowxer** is a native Android browser that combines everyday web browsing with a serious media detection and download engine. The focus is on true multi-tab state management, per-site permission control, privacy, and detecting the real media source behind dynamic pages (HLS / DASH / direct MP4).
 
-**موتور رندر:** برنامه از Android System WebView استفاده می‌کند؛ این پروژه فورک مستقل Chromium یا مرورگر GeckoView نیست. نسخه و قابلیت‌های موتور رندر به WebView نصب‌شده روی دستگاه وابسته‌اند.
+> **Rendering engine:** Android System WebView. This project is an independent browser — not a Chromium or GeckoView fork. Engine features depend on the WebView installed on the device.
 
-## قابلیت‌های مرورگر
+## Highlights
 
-- مرور چندتب با نگهداری وضعیت و خواباندن تب‌های غیرفعال (LRU).
-- تب خصوصی با جداسازی پروفایل WebView در محدوده قابلیت‌های Android.
-- تغییر User-Agent بین حالت موبایل و دسکتاپ.
-- مدیریت نشانک‌ها، تاریخچه و پیشنهادهای تکمیل آدرس.
-- انتخاب موتور جست‌وجو.
-- مسدودسازی میزبان‌های تبلیغاتی و ردیاب‌ها با قواعد قابل مدیریت.
-- Find in Page، بارگذاری فایل و درخواست مجوزهای سایت برای دوربین، میکروفون و موقعیت مکانی.
-- هشدارهای گواهی و صفحه‌های خطای SSL، احراز هویت HTTP و چاپ یا ذخیره PDF.
-- پشتیبانی از قابلیت‌های پنجره‌ای و تصویر در تصویر در محدوده پشتیبانی سیستم‌عامل.
+### Browser
+- Real multi-tab browsing with state preservation and LRU hibernation of background tabs
+- Private tabs with WebView profile isolation (within Android's capabilities)
+- Mobile / desktop User-Agent switching, bookmarks, history and address-bar suggestions
+- Choice of search engine; ad-host and tracker blocking with manageable rules
+- Find-in-page, file uploads, site permissions (camera / mic / location)
+- SSL certificate warnings, HTTP authentication, print-to-PDF
+- Split-window and picture-in-picture where the OS supports it
 
-## موتور تشخیص رسانه
+### Media Sniffer
+- Network request inspection and media URL detection
+- DOM scanning of HTML5 elements
+- JSON-LD and Open Graph metadata analysis
+- HLS (`m3u8`) and MPEG-DASH (`mpd`) manifest recognition
+- Quality selection when a direct downloadable URL is available
 
-موتور Media Sniffer منابع رسانه‌ای را از چند مسیر بررسی می‌کند:
+### Download Manager
+- Multi-connection queue with HTTP Range requests
+- Pause / resume / cancel / retry, live speed and ETA
+- Direct stream support plus documented HLS/DASH formats
+- Protected folder with PBKDF2-derived key and throttled lockout after failed attempts
 
-- مشاهده درخواست‌های شبکه و URLهای رسانه‌ای.
-- اسکن DOM و عناصر HTML5.
-- بررسی فراداده‌هایی مانند JSON-LD و Open Graph.
-- شناسایی Manifestهای HLS با پسوند m3u8 و MPEG-DASH با پسوند mpd.
-- بررسی کیفیت‌ها و انتخاب منبع قابل دریافت در مواردی که URL مستقیم در دسترس باشد.
+### Honest boundaries
+`blob:` sources, MSE buffers and MediaStream flows do not necessarily expose a direct download URL — the app never advertises them as downloadable. This project is **not** designed to bypass DRM or access restrictions. Respecting copyright, site terms and local law is the user's responsibility.
 
-### دریافت و مدیریت دانلود
+## Tech stack
 
-- صف دانلود با چند اتصال هم‌زمان و درخواست‌های HTTP Range.
-- مکث، ادامه، لغو و تلاش مجدد.
-- نمایش سرعت و زمان تقریبی باقی‌مانده.
-- پشتیبانی از جریان‌های مستقیم و قالب‌های مستندشده HLS و DASH.
-- مدیریت فایل و انتشار خروجی در حافظه دستگاه از مسیرهای مجاز Android.
-- پوشه محافظت‌شده با مشتق‌سازی کلید مبتنی بر PBKDF2 و قفل تدریجی پس از تلاش‌های ناموفق.
-
-### مرزهای فنی و حقوقی
-
-منابع blob:، بافرهای MSE و جریان‌های MediaStream لزوماً URL مستقیم قابل دانلود ندارند. برنامه نباید آن‌ها را به‌عنوان فایل آماده دریافت معرفی کند. این پروژه برای دور زدن DRM یا محدودیت‌های دسترسی طراحی نشده است. مسئولیت رعایت حقوق نشر، شرایط استفاده وب‌سایت و قوانین محلی بر عهده کاربر است.
-
-## معماری و فناوری‌ها
-
-| بخش | فناوری / مسئولیت |
+| Layer | Technology |
 |---|---|
-| رابط کاربری | Kotlin، Jetpack Compose، Material 3 |
-| موتور رندر | Android System WebView |
-| معماری | لایه‌بندی اپلیکیشن و مدیریت وضعیت |
-| مرورگر | تب‌ها، نشست‌ها، مجوزهای سایت و مسدودسازی میزبان |
-| تشخیص رسانه | JavaScript Bridge، مشاهده شبکه و تحلیل Manifest |
-| دانلود | سرویس پس‌زمینه، HTTP Range و صف کار |
-| رسانه | MediaExtractor، MediaMuxer و اجزای Android Media |
-| ذخیره‌سازی | پایگاه داده و ترجیحات محلی Android |
+| UI | Kotlin, Jetpack Compose, Material 3 |
+| Engine | Android System WebView |
+| Media detection | JavaScript Bridge, network inspection, manifest analysis |
+| Downloads | Foreground service, HTTP Range, job queue |
+| Media processing | MediaExtractor, MediaMuxer |
+| Storage | Local database + Android preferences |
 
-## نصب
+## Install
 
-1. وارد [صفحه Releases](https://github.com/SaliSalvia/SalviaBrowxer/releases) شوید.
-2. آخرین فایل Release امضاشده را دریافت کنید.
-3. فایل APK را در دستگاه اندرویدی نصب کنید.
-4. برای نصب دستی، اجازه نصب برنامه از منبع مورد اعتماد را در تنظیمات Android فعال کنید.
+1. Go to [Releases](https://github.com/SaliSalvia/SalviaBrowxer/releases)
+2. Download the latest signed APK
+3. Install it on Android 7.0+ (allow "install from trusted sources" if asked)
 
-## ساخت از سورس
+## Build from source
 
-~~~bash
+```bash
 git clone https://github.com/SaliSalvia/SalviaBrowxer.git
 cd SalviaBrowxer
 ./gradlew assembleDebug
-~~~
+```
 
-برای ساخت Release و اجرای تست‌ها از Workflowها و تنظیمات Gradle مخزن استفاده کنید. انتشار رسمی باید با کلید امضای تولیدی مدیریت‌شده انجام شود؛ کلید خصوصی نباید در مخزن قرار گیرد.
+Signed release builds run through the repository's GitHub Actions workflow; the signing key is never committed.
 
-## امنیت و حریم خصوصی
+## License
 
-- مجوزهای حساس باید در زمان نیاز و با توضیح روشن درخواست شوند.
-- دسترسی دوربین، میکروفون و موقعیت مکانی تابع مجوز کاربر و سیاست هر سایت است.
-- حالت خصوصی تضمین ناشناس‌بودن در برابر وب‌سایت، شبکه یا ارائه‌دهنده اینترنت نیست.
-- مسدودسازی تبلیغ و ردیاب جایگزین کنترل‌های امنیتی سیستم‌عامل یا ابزارهای ضدبدافزار نیست.
-- از ورود اطلاعات محرمانه در وب‌سایت‌های نامطمئن خودداری کنید.
-
-## وضعیت و مشارکت
-
-قابلیت‌ها و محدودیت‌ها را بر اساس کد و نسخه Release همین مخزن ارزیابی کنید. گزارش خطا باید شامل نسخه برنامه، نسخه Android System WebView، نسخه اندروید و مراحل بازتولید باشد.
-
-## مجوز
-
-مجوز این مخزن و مجوز کتابخانه‌های شخص ثالث در فایل‌های مجوز و اعلان‌های وابستگی درج شده‌اند. پیش از بازتوزیع نسخه مشتق‌شده، آن‌ها را بررسی کنید.
+MIT — see [LICENSE](LICENSE). Third-party licenses are documented in [DEPENDENCIES.md](DEPENDENCIES.md).
 
 ---
 
-<div align="center">
+<div dir="rtl">
 
-**SalviaBrowxer — مرور وب و مدیریت رسانه در یک ابزار بومی اندروید.**
+# SalviaBrowxer
+### مرورگر اندرویدی و موتور تشخیص و دریافت رسانه
 
-طراحی و توسعه: [SaliSalvia](https://github.com/SaliSalvia)
+**مرورگر چندتب مبتنی بر Android System WebView با مدیریت دانلود، تشخیص رسانه، حریم خصوصی و ابزارهای کاربردی وب.**
+
+## معرفی
+
+**SalviaBrowxer** یک مرورگر بومی اندروید است که تجربه مرور وب را با یک موتور تشخیص و مدیریت رسانه ترکیب می‌کند. تمرکز پروژه روی چندتب واقعی، کنترل دسترسی سایت‌ها، حریم خصوصی، مدیریت دانلود و تشخیص منبع اصلی رسانه در صفحات پویا (HLS / DASH / MP4 مستقیم) است.
+
+**موتور رندر:** برنامه از Android System WebView استفاده می‌کند؛ این پروژه فورک مستقل Chromium یا GeckoView نیست و قابلیت‌های موتور رندر به WebView نصب‌شده روی دستگاه وابسته است.
+
+## قابلیت‌ها
+
+### مرورگر
+- مرور چندتب با نگهداری وضعیت و خواباندن تب‌های غیرفعال (LRU)
+- تب خصوصی با جداسازی پروفایل WebView
+- تغییر User-Agent موبایل/دسکتاپ، نشانک‌ها، تاریخچه و پیشنهاد تکمیل آدرس
+- انتخاب موتور جست‌وجو؛ مسدودسازی میزبان‌های تبلیغاتی و ردیاب با قواعد قابل مدیریت
+- Find in Page، بارگذاری فایل، مجوزهای سایت، هشدارهای SSL، احراز هویت HTTP و ذخیره PDF
+- پنجره چندگانه و تصویر در تصویر در حد پشتیبانی سیستم‌عامل
+
+### موتور تشخیص رسانه
+- مشاهده درخواست‌های شبکه و شناسایی URLهای رسانه‌ای
+- اسکن DOM، بررسی JSON-LD و Open Graph
+- شناسایی مانیفست‌های HLS (m3u8) و MPEG-DASH (mpd)
+- انتخاب کیفیت در مواردی که URL مستقیم در دسترس است
+
+### دانلود
+- صف دانلود با چند اتصال هم‌زمان و درخواست‌های HTTP Range
+- مکث، ادامه، لغو، تلاش مجدد، نمایش سرعت و زمان باقی‌مانده
+- پوشه محافظت‌شده با مشتق‌سازی کلید PBKDF2 و قفل تدریجی
+
+### مرزهای فنی و حقوقی
+منابع `blob:` و بافرهای MSE لزوماً URL مستقیم قابل دانلود ندارند و برنامه آن‌ها را قابل دریافت معرفی نمی‌کند. این پروژه برای دور زدن DRM طراحی نشده و مسئولیت رعایت حقوق نشر و قوانین محلی با کاربر است.
+
+## ساخت و اجرا
+
+```bash
+git clone https://github.com/SaliSalvia/SalviaBrowxer.git
+cd SalviaBrowxer
+./gradlew assembleDebug
+```
+
+برای نسخه Release و انتشار رسمی از Workflow مخزن استفاده کنید؛ کلید امضا هرگز در مخزن قرار نمی‌گیرد.
+
+## مجوز
+
+MIT — فایل [LICENSE](LICENSE) و مجوز کتابخانه‌های شخص ثالث در [DEPENDENCIES.md](DEPENDENCIES.md).
+
+---
+
+**طراحی و توسعه: [SaliSalvia](https://github.com/SaliSalvia)**
 
 </div>
