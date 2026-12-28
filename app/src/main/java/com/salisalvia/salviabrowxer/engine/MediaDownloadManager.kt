@@ -204,6 +204,7 @@ class MediaDownloadManager(
             // System stop of a live recording publishes the captured segments instead of
             // resuming later; the queued-retry path only handles VOD transfers.
             finalizeRequestedIds.add(downloadId)
+            persistFinalizeRequest(downloadId)
         } else {
             pausedIds.add(downloadId)
         }
@@ -218,6 +219,7 @@ class MediaDownloadManager(
 
     suspend fun pauseDownloadAndWait(download: DownloadEntity) {
         finalizeRequestedIds.remove(download.id)
+        clearPersistedFinalizeRequest(download.id)
         pausedIds.add(download.id)
         activeJobs[download.id]?.cancelAndJoin()
         repository.updateDownloadStatus(download.id, "PAUSED")
@@ -304,6 +306,10 @@ class MediaDownloadManager(
         if (job != null && job.isActive) {
             pausedIds.remove(downloadId)
             finalizeRequestedIds.add(downloadId)
+            // Durable intent: if the process dies before the cancelled job can publish the
+            // capture, process-start recovery finalizes the persisted session instead of
+            // silently re-recording from the live edge.
+            persistFinalizeRequest(downloadId)
             job.cancelAndJoin()
         } else {
             finalizePersistedLiveCapture(downloadId)
@@ -1152,9 +1158,32 @@ class MediaDownloadManager(
         }
     }
 
-    private suspend fun finalizePersistedLiveCapture(downloadId: Long) {
+    /**
+     * True when a stop-and-save intent for a live capture is persisted on disk, meaning it
+     * must be finalized by recovery even if the process died before it could run.
+     */
+    fun hasPersistedFinalizeRequest(downloadId: Long): Boolean = finalizeMarkerFile(downloadId).exists()
+
+    private fun finalizeMarkerFile(downloadId: Long): File = File(chunkDir(downloadId), "finalize_request.marker")
+
+    private fun persistFinalizeRequest(downloadId: Long) {
+        val marker = finalizeMarkerFile(downloadId)
+        runCatching {
+            marker.parentFile?.mkdirs()
+            marker.writeText("requested")
+        }
+    }
+
+    private fun clearPersistedFinalizeRequest(downloadId: Long) {
+        runCatching { finalizeMarkerFile(downloadId).delete() }
+    }
+
+    suspend fun finalizePersistedLiveCapture(downloadId: Long) {
         val tempDir = chunkDir(downloadId)
-        if (!LiveHlsRecorder.hasPersistedSession(tempDir)) return
+        if (!LiveHlsRecorder.hasPersistedSession(tempDir)) {
+            clearPersistedFinalizeRequest(downloadId)
+            return
+        }
         val fileName = repository.getDownloadById(downloadId)?.fileName ?: return
         try {
             if (!publishLiveCapture(downloadId, fileName, tempDir)) tempDir.deleteRecursively()

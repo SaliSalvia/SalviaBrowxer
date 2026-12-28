@@ -190,6 +190,12 @@ class DownloadCoordinator(
                 delay(DownloadRecoveryPolicy.STARTUP_GRACE_MS)
             }
             pending.forEach { download ->
+                // A live capture whose stop-and-save intent outlived the process must be
+                // finalized from its persisted session, never re-recorded from the live edge.
+                if (download.isLiveStream && manager.hasPersistedFinalizeRequest(download.id)) {
+                    manager.finalizePersistedLiveCapture(download.id)
+                    return@forEach
+                }
                 when (
                     DownloadRecoveryPolicy.actionFor(
                         status = download.status,
