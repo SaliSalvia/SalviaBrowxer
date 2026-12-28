@@ -13,6 +13,12 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class MusicExtractionTest {
+    private companion object {
+        const val PROGRESSIVE_URL =
+            "https://api-v2.soundcloud.com/media/soundcloud:tracks:1/abc/stream/progressive" +
+                "?client_id=abcdefabcdefabcdefabcdefabcdef12"
+    }
+
     @Test
     fun `bandcamp track page yields an audio-only mp3 stream`() =
         runTest {
@@ -46,18 +52,20 @@ class MusicExtractionTest {
                 <meta property="og:image" content="https://i1.sndcdn.com/artworks.jpg" />
                 </head><body>
                 <script src="https://a-v2.sndcdn.com/assets/0-abc.js"></script>
-                <script>window.__sc_hydration = [{"hydratable":"sound","data":{"title":"Deep Track","duration":125000,"media":{"transcodings":[{"url":"https://api-v2.soundcloud.com/media/soundcloud:tracks:1/abc/stream/progressive","format":{"protocol":"progressive","mime_type":"audio/mpeg"}}]}}];</script>
+                <script>window.__sc_hydration = [{"hydratable":"sound","data":{"title":"Deep Track","duration":125000,"media":{"transcodings":[{"url":"https://api-v2.soundcloud.com/media/soundcloud:tracks:1/abc/stream/progressive","format":{"protocol":"progressive","mime_type":"audio/mpeg"}}]}}}];</script>
                 </body></html>
                 """.trimIndent()
             val responses =
                 mapOf(
                     "https://a-v2.sndcdn.com/assets/0-abc.js" to "client_id:\"abcdefabcdefabcdefabcdefabcdef12\"",
-                    "https://api-v2.soundcloud.com/media/soundcloud:tracks:1/abc/stream/progressive?client_id=abcdefabcdefabcdefabcdefabcdef12" to
+                    PROGRESSIVE_URL to
                         "{\"url\":\"https://cf-media.sndcdn.com/xyz.mp3?Policy=1\"}",
                 )
 
             val extraction =
-                PlatformMediaExtractors.extract("https://soundcloud.com/artist/deep-track") { url -> responses[url] ?: html }
+                PlatformMediaExtractors.extract("https://soundcloud.com/artist/deep-track") { url ->
+                    responses[url] ?: html
+                }
 
             assertNotNull(extraction)
             assertEquals("https://cf-media.sndcdn.com/xyz.mp3?Policy=1", extraction!!.primaryUrl)

@@ -107,6 +107,7 @@ class MediaSnifferEngine {
                 "WEBA" -> "audio/webm"
                 else -> "audio/mpeg"
             }
+
         private val chunkSegmentExtensions = listOf(".ts", ".m4s", ".cmfv", ".cmfa")
         private val initSegmentFileNames = setOf("init.mp4", "init.m4v", "init.webm", "init.mkv")
 
@@ -1281,19 +1282,35 @@ class MediaSnifferEngine {
     ): String {
         val lower = url.lowercase()
         val audioFormat = PlatformMediaExtractors.audioFormatForUrl(lower)
-        return when {
-            lower.contains(".m3u8") || contentType.contains("mpegurl") -> "HLS"
-            lower.contains(".mpd") || contentType.contains("dash+xml") -> "DASH"
+        return inferManifestOrAudioFormat(lower, contentType, audioFormat)
+            ?: inferFallbackFormat(lower, contentType)
+    }
+
+    private fun inferManifestOrAudioFormat(
+        lowerUrl: String,
+        contentType: String,
+        audioFormat: String,
+    ): String? =
+        when {
+            lowerUrl.contains(".m3u8") || contentType.contains("mpegurl") -> "HLS"
+            lowerUrl.contains(".mpd") || contentType.contains("dash+xml") -> "DASH"
             audioFormat.isNotBlank() -> audioFormat
-            lower.contains(".mp4") || contentType.contains("mp4") -> "MP4"
-            lower.contains(".webm") || contentType.contains("webm") -> "WEBM"
+            else -> null
+        }
+
+    private fun inferFallbackFormat(
+        lowerUrl: String,
+        contentType: String,
+    ): String =
+        when {
+            lowerUrl.contains(".mp4") || contentType.contains("mp4") -> "MP4"
+            lowerUrl.contains(".webm") || contentType.contains("webm") -> "WEBM"
             contentType.contains("mpeg") -> "MP3"
             contentType.contains("ogg") -> "OGG"
             contentType.contains("flac") -> "FLAC"
             contentType.contains("wav") -> "WAV"
             else -> "MP4"
         }
-    }
 
     private fun inferHeightFromUrl(url: String): Int {
         val match = Regex("(2160|1440|1080|720|480|360|240)p?").find(url.lowercase())
