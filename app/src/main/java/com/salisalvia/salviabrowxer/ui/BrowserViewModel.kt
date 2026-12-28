@@ -72,6 +72,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.yield
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
 import java.util.ArrayDeque
@@ -2273,22 +2274,30 @@ class BrowserViewModel(
     }
 
     fun clearAllBrowsingData() {
-        // Clear newly introduced origin grants and transient observed request metadata too.
-        SitePermissionStore(getApplication()).clearAll()
-        mediaRequestHeaderStore.clearAll()
-        val liveList = webViews.values.toList()
-        liveList.forEach { wv ->
-            runCatching {
-                wv.clearCache(true)
-                wv.clearHistory()
-                wv.clearFormData()
+        // WebView APIs must run on the main thread, but one long synchronous pass over
+        // clearCache/clearHistory/create+destroy is a classic input-dispatch ANR. The pass
+        // runs as a main-thread coroutine and yields between WebView calls so the looper
+        // keeps serving input events while the heavy native work proceeds.
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.Main.immediate) {
+            // Clear newly introduced origin grants and transient observed request metadata too.
+            SitePermissionStore(getApplication()).clearAll()
+            mediaRequestHeaderStore.clearAll()
+            val liveList = webViews.values.toList()
+            liveList.forEach { wv ->
+                runCatching { wv.clearCache(true) }
+                yield()
+                runCatching {
+                    wv.clearHistory()
+                    wv.clearFormData()
+                }
+                yield()
             }
-        }
-        WebViewConfigurator.clearAllBrowsingData(getApplication(), hadLiveWebViews = liveList.isNotEmpty())
-        httpsUpgradePolicy.clear()
-        viewModelScope.launch(Dispatchers.IO) {
-            repository.clearHistory()
-            _statusToast.value = s().toastAllBrowsingDataCleared
+            WebViewConfigurator.clearAllBrowsingData(getApplication(), hadLiveWebViews = liveList.isNotEmpty())
+            httpsUpgradePolicy.clear()
+            viewModelScope.launch(Dispatchers.IO) {
+                repository.clearHistory()
+                _statusToast.value = s().toastAllBrowsingDataCleared
+            }
         }
     }
 
