@@ -1,9 +1,30 @@
 # SalviaBrowxer — وضعیت پیشرفت (Progress)
 
-**آخرین به‌روزرسانی:** 2026-12-19 (لایهٔ اعتماد ورود: حذف اثرانگشت `X-Requested-With` + سفیدفهرست احراز هویت گسترده + مرئی‌سازی اسکیم‌های OAuth؛ بازبینی نهایی و بیلد امضاشده)
-**مبنا:** `main@7579dd5` (2.1.1، versionCode 9) — شاخهٔ `freebuff/inshot-level-media-engine`
+**آخرین به‌روزرسانی:** 2026-12-29 (پچ v2.5.1: شش اصلاحیهٔ live-HLS/اعلان + کلید تشخیص رسانه + سخت‌سازی‌های بازبینی عمیق — پیاده‌سازی روی کد؛ تست/بیلد بر عهدهٔ CI و توسعه‌دهنده)
+**مبنا:** `main@5555313` (2.5.0، versionCode 13 — پس از ادغام PR #69)
 
 راهنما: ✅ انجام و **تأییدشده با شاهد** · 🟡 ناقص/محدود · ❌ شروع نشده
+
+---
+
+## پچ v2.5.1 — اعمال فهرست بازبینی عمیق 2026-12-29 (۱۱ کامیت روی `main@5555313`)
+
+| مورد | تغییر | شاهد |
+|---|---|---|
+| پیشرفت live پس از resume از صفر شروع می‌شد | `LiveHlsRecorder.record` شمارنده را از نشست ذخیره‌شده seed می‌کند (بایت واقعی دیسک + شمارش per-track) و پیش از سگمنت تازه یک گزارش منتشر می‌کند؛ نوشتن اولیه DB هم seed می‌شود؛ شمارش سگمنت per-track و یکتافت (max) شد تا با دو تراک نوسان نکند | تست جدید `resumed recording seeds progress with persisted bytes and segments` در `LiveHlsRecorderTest` (نیازمند اجرا) |
+| اعلان مکث بدون Resume + receiver همیشه cancel می‌کرد | `buildPaused` با اکشن‌های Resume/Stop&Save/Cancel روی id جداگانهٔ 20k؛ receiver اکشن RESUME را می‌فهمد و فقط برای اکشن‌های پایانی cancel می‌زند و خطاها را log می‌کند؛ coordinator در pause اعلان مکث می‌گذارد و در resume/cancel/stop&save برمی‌دارد | رشته‌های EN/fa جدید `download_notification_resume`/`_paused_text` |
+| درخواست Stop&Save با مرگ پروسه گم می‌شد | نشانگر `finalize_request.marker` داخل staging نوشته/پاک می‌شود؛ `recoverPendingDownloads` ردیف live با نشانگر را از نشست ذخیره‌شده finalize می‌کند نه بازضبط | `MediaDownloadManager.persistFinalizeRequest` + گیت در `DownloadCoordinator` |
+| اعلان اولیهٔ UIDT برای live بدون Stop&Save | پرچم `isLiveStream` از طریق extras (`EXTRA_IS_LIVE`) به اعلان اولیهٔ `onStartJob` می‌رسد | `DownloadUidtJobService` + `DownloadCoordinator.scheduleUserInitiatedTransfer` |
+| کش UA موبایل بدون اعتبارنامه مانده | کش با `versionName` بستهٔ WebView کلید می‌خورد؛ تغییر نسخه کش را می‌اندازد (fail-open روی خطای probe) | `UserAgentPolicy.invalidateCacheIfWebViewUpdated` |
+| catchهای خالی اسکریپت‌های تزریقی بی‌صدا | الگوی console.error اسکریپت کاربر به JSON Formatter/PrivacySignals/ReaderMode هم اعمال شد تا در DevTools درون‌اپ دیده شود | تگ‌های `[Salvia …]` در کنسول |
+| پاک‌سازی داده مرور روی نخ اصلی | همان نخ اصلی (الزام WebView) ولی به‌صورت coroutine با yield بین فراخوانی‌ها تا ANR ورودی رخ ندهد | `BrowserViewModel.clearAllBrowsingData` |
+| ریسک شمارهٔ ۱ PRIVACY: تشخیص رسانه همیشه روشن و در ناشناس | تنظیم `media_detection_enabled` (پیش‌فرض روشن) + `MediaDetectionPolicy` (ناشناس همیشه خاموش) روی همهٔ مسیرها: تزریق اسکریپت‌ها، probe خودکار، rescan، bridgeهای JS، ثبت هدر و document-start | `MediaDetectionPolicyTest` (نیازمند اجرا) + به‌روزرسانی `PRIVACY_NETWORK_CALLS.md` |
+| ناسازگاری allowBackup=false با قواعد backup | دو attribute و دو فایل XML مرده حذف شدند | `AndroidManifest.xml` |
+| seed دیتابیس با getInstance تودرتو | callback ساختهٔ `buildDatabase` را مستقیم capture می‌کند | `BrowserDatabase.buildDatabase` |
+| castهای `!!` محافظت‌شده | `onHookedUrl`/`onHookedResource`/`MediaRequestHeaderStore` null-safe شدند | `WebViewContainer.kt` |
+| تأیید schema/migration (بدون تغییر کد) | 9.json/10.json موجود؛ نام هر ۴ ایندکس MIGRATION_8_9 با نام‌های تولیدی Room و `downloads.isLiveStream` با MIGRATION_9_10 مطابق است | `app/schemas/…` |
+
+**تأیید نشده (صداقت کامل):** این پچ در sandbox بدون Android SDK/Gradle نوشته شده است؛ `testDebugUnitTest`، `detekt`، `ktlintCheck`، `lintDebug` و همهٔ موارد `docs/manual-tests/live-hls-v2.5.1.md` (هفت سناریوی روی‌دستگاه) باید توسط توسعه‌دهنده اجرا و نتیجه ثبت شود. نسخه: `versionCode 14` (بالاتر از ۱۳ِ v2.5.0 تا آپدیت نصب شود) / `versionName 2.5.1`.
 
 ---
 
