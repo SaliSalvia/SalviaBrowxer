@@ -1,5 +1,6 @@
 package com.salisalvia.salviabrowxer.engine
 
+import android.app.NotificationManager
 import android.app.job.JobInfo
 import android.app.job.JobScheduler
 import android.content.ComponentName
@@ -100,6 +101,9 @@ class DownloadCoordinator(
         withContext(Dispatchers.IO) {
             manager.pauseDownloadAndWait(download)
             cancelScheduledWork(download.id)
+            // Keep a dismissible Resume affordance in the shade after the foreground
+            // notification is torn down with the job.
+            notifyPaused(download)
         }
 
     suspend fun resume(
@@ -108,6 +112,7 @@ class DownloadCoordinator(
         privateUserAgent: String? = null,
         privateRequestHeadersByOrigin: Map<String, Map<String, String>> = emptyMap(),
     ) = withContext(Dispatchers.IO) {
+        cancelPausedNotification(download.id)
         manager.markDownloadQueued(download.id)
         if (download.isIncognito) {
             if (privateCookieManager == null || privateUserAgent.isNullOrBlank()) {
@@ -135,6 +140,7 @@ class DownloadCoordinator(
         withContext(Dispatchers.IO) {
             manager.cancelDownloadAndWait(download)
             cancelScheduledWork(download.id)
+            cancelPausedNotification(download.id)
         }
 
     /** Stops a live recording, publishes the captured segments, and clears retry work. */
@@ -142,6 +148,7 @@ class DownloadCoordinator(
         withContext(Dispatchers.IO) {
             manager.stopAndSaveLiveRecording(download.id)
             cancelScheduledWork(download.id)
+            cancelPausedNotification(download.id)
         }
 
     /**
@@ -325,4 +332,24 @@ class DownloadCoordinator(
     }
 
     private fun jobIdFor(downloadId: Long): Int = DownloadSchedulerPolicy.jobIdFor(downloadId)
+
+    /** Posts the dismissible paused notification on its dedicated id. */
+    private fun notifyPaused(download: DownloadEntity) {
+        runCatching {
+            val manager =
+                appContext.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+            manager.notify(
+                DownloadNotificationHelper.pausedNotificationId(download.id),
+                DownloadNotificationHelper.buildPaused(appContext, download),
+            )
+        }
+    }
+
+    private fun cancelPausedNotification(downloadId: Long) {
+        runCatching {
+            val manager =
+                appContext.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+            manager.cancel(DownloadNotificationHelper.pausedNotificationId(downloadId))
+        }
+    }
 }
