@@ -23,7 +23,7 @@ import kotlinx.coroutines.launch
         TabSessionEntity::class,
         RecentlyClosedTabEntity::class,
     ],
-    version = 8,
+    version = DATABASE_VERSION_10,
     exportSchema = true,
 )
 abstract class BrowserDatabase : RoomDatabase() {
@@ -42,6 +42,21 @@ abstract class BrowserDatabase : RoomDatabase() {
     abstract fun recentlyClosedTabDao(): RecentlyClosedTabDao
 
     companion object {
+        internal val MIGRATION_8_9 =
+            object : Migration(DATABASE_VERSION_8, DATABASE_VERSION_9) {
+                override fun migrate(db: SupportSQLiteDatabase) {
+                    // v9 adds the lookup indices declared on BookmarkEntity/HistoryEntity:
+                    // url/parentId for the bookmark dedupe, star toggle and folder views, and
+                    // url/visitedAt for the delete-by-url + trim-by-recency transaction that
+                    // runs on every visit. The `index_<table>_<column>` names match Room's
+                    // generated ones so schema validation passes after the upgrade.
+                    db.execSQL("CREATE INDEX IF NOT EXISTS index_bookmarks_url ON bookmarks(url)")
+                    db.execSQL("CREATE INDEX IF NOT EXISTS index_bookmarks_parentId ON bookmarks(parentId)")
+                    db.execSQL("CREATE INDEX IF NOT EXISTS index_history_url ON history(url)")
+                    db.execSQL("CREATE INDEX IF NOT EXISTS index_history_visitedAt ON history(visitedAt)")
+                }
+            }
+
         internal val MIGRATION_7_8 =
             object : Migration(7, 8) {
                 override fun migrate(db: SupportSQLiteDatabase) {
@@ -115,16 +130,33 @@ abstract class BrowserDatabase : RoomDatabase() {
          * Every supported upgrade path in order. Kept public to the module so tests can apply
          * the same chain an installed app runs on launch.
          */
-        internal val ALL_MIGRATIONS = arrayOf(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
+        internal val MIGRATION_9_10 =
+            object : Migration(DATABASE_VERSION_9, DATABASE_VERSION_10) {
+                override fun migrate(db: SupportSQLiteDatabase) {
+                    db.execSQL("ALTER TABLE downloads ADD COLUMN isLiveStream INTEGER NOT NULL DEFAULT 0")
+                }
+            }
+
+        internal val ALL_MIGRATIONS =
+            arrayOf(
+                MIGRATION_2_3,
+                MIGRATION_3_4,
+                MIGRATION_4_5,
+                MIGRATION_5_6,
+                MIGRATION_6_7,
+                MIGRATION_7_8,
+                MIGRATION_8_9,
+                MIGRATION_9_10,
+            )
 
         @Volatile
-        private var INSTANCE: BrowserDatabase? = null
+        private var dbInstance: BrowserDatabase? = null
 
         // Process-lifetime scope for one-shot seeding; SupervisorJob keeps a failure isolated.
         private val seedScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
         fun getInstance(context: Context): BrowserDatabase =
-            INSTANCE ?: synchronized(this) {
+            dbInstance ?: synchronized(this) {
                 val instance =
                     Room
                         .databaseBuilder(
@@ -132,7 +164,7 @@ abstract class BrowserDatabase : RoomDatabase() {
                             BrowserDatabase::class.java,
                             "salvia_browser_db",
                         ).addMigrations(*ALL_MIGRATIONS)
-                        // No destructive fallback: versions 2..8 all have explicit migrations
+                        // No destructive fallback: versions 2..9 all have explicit migrations
                         // and version 1 never shipped. A schema mismatch fails loudly instead of
                         // silently wiping user data.
                         .addCallback(
@@ -149,7 +181,7 @@ abstract class BrowserDatabase : RoomDatabase() {
                                 }
                             },
                         ).build()
-                INSTANCE = instance
+                dbInstance = instance
                 instance
             }
 
@@ -206,3 +238,7 @@ abstract class BrowserDatabase : RoomDatabase() {
             )
     }
 }
+
+private const val DATABASE_VERSION_8 = 8
+private const val DATABASE_VERSION_9 = 9
+private const val DATABASE_VERSION_10 = 10

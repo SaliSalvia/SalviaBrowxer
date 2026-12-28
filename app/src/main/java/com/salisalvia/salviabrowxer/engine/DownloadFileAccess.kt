@@ -107,7 +107,11 @@ object DownloadFileAccess {
         if (storedUri.isBlank() && fileName.isBlank()) return true
         val parsed = runCatching { Uri.parse(storedUri) }.getOrNull()
         val deleted = parsed?.let { deleteUriDirectly(context, it) } ?: false
-        return deleted || (fileName.isNotBlank() && deleteMediaStoreRowsByName(context, fileName))
+        // The name-based fallback is only allowed for records that own a published location:
+        // a blank URI (FAILED/incomplete) never published a file, and deleting by display
+        // name could destroy a *different* completed download that shares the sanitized name.
+        return deleted ||
+            (storedUri.isNotBlank() && fileName.isNotBlank() && deleteMediaStoreRowsByName(context, fileName))
     }
 
     /**

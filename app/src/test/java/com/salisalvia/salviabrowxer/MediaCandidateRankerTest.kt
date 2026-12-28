@@ -189,6 +189,51 @@ class MediaCandidateRankerTest {
         assertTrue(MediaCandidateRanker.prioritize(listOf(mseWithDirectSource)).single().isMainVideo)
     }
 
+    @Test
+    fun `actively playing unmuted media outranks static candidates and muted previews`() {
+        val staticMain =
+            media(
+                id = "static",
+                title = "Static feature",
+                url = "https://cdn.example.com/video/feature.mp4",
+                score = 220,
+                height = 1080,
+                area = 300_000L,
+                isMain = true,
+            )
+        val mutedPreview =
+            media(
+                id = "muted",
+                title = "Autoplay preview",
+                url = "https://cdn.example.com/clip/preview.mp4",
+                score = 210,
+                height = 1080,
+                area = 200_000L,
+            ).copy(isPlaying = true, isMuted = true)
+        val playing =
+            media(
+                id = "playing",
+                title = "Now playing",
+                url = "https://cdn.example.com/watch/main.mp4",
+                score = 200,
+                height = 720,
+                area = 180_000L,
+            ).copy(isPlaying = true, isMuted = false)
+
+        val ranked = MediaCandidateRanker.rankCandidates(listOf(staticMain, mutedPreview, playing))
+
+        assertEquals("playing", ranked.first().media.id)
+        assertEquals(MediaCandidateRanker.Role.PLAYING, ranked.first().role)
+        assertTrue(MediaCandidateRanker.prioritize(listOf(staticMain, mutedPreview, playing)).first().isMainVideo)
+        val muted = ranked.first { it.media.id == "muted" }
+        val static = ranked.first { it.media.id == "static" }
+        assertTrue("unmuted playback must beat a muted autoplay preview", ranked.indexOf(muted) > 0)
+        assertTrue(
+            "muted preview remains ranked above a plain static candidate",
+            ranked.indexOf(muted) < ranked.indexOf(static),
+        )
+    }
+
     private fun media(
         id: String,
         title: String,
