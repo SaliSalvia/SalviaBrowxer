@@ -61,6 +61,8 @@ data class BrowserSettings(
     val doNotTrackEnabled: Boolean = true,
     /** Clicks "reject all / only necessary" on consent banners (off by default). */
     val cookieBannerAutoReject: Boolean = false,
+    /** Media sniffer master switch; always forced off in incognito regardless of this value. */
+    val mediaDetectionEnabled: Boolean = true,
     val pullToRefreshEnabled: Boolean = true,
     val textZoomPercent: Int = 100,
     val searchEngine: SearchEngine = SearchEngine.GOOGLE,
@@ -85,6 +87,7 @@ class PreferencesRepository(
         val JS_ENABLED = booleanPreferencesKey("js_enabled")
         val DO_NOT_TRACK = booleanPreferencesKey("do_not_track")
         val COOKIE_BANNER = booleanPreferencesKey("cookie_banner_auto_reject")
+        val MEDIA_DETECTION = booleanPreferencesKey("media_detection_enabled")
         val PULL_TO_REFRESH = booleanPreferencesKey("pull_to_refresh")
         val TEXT_ZOOM =
             androidx.datastore.preferences.core
@@ -135,6 +138,7 @@ class PreferencesRepository(
                 javaScriptEnabled = prefs[Keys.JS_ENABLED] ?: true,
                 doNotTrackEnabled = prefs[Keys.DO_NOT_TRACK] ?: true,
                 cookieBannerAutoReject = prefs[Keys.COOKIE_BANNER] ?: false,
+                mediaDetectionEnabled = prefs[Keys.MEDIA_DETECTION] ?: true,
                 pullToRefreshEnabled = prefs[Keys.PULL_TO_REFRESH] ?: true,
                 textZoomPercent = prefs[Keys.TEXT_ZOOM] ?: 100,
                 searchEngine = engine,
@@ -181,6 +185,10 @@ class PreferencesRepository(
 
     suspend fun setCookieBannerAutoReject(enabled: Boolean) {
         context.browserDataStore.edit { it[Keys.COOKIE_BANNER] = enabled }
+    }
+
+    suspend fun setMediaDetectionEnabled(enabled: Boolean) {
+        context.browserDataStore.edit { it[Keys.MEDIA_DETECTION] = enabled }
     }
 
     suspend fun setPullToRefreshEnabled(enabled: Boolean) {

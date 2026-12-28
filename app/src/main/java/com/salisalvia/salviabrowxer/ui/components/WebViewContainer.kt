@@ -1022,7 +1022,7 @@ private fun createConfiguredWebView(
         // frame, so early MSE/fetch/XHR media requests are never missed. The scripts are
         // idempotent, so the onPageStarted evaluateJavascript fallback stays harmless.
         if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
-            viewModel.documentStartScripts().forEach { script ->
+            viewModel.documentStartScripts(tab.isIncognito).forEach { script ->
                 runCatching { WebViewCompat.addDocumentStartJavaScript(this, script, setOf("*")) }
             }
         }

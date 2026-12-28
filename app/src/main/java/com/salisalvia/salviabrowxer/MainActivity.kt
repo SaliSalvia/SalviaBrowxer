@@ -607,6 +607,7 @@ fun SalviaBrowserApp(viewModel: BrowserViewModel) {
                                 onToggleJavaScript = { viewModel.setJavaScriptEnabled(it) },
                                 onToggleDoNotTrack = { viewModel.setDoNotTrackEnabled(it) },
                                 onToggleCookieBanner = { viewModel.setCookieBannerAutoReject(it) },
+                                onToggleMediaDetection = { viewModel.setMediaDetectionEnabled(it) },
                                 onTogglePullToRefresh = { viewModel.setPullToRefreshEnabled(it) },
                                 onSelectSearchEngine = { viewModel.setSearchEngine(it) },
                                 onSelectStartupBehavior = { viewModel.setStartupBehavior(it) },

@@ -44,6 +44,7 @@ import com.salisalvia.salviabrowxer.engine.DownloadRuntime
 import com.salisalvia.salviabrowxer.engine.ExtensionEngine
 import com.salisalvia.salviabrowxer.engine.FlatBookmark
 import com.salisalvia.salviabrowxer.engine.HttpsUpgradePolicy
+import com.salisalvia.salviabrowxer.engine.MediaDetectionPolicy
 import com.salisalvia.salviabrowxer.engine.MediaManifestProxy
 import com.salisalvia.salviabrowxer.engine.MediaProxyPolicy
 import com.salisalvia.salviabrowxer.engine.MediaRequestHeaderPolicy
@@ -1112,8 +1113,14 @@ class BrowserViewModel(
             if (settings.value.cookieBannerAutoReject && tab?.isIncognito != true) {
                 wv.evaluateJavascript(CookieBannerEngine.rejectScript(), null)
             }
-            wv.evaluateJavascript(mediaSniffer.earlyMediaHookScript(), null)
-            wv.evaluateJavascript(mediaSniffer.domSnifferScript(), null)
+            if (MediaDetectionPolicy.shouldDetect(
+                    settings.value.mediaDetectionEnabled,
+                    tab?.isIncognito == true,
+                )
+            ) {
+                wv.evaluateJavascript(mediaSniffer.earlyMediaHookScript(), null)
+                wv.evaluateJavascript(mediaSniffer.domSnifferScript(), null)
+            }
             wv.evaluateJavascript(consoleHookScript(), null)
             val extScript =
                 ExtensionEngine.buildInjectionScript(
@@ -1130,7 +1137,10 @@ class BrowserViewModel(
         // Automatic page extraction runs for every http(s) page, like the reference engine's
         // onPageFinished parser: dedicated platform extractors first, then the fail-closed
         // generic extractor (OpenGraph / JSON-LD / inline players / hydration JSON / audio).
-        if (tab != null && (url.startsWith("http://") || url.startsWith("https://"))) {
+        if (tab != null &&
+            (url.startsWith("http://") || url.startsWith("https://")) &&
+            MediaDetectionPolicy.shouldDetect(settings.value.mediaDetectionEnabled, tab.isIncognito)
+        ) {
             val platformTab = tab
             val platformCacheKey = tabId + "|platform|" + url
             if (pendingProbedUrls.add(platformCacheKey)) {
@@ -1155,9 +1165,11 @@ class BrowserViewModel(
     }
 
     /** Scripts registered with addDocumentStartJavaScript where supported (run before page JS). */
-    fun documentStartScripts(): List<String> =
+    fun documentStartScripts(isIncognito: Boolean): List<String> =
         buildList {
-            add(mediaSniffer.earlyMediaHookScript())
+            if (MediaDetectionPolicy.shouldDetect(settings.value.mediaDetectionEnabled, isIncognito)) {
+                add(mediaSniffer.earlyMediaHookScript())
+            }
             if (settings.value.doNotTrackEnabled) add(BrowserScripts.privacySignalsScript())
         }
 
@@ -1166,11 +1178,13 @@ class BrowserViewModel(
         url: String,
     ) {
         // Fallback for WebViews without DOCUMENT_START_SCRIPT; the scripts are idempotent.
-        webViews[tabId]?.evaluateJavascript(mediaSniffer.earlyMediaHookScript(), null)
+        val isIncognito = _tabs.value.firstOrNull { it.id == tabId }?.isIncognito == true
+        if (MediaDetectionPolicy.shouldDetect(settings.value.mediaDetectionEnabled, isIncognito)) {
+            webViews[tabId]?.evaluateJavascript(mediaSniffer.earlyMediaHookScript(), null)
+        }
         if (settings.value.doNotTrackEnabled) {
             webViews[tabId]?.evaluateJavascript(BrowserScripts.privacySignalsScript(), null)
         }
-        val isIncognito = _tabs.value.firstOrNull { it.id == tabId }?.isIncognito == true
         val script = ExtensionEngine.buildInjectionScript(extensions.value, url, "document_start", isIncognito)
         if (script.isNotBlank()) {
             webViews[tabId]?.evaluateJavascript(script, null)
@@ -1203,7 +1217,13 @@ class BrowserViewModel(
                 )
             }
 
-        val isCandidateMedia = !decision.isBlocked && mediaSniffer.isCandidateMediaUrl(requestUrl)
+        val isCandidateMedia =
+            !decision.isBlocked &&
+                MediaDetectionPolicy.shouldDetect(
+                    settings.value.mediaDetectionEnabled,
+                    tab?.isIncognito == true,
+                ) &&
+                mediaSniffer.isCandidateMediaUrl(requestUrl)
         if (!decision.isBlocked) {
             mediaRequestHeaderStore.capture(
                 tabId = tabId,
@@ -1390,6 +1410,10 @@ class BrowserViewModel(
     fun rescanActiveTabMedia() {
         val tab = getCurrentTab()
         if (tab.isStartPage) return
+        if (!MediaDetectionPolicy.shouldDetect(settings.value.mediaDetectionEnabled, tab.isIncognito)) {
+            _statusToast.value = s().toastMediaDetectionOff
+            return
+        }
         pendingProbedUrls.removeIf { it.startsWith("${tab.id}|") }
         webViews[tab.id]?.let { wv ->
             wv.evaluateJavascript(mediaSniffer.earlyMediaHookScript(), null)
@@ -1429,6 +1453,9 @@ class BrowserViewModel(
         titleHint: String,
     ) {
         val tab = _tabs.value.firstOrNull { it.id == tabId } ?: return
+        // The JS bridge is callable by any page script, so the incognito/setting gate must
+        // live here too, not only in the injected sniffer scripts.
+        if (!MediaDetectionPolicy.shouldDetect(settings.value.mediaDetectionEnabled, tab.isIncognito)) return
         val resolvedMediaUrl = mediaSniffer.resolveMediaUrl(tab.url, mediaUrl)
         if (!mediaSniffer.isCandidateMediaUrl(resolvedMediaUrl)) return
         mediaRequestHeaderStore.markMedia(tabId, resolvedMediaUrl)
@@ -1448,6 +1475,7 @@ class BrowserViewModel(
         contentType: String,
     ) {
         val tab = _tabs.value.firstOrNull { it.id == tabId } ?: return
+        if (!MediaDetectionPolicy.shouldDetect(settings.value.mediaDetectionEnabled, tab.isIncognito)) return
         val mime = contentType.substringBefore(";").trim().lowercase()
         if (!(
                 mime.startsWith("video/") || mime.startsWith("audio/") ||
@@ -1544,6 +1572,7 @@ class BrowserViewModel(
         jsonPayload: String,
     ) {
         val tab = _tabs.value.firstOrNull { it.id == tabId } ?: return
+        if (!MediaDetectionPolicy.shouldDetect(settings.value.mediaDetectionEnabled, tab.isIncognito)) return
         val items = mediaSniffer.parseDomMediaPayload(jsonPayload, tab.url, tab.title)
         if (items.isEmpty()) return
         updateTab(tabId) { current ->
@@ -2220,6 +2249,8 @@ class BrowserViewModel(
     fun setAdBlockEnabled(enabled: Boolean) = viewModelScope.launch { prefsRepository.setAdBlockEnabled(enabled) }
 
     fun setCookieBannerAutoReject(enabled: Boolean) = viewModelScope.launch { prefsRepository.setCookieBannerAutoReject(enabled) }
+
+    fun setMediaDetectionEnabled(enabled: Boolean) = viewModelScope.launch { prefsRepository.setMediaDetectionEnabled(enabled) }
 
     fun setTrackerBlockEnabled(enabled: Boolean) = viewModelScope.launch { prefsRepository.setTrackerBlockEnabled(enabled) }
 
