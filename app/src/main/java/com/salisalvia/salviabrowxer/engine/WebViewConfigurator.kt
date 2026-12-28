@@ -282,12 +282,35 @@ object UserAgentPolicy {
     @Volatile
     private var cachedMobileUa: String? = null
 
+    /** WebView package version the cached agent was derived from. */
+    @Volatile
+    private var cachedWebViewVersionName: String? = null
+
     fun resolve(
         context: Context,
         desktopMode: Boolean,
     ): String {
+        invalidateCacheIfWebViewUpdated(context)
         val mobileUa = cachedMobileUa ?: resolveMobileUserAgent(context)
         return if (desktopMode) desktopUserAgent(chromeMajorOf(mobileUa)) else mobileUa
+    }
+
+    /**
+     * The cached agent must track the installed WebView engine: after a WebView update the
+     * system provider reports a new versionName, and a stale agent (old Chromium major, old
+     * platform string) is exactly the mismatch sign-in providers fingerprint. The version
+     * probe is a cheap package-manager read; failures keep the cache as-is.
+     */
+    private fun invalidateCacheIfWebViewUpdated(context: Context) {
+        val cached = cachedMobileUa ?: return
+        val cachedVersion = cachedWebViewVersionName
+        if (cachedVersion == null) return
+        val currentVersion =
+            runCatching { WebViewCompat.getCurrentWebViewPackage(context)?.versionName }.getOrNull()
+                ?: return
+        if (currentVersion != cachedVersion) {
+            cachedMobileUa = null
+        }
     }
 
     private fun resolveMobileUserAgent(context: Context): String {
@@ -304,6 +327,8 @@ object UserAgentPolicy {
                 cleaned
             }
         cachedMobileUa = resolved
+        cachedWebViewVersionName =
+            runCatching { WebViewCompat.getCurrentWebViewPackage(context)?.versionName }.getOrNull()
         return resolved
     }
 
