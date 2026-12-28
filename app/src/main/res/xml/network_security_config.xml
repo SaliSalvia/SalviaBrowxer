@@ -4,6 +4,13 @@
     mixed-content pages, so cleartext stays permitted app-wide. Declaring it here (instead of the
     blunt android:usesCleartextTraffic flag) keeps the intent reviewable and gives one place to
     tighten policy per domain later without touching the manifest.
+
+    Mitigations for the HTTP-MITM exposure this implies:
+    - HTTPS-first upgrade is ON by default (https_upgrade_enabled), so typed/navigated URLs are
+      upgraded to https:// and only fall back on server refusal.
+    - SSL errors always show the interstitial; a silent accept never happens.
+    - A strict HTTPS-Only mode (block downgrade with a per-site exception list) is the planned
+      follow-up and does not require touching this file.
 -->
 <network-security-config xmlns:tools="http://schemas.android.com/tools">
     <!-- Cleartext is a deliberate product requirement for a browser, not an oversight. -->
