@@ -3,6 +3,7 @@ package com.salisalvia.salviabrowxer.ui
 import android.app.ActivityManager
 import android.app.Application
 import android.content.ComponentCallbacks2
+import android.content.ContentResolver
 import android.content.Context
 import android.net.Uri
 import android.os.Bundle
@@ -235,29 +236,34 @@ class BrowserViewModel(
                         tabGroupId = entity.tabGroupId,
                     )
                 }
-            val live = _tabs.value
-            val untouchedSession =
-                StartupRestorePolicy.canApplyStartupBehavior(
-                    live.size,
-                    live.firstOrNull()?.isStartPage == true,
-                )
-            val openedEarlier =
-                if (untouchedSession) {
-                    emptyList()
-                } else {
-                    StartupRestorePolicy.openedBeforeRestore(
-                        live,
-                        initialTab.id,
-                        { it.id },
-                        { it.isStartPage },
-                    )
-                }
             // The active tab was persisted with a positive lastActiveAt marker; older sessions
             // where every row carried the same timestamp fall back to the first tab.
             val restoredActiveId =
                 saved.maxByOrNull { it.lastActiveAt }?.takeIf { it.lastActiveAt > 0L }?.id ?: saved.first().id
-            _tabs.value = restored + openedEarlier
-            _activeTabId.value = openedEarlier.lastOrNull()?.id ?: restoredActiveId
+            // One CAS update: WebView IO threads bump per-tab counters through updateTab{}
+            // concurrently, and a blind read-then-write would silently revert their writes.
+            var nextActiveId = restoredActiveId
+            _tabs.update { list ->
+                val untouchedSession =
+                    StartupRestorePolicy.canApplyStartupBehavior(
+                        list.size,
+                        list.firstOrNull()?.isStartPage == true,
+                    )
+                val openedEarlier =
+                    if (untouchedSession) {
+                        emptyList()
+                    } else {
+                        StartupRestorePolicy.openedBeforeRestore(
+                            list,
+                            initialTab.id,
+                            { it.id },
+                            { it.isStartPage },
+                        )
+                    }
+                nextActiveId = openedEarlier.lastOrNull()?.id ?: restoredActiveId
+                restored + openedEarlier
+            }
+            _activeTabId.value = nextActiveId
             _tabs.value.forEach { touchTabMru(it.id) }
             syncWebViewLifecycleAndMemory(_activeTabId.value)
         }
@@ -266,23 +272,32 @@ class BrowserViewModel(
     /** Opens the configured homepage, but never replaces a tab opened before the restore. */
     private suspend fun openHomepageSession(homepage: String) {
         withContext(Dispatchers.Main) {
-            val live = _tabs.value
-            val untouchedSession =
-                StartupRestorePolicy.canApplyStartupBehavior(
-                    live.size,
-                    live.firstOrNull()?.isStartPage == true,
-                )
-            if (untouchedSession) {
-                val newTab =
-                    BrowserTab(
-                        title = s().startPageTitle,
-                        url = homepage,
-                        isStartPage = false,
-                        isIncognito = false,
+            // Same CAS discipline as restoreContinueSession: the list replacement is one
+            // atomic update against concurrent updateTab{} writes from WebView IO threads.
+            var homepageTab: BrowserTab? = null
+            _tabs.update { list ->
+                val untouchedSession =
+                    StartupRestorePolicy.canApplyStartupBehavior(
+                        list.size,
+                        list.firstOrNull()?.isStartPage == true,
                     )
-                _tabs.value = listOf(newTab)
-                _activeTabId.value = newTab.id
-                touchTabMru(newTab.id)
+                if (untouchedSession) {
+                    val tab =
+                        BrowserTab(
+                            title = s().startPageTitle,
+                            url = homepage,
+                            isStartPage = false,
+                            isIncognito = false,
+                        )
+                    homepageTab = tab
+                    listOf(tab)
+                } else {
+                    list
+                }
+            }
+            homepageTab?.let {
+                _activeTabId.value = it.id
+                touchTabMru(it.id)
             }
         }
     }
@@ -382,11 +397,15 @@ class BrowserViewModel(
     private fun hibernateWebView(tabId: String) {
         val wv = webViews.remove(tabId) ?: return
         WebViewCallbackDisposer.dispose(wv)
+        // saveState can throw on a renderer-dead WebView; the teardown below must still run
+        // or that WebView leaks its Activity context forever.
+        val saved =
+            runCatching {
+                val bundle = Bundle()
+                if (wv.saveState(bundle) != null) bundle else null
+            }.getOrNull()
+        if (saved != null) savedTabStates[tabId] = saved
         runCatching {
-            val bundle = Bundle()
-            if (wv.saveState(bundle) != null) {
-                savedTabStates[tabId] = bundle
-            }
             wv.onPause()
             wv.stopLoading()
             (wv.parent as? ViewGroup)?.removeView(wv)
@@ -529,14 +548,28 @@ class BrowserViewModel(
         synchronized(tabMruOrder) { tabMruOrder.remove(tabId) }
         pendingProbedUrls.removeIf { it.startsWith("$tabId|") }
 
-        val remaining = _tabs.value.filterNot { it.id == tabId }
-        if (remaining.isEmpty()) {
-            val fresh = BrowserTab(title = s().startPageTitle, isStartPage = true, isIncognito = false)
-            _tabs.value = listOf(fresh)
+        // The whole list replacement is one CAS update: WebView IO threads may be bumping
+        // per-tab counters through updateTab{} while this runs on the Main dispatcher.
+        // MutableStateFlow.update{} returns Unit, so the filtered list is captured inside the
+        // lambda; if CAS contention re-runs the lambda, the last captured write wins.
+        var freshTab: BrowserTab? = null
+        var remaining: List<BrowserTab> = emptyList()
+        _tabs.update { list ->
+            val next = list.filterNot { it.id == tabId }
+            remaining = next
+            if (next.isEmpty()) {
+                val fresh = BrowserTab(title = s().startPageTitle, isStartPage = true, isIncognito = false)
+                freshTab = fresh
+                listOf(fresh)
+            } else {
+                next
+            }
+        }
+        val fresh = freshTab
+        if (fresh != null) {
             _activeTabId.value = fresh.id
             touchTabMru(fresh.id)
         } else {
-            _tabs.value = remaining
             TabRetentionPolicy
                 .nextActiveTab(
                     remainingTabIds = remaining.map { it.id },
@@ -615,15 +648,27 @@ class BrowserViewModel(
             synchronized(tabMruOrder) { tabMruOrder.remove(id) }
             pendingProbedUrls.removeIf { it.startsWith("$id|") }
         }
-        val normalTabs = _tabs.value.filterNot { it.isIncognito }
-        if (normalTabs.isEmpty()) {
-            val fresh = BrowserTab(title = s().startPageTitle, isStartPage = true, isIncognito = false)
-            _tabs.value = listOf(fresh)
+        // CAS list replacement, same discipline as closeTab: MutableStateFlow.update{}
+        // returns Unit, so the filtered list is captured inside the lambda.
+        var freshTab: BrowserTab? = null
+        var normalTabs: List<BrowserTab> = emptyList()
+        _tabs.update { list ->
+            val next = list.filterNot { it.isIncognito }
+            normalTabs = next
+            if (next.isEmpty()) {
+                val fresh = BrowserTab(title = s().startPageTitle, isStartPage = true, isIncognito = false)
+                freshTab = fresh
+                listOf(fresh)
+            } else {
+                next
+            }
+        }
+        val fresh = freshTab
+        if (fresh != null) {
             _activeTabId.value = fresh.id
             touchTabMru(fresh.id)
         } else {
-            _tabs.value = normalTabs
-            if (_tabs.value.none { it.id == _activeTabId.value }) {
+            if (normalTabs.none { it.id == _activeTabId.value }) {
                 _activeTabId.value = normalTabs.last().id
             }
             touchTabMru(_activeTabId.value)
@@ -1954,15 +1999,11 @@ class BrowserViewModel(
         val tab = getCurrentTab()
         if (rejectIncognitoBookmark(tab)) return
         if (tab.isStartPage || tab.url.isBlank()) return
-        val exists = bookmarks.value.any { it.url == tab.url }
         viewModelScope.launch(Dispatchers.IO) {
-            if (exists) {
-                repository.removeBookmarkByUrl(tab.url)
-                _statusToast.value = s().toastBookmarkRemoved
-            } else {
-                repository.addBookmark(tab.title, tab.url)
-                _statusToast.value = s().toastBookmarkAdded
-            }
+            // Atomic decide-and-write in the repository: reading the UI-side StateFlow is a
+            // check-then-act that lags the Room write by one emission and loses quick toggles.
+            val added = repository.toggleBookmarkByUrl(tab.title, tab.url)
+            _statusToast.value = if (added) s().toastBookmarkAdded else s().toastBookmarkRemoved
         }
     }
 
@@ -2020,6 +2061,46 @@ class BrowserViewModel(
                 },
             ),
         )
+
+    /**
+     * Writes the Netscape bookmark export to a SAF document on Dispatchers.IO. The picker
+     * return used to stream the file on the main thread, janking the UI on large exports.
+     */
+    fun exportBookmarksToSafUri(
+        resolver: ContentResolver,
+        uri: Uri,
+    ) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val html = exportBookmarksNetscape()
+            val written =
+                runCatching {
+                    resolver.openOutputStream(uri)?.use { it.write(html.toByteArray(Charsets.UTF_8)) } != null
+                }.getOrDefault(false)
+            _statusToast.value = if (written) s().toastBookmarksExported else s().toastLibraryIoFailed
+        }
+    }
+
+    /**
+     * Reads a bookmark document from SAF and imports it, entirely on Dispatchers.IO. A
+     * multi-megabyte import used to block the main thread between the picker return and
+     * the first Room write.
+     */
+    fun importBookmarksFromSafUri(
+        resolver: ContentResolver,
+        uri: Uri,
+    ) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val text =
+                runCatching {
+                    resolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) }
+                }.getOrNull()
+            if (text.isNullOrBlank()) {
+                _statusToast.value = s().toastLibraryIoFailed
+            } else {
+                importBookmarksDocument(text)
+            }
+        }
+    }
 
     /**
      * Imports a bookmark document chosen through SAF. Netscape HTML (the format every desktop
