@@ -260,7 +260,7 @@ class MediaDownloadManager(
                 userAgent = userAgent,
                 mimeType = download.mimeType,
                 isHls = download.isHlsStream || download.url.lowercase().contains(".m3u8"),
-                isDash = download.isDashStream,
+                isDash = download.isDashStream || download.url.lowercase().contains(".mpd"),
                 manifestRepresentationId = download.manifestRepresentationId,
                 manifestAudioRepresentationId = download.manifestAudioRepresentationId,
                 sessionCookieManager = sessionCookieManager,
@@ -874,10 +874,45 @@ class MediaDownloadManager(
         return expectedTotal
     }
 
+    // Result of one HLS media-playlist download plus any separate audio rendition it names.
+    private data class HlsTrackDownload(
+        val bytes: Long,
+        val audioPlaylistUrl: String,
+    )
+
     /**
      * Downloads HLS (.m3u8) with native AES-128 decryption (#EXT-X-KEY), #EXT-X-MAP init segment,
      * optional separate audio rendition, and remuxes into standard playable .mp4 via MediaMuxer.
      */
+
+    private data class HlsFetchSpec(
+        val downloadId: Long,
+        val referer: String,
+        val userAgent: String,
+        val sessionCookieManager: CookieManager?,
+        val allowGlobalCookieFallback: Boolean,
+    )
+
+    private data class HlsOutputTarget(
+        val mp4FileName: String,
+        val remuxedFile: File,
+        val mimeType: String,
+    )
+
+    private data class HlsMediaDocument(
+        val mediaUrl: String,
+        val text: String,
+        val derivedAudioUrl: String,
+    )
+
+    private class HlsPlaylistDownload(
+        val spec: HlsFetchSpec,
+        val plan: ManifestSegmentPlanner.HlsPlan,
+        val segmentFiles: List<File>,
+        val initFile: File,
+        val keyCache: ConcurrentHashMap<String, ByteArray>,
+    )
+
     private suspend fun downloadHlsStream(
         downloadId: Long,
         fileName: String,
@@ -889,56 +924,34 @@ class MediaDownloadManager(
         allowGlobalCookieFallback: Boolean,
     ) {
         val tempDir = chunkDir(downloadId).apply { if (!exists()) mkdirs() }
+        val spec = HlsFetchSpec(downloadId, referer, userAgent, sessionCookieManager, allowGlobalCookieFallback)
         try {
             repository.updateDownloadProgress(downloadId, 0L, -1L, 0L, "DOWNLOADING", supportsResume = true)
-
             val rawVideoFile = File(tempDir, "hls_video.raw")
-            val totalWritten =
-                downloadSingleHlsPlaylistToFile(
-                    downloadId = downloadId,
-                    playlistUrl = playlistUrl,
-                    targetFile = rawVideoFile,
-                    referer = referer,
-                    userAgent = userAgent,
-                    sessionCookieManager = sessionCookieManager,
-                    allowGlobalCookieFallback = allowGlobalCookieFallback,
-                )
+            val videoDownload = fetchHlsTrack(spec, playlistUrl, rawVideoFile)
+            val totalWritten = videoDownload.bytes
             if (totalWritten <= 0L) {
                 repository.updateDownloadStatus(downloadId, "FAILED")
                 return
             }
-
-            var rawAudioFile: File? = null
-            if (audioPlaylistUrl.isNotBlank()) {
-                val audioTemp = File(tempDir, "hls_audio.raw")
-                val audioBytes =
-                    downloadSingleHlsPlaylistToFile(
-                        downloadId = downloadId,
-                        playlistUrl = audioPlaylistUrl,
-                        targetFile = audioTemp,
-                        referer = referer,
-                        userAgent = userAgent,
-                        sessionCookieManager = sessionCookieManager,
-                        allowGlobalCookieFallback = allowGlobalCookieFallback,
-                    )
-                if (audioBytes > 0L) rawAudioFile = audioTemp
-            }
-
-            val mp4FileName = fileName.substringBeforeLast('.') + ".mp4"
-            val remuxedTempMp4 = File(tempDir, "muxed_output.mp4")
-            val remuxSuccess = remuxToMp4(rawVideoFile, rawAudioFile, remuxedTempMp4)
-
-            val remuxed = remuxSuccess && remuxedTempMp4.exists() && remuxedTempMp4.length() > 0L
+            // A master playlist selected as "Auto" may name its audio through
+            // #EXT-X-MEDIA:TYPE=AUDIO. The video playlist then carries no sound, so the
+            // paired audio rendition is downloaded and muxed like an explicitly chosen one.
+            val effectiveAudioUrl = audioPlaylistUrl.ifBlank { videoDownload.audioPlaylistUrl }
+            val rawAudioFile = downloadHlsAudioTrack(spec, effectiveAudioUrl, tempDir)
+            val target = hlsOutputTarget(fileName, tempDir)
+            val remuxSuccess = remuxToMp4(rawVideoFile, rawAudioFile, target.remuxedFile)
+            val remuxed = remuxSuccess && target.remuxedFile.exists() && target.remuxedFile.length() > 0L
             // When MediaMuxer cannot remux (rare codecs), the untouched MPEG-TS stream is kept
             // with an honest .ts name/MIME instead of being mislabeled as MP4.
-            val outputName = if (remuxed) mp4FileName else DownloadFilePolicy.withExtension(fileName, "ts")
+            val outputName = if (remuxed) target.mp4FileName else DownloadFilePolicy.withExtension(fileName, "ts")
             val published =
                 if (remuxed) {
-                    publishFromFile(remuxedTempMp4, outputName, "video/mp4")
+                    publishFromFile(target.remuxedFile, outputName, target.mimeType)
                 } else {
                     publishFromFile(rawVideoFile, outputName, "video/mp2t")
                 }
-            val finalSize = if (remuxed) remuxedTempMp4.length() else totalWritten
+            val finalSize = if (remuxed) target.remuxedFile.length() else totalWritten
             tempDir.deleteRecursively()
             completeDownload(downloadId, fileName, published, finalSize, supportsResume = true)
         } catch (_: CancellationException) {
@@ -954,9 +967,46 @@ class MediaDownloadManager(
             android.util.Log.w("SalviaDownloads", "Download $downloadId failed: ${e.javaClass.simpleName}: ${e.message?.take(200)}")
             // Preserve atomically completed HLS segment files for explicit retry/resume.
             repository.updateDownloadStatus(downloadId, "FAILED")
-        } finally {
-            // activeJobs is cleared by the central Job completion handler.
         }
+    }
+
+    private fun hlsOutputTarget(
+        fileName: String,
+        tempDir: File,
+    ): HlsOutputTarget {
+        // Audio-only HLS ("Audio Only (M4A)") keeps an audio container name and MIME so the
+        // published file is never labeled as a video.
+        val audioContainer = fileName.substringAfterLast('.', "").lowercase() in AUDIO_CONTAINER_EXTENSIONS
+        val outputExtension = if (audioContainer) "m4a" else "mp4"
+        val mimeType = if (audioContainer) "audio/mp4" else "video/mp4"
+        val mp4FileName = fileName.substringBeforeLast('.') + "." + outputExtension
+        return HlsOutputTarget(mp4FileName, File(tempDir, "muxed_output.$outputExtension"), mimeType)
+    }
+
+    private suspend fun fetchHlsTrack(
+        spec: HlsFetchSpec,
+        playlistUrl: String,
+        targetFile: File,
+    ): HlsTrackDownload =
+        downloadSingleHlsPlaylistToFile(
+            downloadId = spec.downloadId,
+            playlistUrl = playlistUrl,
+            targetFile = targetFile,
+            referer = spec.referer,
+            userAgent = spec.userAgent,
+            sessionCookieManager = spec.sessionCookieManager,
+            allowGlobalCookieFallback = spec.allowGlobalCookieFallback,
+        )
+
+    private suspend fun downloadHlsAudioTrack(
+        spec: HlsFetchSpec,
+        audioUrl: String,
+        tempDir: File,
+    ): File? {
+        if (audioUrl.isBlank()) return null
+        val audioTemp = File(tempDir, "hls_audio.raw")
+        val audioBytes = fetchHlsTrack(spec, audioUrl, audioTemp).bytes
+        return audioTemp.takeIf { audioBytes > 0L }
     }
 
     private suspend fun routeHlsDownload(spec: LiveDownloadSpec) {
@@ -1435,114 +1485,174 @@ class MediaDownloadManager(
         userAgent: String,
         sessionCookieManager: CookieManager?,
         allowGlobalCookieFallback: Boolean,
-    ): Long {
+    ): HlsTrackDownload {
+        val spec = HlsFetchSpec(downloadId, referer, userAgent, sessionCookieManager, allowGlobalCookieFallback)
         val staging = chunkDir(downloadId).apply { if (!exists()) mkdirs() }
-        var mediaUrl = playlistUrl
-        var text =
-            withRetries {
-                fetchText(mediaUrl, referer, userAgent, sessionCookieManager, allowGlobalCookieFallback)
-                    ?: throw IOException("Could not fetch HLS playlist")
-            }
-        if (text.contains("#EXT-X-STREAM-INF")) {
-            mediaUrl = extractHighestVariantUrl(mediaUrl, text)
-                ?: throw IOException("Could not resolve HLS master playlist")
-            text =
-                withRetries {
-                    fetchText(mediaUrl, referer, userAgent, sessionCookieManager, allowGlobalCookieFallback)
-                        ?: throw IOException("Could not fetch selected HLS media playlist")
-                }
-        }
-        val plan = ManifestSegmentPlanner.parseHls(mediaUrl, text)
-        // InShot-style size preview: one metadata-only Range: bytes=0-0 on the first
-        // segment gives the full segment size, multiplied by the segment count (+20%
-        // margin below 3 GB with more than 10 segments). Byte-range playlists skip it.
-        val estimatedTotalBytes =
-            if (plan.segments.any { it.range != null }) {
-                -1L
-            } else {
-                estimateHlsTotalFromFirstSegment(
-                    firstSegmentUrl =
-                        plan.segments
-                            .firstOrNull()
-                            ?.uri
-                            .orEmpty(),
-                    segmentCount = plan.segments.size,
-                    referer = referer,
-                    userAgent = userAgent,
-                    sessionCookieManager = sessionCookieManager,
-                    allowGlobalCookieFallback = allowGlobalCookieFallback,
-                )
-            }
+        val document = resolveHlsMediaPlaylist(spec, playlistUrl)
+        val plan = ManifestSegmentPlanner.parseHls(document.mediaUrl, document.text)
+        val estimatedTotalBytes = estimateHlsPlaylistBytes(plan, spec)
         val keyCache = ConcurrentHashMap<String, ByteArray>()
-        val prefix = targetFile.nameWithoutExtension + "_" + manifestFingerprint(text)
+        val prefix = targetFile.nameWithoutExtension + "_" + manifestFingerprint(document.text)
         val initFile = File(staging, prefix + "_hls_init.bin")
-
-        suspend fun keyBytesFor(key: ManifestSegmentPlanner.HlsKey): ByteArray {
-            if (key.method != "AES-128") throw NonRetryableDownloadException("Unsupported HLS key method")
-            return keyCache[key.uri] ?: withRetries {
-                fetchBytes(key.uri, referer, userAgent, sessionCookieManager, allowGlobalCookieFallback)
-                    ?: throw IOException("Could not fetch HLS AES-128 key")
-            }.also {
-                if (it.size != 16) throw NonRetryableDownloadException("Invalid AES-128 HLS key length")
-                keyCache[key.uri] = it
-            }
-        }
-
-        suspend fun keyFor(segment: ManifestSegmentPlanner.HlsSegment): Pair<ByteArray, ByteArray>? {
-            val key = segment.key ?: return null
-            val keyBytes = keyBytesFor(key)
-            val iv = if (key.ivHex.isNotBlank()) hexToBytes(key.ivHex) else sequenceIv(segment.sequence)
-            return keyBytes to iv
-        }
-
-        val initUri = plan.initUri
-        if (initUri != null && (!initFile.exists() || initFile.length() == 0L)) {
-            // RFC 8216 §4.3.2.5: an encrypted EXT-X-MAP section must carry an explicit IV.
-            val initKey = plan.initKey
-            val initDecryption =
-                if (initKey != null) {
-                    if (initKey.ivHex.isBlank()) throw NonRetryableDownloadException("Encrypted HLS init section without IV")
-                    keyBytesFor(initKey) to hexToBytes(initKey.ivHex)
-                } else {
-                    null
-                }
-            fetchToFile(
-                url = initUri,
-                range = plan.initRange,
-                target = initFile,
-                referer = referer,
-                userAgent = userAgent,
-                sessionCookieManager = sessionCookieManager,
-                allowGlobalCookieFallback = allowGlobalCookieFallback,
-                aesKey = initDecryption?.first,
-                aesIv = initDecryption?.second,
-            )
-        }
-
         val segmentFiles = plan.segments.map { File(staging, prefix + "_hls_seg_" + it.index + ".bin") }
+        val task = HlsPlaylistDownload(spec, plan, segmentFiles, initFile, keyCache)
+        ensureHlsInitFile(task)
+        downloadHlsSegments(task, estimatedTotalBytes)
+        concatenateHlsSegments(initFile, segmentFiles, targetFile)
+        return HlsTrackDownload(targetFile.length(), document.derivedAudioUrl)
+    }
 
-        fun isSegmentDone(index: Int): Boolean {
-            val segment = plan.segments[index]
-            val out = segmentFiles[index]
-            val expectedRangeLength = segment.range?.length
-            return out.exists() && out.length() > 0L &&
-                (expectedRangeLength == null || segment.key != null || out.length() == expectedRangeLength)
+    private suspend fun resolveHlsMediaPlaylist(
+        spec: HlsFetchSpec,
+        playlistUrl: String,
+    ): HlsMediaDocument {
+        var mediaUrl = playlistUrl
+        var derivedAudioUrl = ""
+        var text = fetchHlsPlaylistText(spec, mediaUrl, "Could not fetch HLS playlist")
+        if (text.contains("#EXT-X-STREAM-INF")) {
+            val master =
+                extractHighestHlsVariant(mediaUrl, text)
+                    ?: throw IOException("Could not resolve HLS master playlist")
+            mediaUrl = master.first
+            derivedAudioUrl = master.second
+            text = fetchHlsPlaylistText(spec, mediaUrl, "Could not fetch selected HLS media playlist")
+        }
+        return HlsMediaDocument(mediaUrl, text, derivedAudioUrl)
+    }
+
+    private suspend fun fetchHlsPlaylistText(
+        spec: HlsFetchSpec,
+        url: String,
+        errorMessage: String,
+    ): String =
+        withRetries {
+            fetchText(
+                url,
+                spec.referer,
+                spec.userAgent,
+                spec.sessionCookieManager,
+                spec.allowGlobalCookieFallback,
+            ) ?: throw IOException(errorMessage)
         }
 
-        val alreadyDone = plan.segments.indices.filter(::isSegmentDone)
+    private suspend fun estimateHlsPlaylistBytes(
+        plan: ManifestSegmentPlanner.HlsPlan,
+        spec: HlsFetchSpec,
+    ): Long {
+        // InShot-style size preview: one metadata-only Range: bytes=0-0 on the first
+        // segment gives the full segment size, multiplied by the segment count. Byte-range
+        // playlists skip it.
+        if (plan.segments.any { it.range != null }) return -1L
+        return estimateHlsTotalFromFirstSegment(
+            firstSegmentUrl =
+                plan.segments
+                    .firstOrNull()
+                    ?.uri
+                    .orEmpty(),
+            segmentCount = plan.segments.size,
+            referer = spec.referer,
+            userAgent = spec.userAgent,
+            sessionCookieManager = spec.sessionCookieManager,
+            allowGlobalCookieFallback = spec.allowGlobalCookieFallback,
+        )
+    }
+
+    private suspend fun ensureHlsInitFile(task: HlsPlaylistDownload) {
+        val initUri = task.plan.initUri ?: return
+        if (task.initFile.exists() && task.initFile.length() > 0L) return
+        val initKey = task.plan.initKey
+        val initDecryption = initKey?.let { hlsInitDecryption(it, task.spec, task.keyCache) }
+        fetchToFile(
+            url = initUri,
+            range = task.plan.initRange,
+            target = task.initFile,
+            referer = task.spec.referer,
+            userAgent = task.spec.userAgent,
+            sessionCookieManager = task.spec.sessionCookieManager,
+            allowGlobalCookieFallback = task.spec.allowGlobalCookieFallback,
+            aesKey = initDecryption?.first,
+            aesIv = initDecryption?.second,
+        )
+    }
+
+    private suspend fun hlsInitDecryption(
+        initKey: ManifestSegmentPlanner.HlsKey,
+        spec: HlsFetchSpec,
+        keyCache: ConcurrentHashMap<String, ByteArray>,
+    ): Pair<ByteArray, ByteArray> {
+        // RFC 8216 §4.3.2.5: an encrypted EXT-X-MAP section must carry an explicit IV.
+        if (initKey.ivHex.isBlank()) throw NonRetryableDownloadException("Encrypted HLS init section without IV")
+        val keyBytes = hlsKeyBytes(initKey, spec, keyCache)
+        return keyBytes to hexToBytes(initKey.ivHex)
+    }
+
+    private suspend fun hlsKeyBytes(
+        key: ManifestSegmentPlanner.HlsKey,
+        spec: HlsFetchSpec,
+        keyCache: ConcurrentHashMap<String, ByteArray>,
+    ): ByteArray {
+        if (key.method != "AES-128") throw NonRetryableDownloadException("Unsupported HLS key method")
+        return keyCache[key.uri] ?: fetchHlsKey(spec, key.uri).also { keyCache[key.uri] = it }
+    }
+
+    private suspend fun fetchHlsKey(
+        spec: HlsFetchSpec,
+        uri: String,
+    ): ByteArray {
+        val bytes =
+            withRetries {
+                fetchBytes(
+                    uri,
+                    spec.referer,
+                    spec.userAgent,
+                    spec.sessionCookieManager,
+                    spec.allowGlobalCookieFallback,
+                ) ?: throw IOException("Could not fetch HLS AES-128 key")
+            }
+        if (bytes.size != AES_128_KEY_BYTES) {
+            throw NonRetryableDownloadException("Invalid AES-128 HLS key length")
+        }
+        return bytes
+    }
+
+    private suspend fun hlsSegmentDecryption(
+        segment: ManifestSegmentPlanner.HlsSegment,
+        spec: HlsFetchSpec,
+        keyCache: ConcurrentHashMap<String, ByteArray>,
+    ): Pair<ByteArray, ByteArray>? {
+        val key = segment.key ?: return null
+        val keyBytes = hlsKeyBytes(key, spec, keyCache)
+        val iv = if (key.ivHex.isNotBlank()) hexToBytes(key.ivHex) else sequenceIv(segment.sequence)
+        return keyBytes to iv
+    }
+
+    private fun isHlsSegmentDone(
+        segment: ManifestSegmentPlanner.HlsSegment,
+        out: File,
+    ): Boolean {
+        if (!out.exists() || out.length() <= 0L) return false
+        val expectedRangeLength = segment.range?.length
+        return expectedRangeLength == null || segment.key != null || out.length() == expectedRangeLength
+    }
+
+    private suspend fun downloadHlsSegments(
+        task: HlsPlaylistDownload,
+        estimatedTotalBytes: Long,
+    ) {
+        val segments = task.plan.segments
+        val doneIndices = segments.indices.filter { isHlsSegmentDone(segments[it], task.segmentFiles[it]) }
         val stagedBytes =
-            (if (initFile.exists()) initFile.length() else 0L) +
-                alreadyDone.sumOf { segmentFiles[it].length() }
+            (if (task.initFile.exists()) task.initFile.length() else 0L) +
+                doneIndices.sumOf { task.segmentFiles[it].length() }
         val knownTotal = estimatedTotalBytes.takeIf { it > 0L } ?: -1L
         val storageBudget =
             knownTotal.takeIf { it > 0L }
-                ?: estimateTotal(stagedBytes, alreadyDone.size, plan.segments.size)
+                ?: estimateTotal(stagedBytes, doneIndices.size, segments.size)
         ensureStorageFor(storageBudget, stagedBytes)
-
-        val reporter = ProgressReporter(downloadId, stagedBytes, knownTotal, supportsResume = true)
+        val reporter = ProgressReporter(task.spec.downloadId, stagedBytes, knownTotal, supportsResume = true)
         if (knownTotal > 0L) {
             repository.updateDownloadProgress(
-                downloadId,
+                task.spec.downloadId,
                 stagedBytes,
                 knownTotal,
                 0L,
@@ -1552,64 +1662,71 @@ class MediaDownloadManager(
         }
         val completedSegments =
             java.util.concurrent.atomic
-                .AtomicInteger(alreadyDone.size)
-        val completedSegmentBytes = AtomicLong(alreadyDone.sumOf { segmentFiles[it].length() })
+                .AtomicInteger(doneIndices.size)
+        val completedBytes = AtomicLong(doneIndices.sumOf { task.segmentFiles[it].length() })
         val semaphore = Semaphore(DownloadFilePolicy.SEGMENT_CONCURRENCY)
-
         // Continuous worker pool: a slow segment no longer stalls a whole batch.
         coroutineScope {
-            plan.segments.indices
-                .filterNot(::isSegmentDone)
+            segments.indices
+                .filterNot { isHlsSegmentDone(segments[it], task.segmentFiles[it]) }
                 .map { index ->
                     async(Dispatchers.IO) {
                         semaphore.withPermit {
-                            val segment = plan.segments[index]
-                            val out = segmentFiles[index]
-                            out.delete()
-                            val decryption = keyFor(segment)
-                            val written =
-                                fetchToFile(
-                                    url = segment.uri,
-                                    range = segment.range,
-                                    target = out,
-                                    referer = referer,
-                                    userAgent = userAgent,
-                                    sessionCookieManager = sessionCookieManager,
-                                    allowGlobalCookieFallback = allowGlobalCookieFallback,
-                                    aesKey = decryption?.first,
-                                    aesIv = decryption?.second,
-                                    onBytes = { delta -> reporter.add(delta) },
-                                )
-                            if (written <= 0L) throw IOException("Empty HLS segment")
-                            val doneCount = completedSegments.incrementAndGet()
-                            val doneBytes = completedSegmentBytes.addAndGet(out.length())
-                            val runningEstimate = estimateTotal(doneBytes, doneCount, plan.segments.size)
-                            if (runningEstimate > 0L) {
-                                reporter.totalBytes = runningEstimate.coerceAtLeast(reporter.downloaded.get())
-                            }
+                            downloadHlsSegment(task, index, reporter, completedSegments, completedBytes)
                         }
                     }
                 }.awaitAll()
         }
         reporter.flush()
-
-        if (segmentFiles.any { !it.exists() || it.length() == 0L }) {
+        if (task.segmentFiles.any { !it.exists() || it.length() == 0L }) {
             throw IOException("HLS download is incomplete")
         }
+    }
+
+    private suspend fun downloadHlsSegment(
+        task: HlsPlaylistDownload,
+        index: Int,
+        reporter: ProgressReporter,
+        completedSegments: java.util.concurrent.atomic.AtomicInteger,
+        completedBytes: AtomicLong,
+    ) {
+        val segment = task.plan.segments[index]
+        val out = task.segmentFiles[index]
+        out.delete()
+        val decryption = hlsSegmentDecryption(segment, task.spec, task.keyCache)
+        val written =
+            fetchToFile(
+                url = segment.uri,
+                range = segment.range,
+                target = out,
+                referer = task.spec.referer,
+                userAgent = task.spec.userAgent,
+                sessionCookieManager = task.spec.sessionCookieManager,
+                allowGlobalCookieFallback = task.spec.allowGlobalCookieFallback,
+                aesKey = decryption?.first,
+                aesIv = decryption?.second,
+                onBytes = { delta -> reporter.add(delta) },
+            )
+        if (written <= 0L) throw IOException("Empty HLS segment")
+        val doneCount = completedSegments.incrementAndGet()
+        val doneBytes = completedBytes.addAndGet(out.length())
+        val runningEstimate = estimateTotal(doneBytes, doneCount, task.plan.segments.size)
+        if (runningEstimate > 0L) {
+            reporter.totalBytes = runningEstimate.coerceAtLeast(reporter.downloaded.get())
+        }
+    }
+
+    private fun concatenateHlsSegments(
+        initFile: File,
+        segmentFiles: List<File>,
+        targetFile: File,
+    ) {
         FileOutputStream(targetFile, false).use { output ->
             if (initFile.exists()) FileInputStream(initFile).use { it.copyTo(output) }
-            val buffer = ByteArray(64 * 1024)
             segmentFiles.forEach { file ->
-                FileInputStream(file).use { input ->
-                    while (true) {
-                        val n = input.read(buffer)
-                        if (n < 0) break
-                        output.write(buffer, 0, n)
-                    }
-                }
+                FileInputStream(file).use { input -> input.copyTo(output) }
             }
         }
-        return targetFile.length()
     }
 
     /** Extrapolates a manifest's total size from the segments finished so far. */
@@ -1762,45 +1879,19 @@ class MediaDownloadManager(
             try {
                 videoExtractor.setDataSource(videoInput.absolutePath)
                 muxer = MediaMuxer(outputMp4.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
-
-                val trackMap = mutableListOf<Triple<MediaExtractor, Int, Int>>() // (extractor, srcTrack, dstTrack)
+                val trackMap = mutableListOf<Triple<MediaExtractor, Int, Int>>()
                 var maxBufSize = 512 * 1024
-
-                for (i in 0 until videoExtractor.trackCount) {
-                    val format = videoExtractor.getTrackFormat(i)
-                    val mime = format.getString(MediaFormat.KEY_MIME).orEmpty()
-                    if (mime.startsWith("video/") || (audioExtractor == null && mime.startsWith("audio/"))) {
-                        videoExtractor.selectTrack(i)
-                        val dstTrack = muxer.addTrack(format)
-                        trackMap.add(Triple(videoExtractor, i, dstTrack))
-                        if (format.containsKey(MediaFormat.KEY_MAX_INPUT_SIZE)) {
-                            maxBufSize = maxOf(maxBufSize, format.getInteger(MediaFormat.KEY_MAX_INPUT_SIZE))
-                        }
-                    }
-                }
-
-                if (audioExtractor != null && audioInput != null) {
-                    audioExtractor.setDataSource(audioInput.absolutePath)
-                    for (i in 0 until audioExtractor.trackCount) {
-                        val format = audioExtractor.getTrackFormat(i)
-                        val mime = format.getString(MediaFormat.KEY_MIME).orEmpty()
-                        if (mime.startsWith("audio/")) {
-                            audioExtractor.selectTrack(i)
-                            val dstTrack = muxer.addTrack(format)
-                            trackMap.add(Triple(audioExtractor, i, dstTrack))
-                            if (format.containsKey(MediaFormat.KEY_MAX_INPUT_SIZE)) {
-                                maxBufSize = maxOf(maxBufSize, format.getInteger(MediaFormat.KEY_MAX_INPUT_SIZE))
-                            }
-                        }
-                    }
-                }
-
-                if (trackMap.isNotEmpty()) {
+                maxBufSize = selectVideoTracks(videoExtractor, audioExtractor, muxer, trackMap, maxBufSize)
+                maxBufSize = addAudioTracks(audioExtractor, audioInput, muxer, trackMap, maxBufSize)
+                if (trackMap.isEmpty()) {
+                    false
+                } else {
                     muxer.start()
-                    writeMuxTracks(videoExtractor, audioExtractor, trackMap, muxer, maxBufSize)
+                    val sink = MuxSink(muxer, ByteBuffer.allocate(maxBufSize), MediaCodec.BufferInfo())
+                    pumpMuxTracks(videoExtractor, audioExtractor, trackMap, sink)
                     muxer.stop()
+                    true
                 }
-                trackMap.isNotEmpty()
             } catch (_: Exception) {
                 false
             } finally {
@@ -1811,86 +1902,142 @@ class MediaDownloadManager(
         return muxed
     }
 
-    private fun writeMuxTracks(
+    private fun selectVideoTracks(
+        videoExtractor: MediaExtractor,
+        audioExtractor: MediaExtractor?,
+        muxer: MediaMuxer,
+        trackMap: MutableList<Triple<MediaExtractor, Int, Int>>,
+        initialMaxBufSize: Int,
+    ): Int {
+        var maxBufSize = initialMaxBufSize
+        for (i in 0 until videoExtractor.trackCount) {
+            val format = videoExtractor.getTrackFormat(i)
+            val mime = format.getString(MediaFormat.KEY_MIME).orEmpty()
+            if (mime.startsWith("video/") || (audioExtractor == null && mime.startsWith("audio/"))) {
+                videoExtractor.selectTrack(i)
+                val dstTrack = muxer.addTrack(format)
+                trackMap.add(Triple(videoExtractor, i, dstTrack))
+                if (format.containsKey(MediaFormat.KEY_MAX_INPUT_SIZE)) {
+                    maxBufSize = maxOf(maxBufSize, format.getInteger(MediaFormat.KEY_MAX_INPUT_SIZE))
+                }
+            }
+        }
+        return maxBufSize
+    }
+
+    private fun addAudioTracks(
+        audioExtractor: MediaExtractor?,
+        audioInput: File?,
+        muxer: MediaMuxer,
+        trackMap: MutableList<Triple<MediaExtractor, Int, Int>>,
+        initialMaxBufSize: Int,
+    ): Int {
+        if (audioExtractor == null || audioInput == null) return initialMaxBufSize
+        var maxBufSize = initialMaxBufSize
+        audioExtractor.setDataSource(audioInput.absolutePath)
+        for (i in 0 until audioExtractor.trackCount) {
+            val format = audioExtractor.getTrackFormat(i)
+            val mime = format.getString(MediaFormat.KEY_MIME).orEmpty()
+            if (mime.startsWith("audio/")) {
+                audioExtractor.selectTrack(i)
+                val dstTrack = muxer.addTrack(format)
+                trackMap.add(Triple(audioExtractor, i, dstTrack))
+                if (format.containsKey(MediaFormat.KEY_MAX_INPUT_SIZE)) {
+                    maxBufSize = maxOf(maxBufSize, format.getInteger(MediaFormat.KEY_MAX_INPUT_SIZE))
+                }
+            }
+        }
+        return maxBufSize
+    }
+
+    private fun pumpMuxTracks(
         videoExtractor: MediaExtractor,
         audioExtractor: MediaExtractor?,
         trackMap: List<Triple<MediaExtractor, Int, Int>>,
-        muxer: MediaMuxer,
-        maxBufSize: Int,
+        sink: MuxSink,
     ) {
-        val sink = MuxSink(muxer, ByteBuffer.allocate(maxBufSize), MediaCodec.BufferInfo())
-        // Write video & audio samples interleaved by presentation timestamp for universal playback.
+        // Video and audio samples are interleaved by presentation timestamp. HLS segments are
+        // concatenated into one raw stream and many servers restart each segment's MPEG-TS
+        // timestamps at zero; MediaMuxer rejects a backward timestamp, so each track is
+        // rebased on discontinuity (the reference engine's FFmpeg "-c copy" does the same).
         val videoDstBySrc = trackMap.filter { it.first === videoExtractor }.associate { it.second to it.third }
+        val pumps = mutableListOf(MuxPump(videoExtractor, videoDstBySrc))
         if (audioExtractor != null) {
             val audioDstBySrc = trackMap.filter { it.first === audioExtractor }.associate { it.second to it.third }
-            pumpInterleaved(videoExtractor, audioExtractor, MuxTargets(videoDstBySrc, audioDstBySrc), sink)
-        } else {
-            pumpExtractorToMuxer(videoExtractor, videoDstBySrc, muxer, sink.buffer, sink.bufferInfo)
+            pumps.add(MuxPump(audioExtractor, audioDstBySrc))
+        }
+        while (true) {
+            val active = pumps.filter { it.hasSample() }.minByOrNull { it.currentTimeUs } ?: break
+            active.writeCurrent(sink.muxer, sink.buffer, sink.bufferInfo)
+            active.advance()
         }
     }
 
-    private fun pumpInterleaved(
-        videoExtractor: MediaExtractor,
-        audioExtractor: MediaExtractor,
-        targets: MuxTargets,
-        sink: MuxSink,
+    /**
+     * Reads one extractor's selected tracks in timestamp order. A timestamp that goes backward
+     * on one track (segment boundary reset) is shifted after the last written sample of that
+     * track, so the muxer always receives a monotonic timeline.
+     */
+    private class MuxPump(
+        private val extractor: MediaExtractor,
+        private val dstBySrc: Map<Int, Int>,
     ) {
-        while (true) {
-            val vTrack = videoExtractor.sampleTrackIndex
-            val aTrack = audioExtractor.sampleTrackIndex
-            if (vTrack < 0 && aTrack < 0) break
-            val useVideo = vTrack >= 0 && (aTrack < 0 || videoExtractor.sampleTime <= audioExtractor.sampleTime)
-            val extractor = if (useVideo) videoExtractor else audioExtractor
-            val sourceTrack = if (useVideo) vTrack else aTrack
-            val dstTrack = (if (useVideo) targets.video else targets.audio)[sourceTrack]
-            if (dstTrack != null) {
-                writeMuxSample(extractor, dstTrack, sink)
-            }
-            extractor.advance()
+        private val offsets = mutableMapOf<Int, Long>()
+        private val lastRawUs = mutableMapOf<Int, Long>()
+        private val lastOutUs = mutableMapOf<Int, Long>()
+        private var sourceTrack = -1
+        var currentTimeUs: Long = Long.MAX_VALUE
+            private set
+
+        init {
+            advance()
         }
-    }
 
-    private fun writeMuxSample(
-        extractor: MediaExtractor,
-        dstTrack: Int,
-        sink: MuxSink,
-    ) {
-        sink.buffer.clear()
-        val size = extractor.readSampleData(sink.buffer, 0)
-        if (size < 0) return
-        sink.bufferInfo.offset = 0
-        sink.bufferInfo.size = size
-        sink.bufferInfo.presentationTimeUs = extractor.sampleTime.coerceAtLeast(0L)
-        @Suppress("WrongConstant")
-        sink.bufferInfo.flags = extractor.sampleFlags
-        sink.muxer.writeSampleData(dstTrack, sink.buffer, sink.bufferInfo)
-    }
+        fun hasSample(): Boolean = sourceTrack >= 0
 
-    private fun pumpExtractorToMuxer(
-        extractor: MediaExtractor,
-        dstBySrc: Map<Int, Int>,
-        muxer: MediaMuxer,
-        buffer: ByteBuffer,
-        info: MediaCodec.BufferInfo,
-    ) {
-        while (true) {
-            val sampleTrack = extractor.sampleTrackIndex
-            if (sampleTrack < 0) break
-            val dstTrack = dstBySrc[sampleTrack]
-            if (dstTrack == null) {
-                extractor.advance()
-                continue
+        fun advance() {
+            while (true) {
+                val track = extractor.sampleTrackIndex
+                if (track < 0) {
+                    sourceTrack = -1
+                    currentTimeUs = Long.MAX_VALUE
+                    return
+                }
+                if (track !in dstBySrc) {
+                    extractor.advance()
+                    continue
+                }
+                val raw = extractor.sampleTime.coerceAtLeast(0L)
+                val previousRaw = lastRawUs[track]
+                val previousOut = lastOutUs[track]
+                if (previousRaw != null && previousOut != null && raw < previousRaw) {
+                    val rebased = previousOut + TIMESTAMP_GAP_US
+                    offsets[track] = rebased - raw
+                }
+                lastRawUs[track] = raw
+                val shifted = raw + (offsets[track] ?: 0L)
+                lastOutUs[track] = shifted
+                sourceTrack = track
+                currentTimeUs = shifted
+                return
             }
+        }
+
+        fun writeCurrent(
+            muxer: MediaMuxer,
+            buffer: ByteBuffer,
+            info: MediaCodec.BufferInfo,
+        ) {
+            val dstTrack = dstBySrc[sourceTrack] ?: return
             buffer.clear()
             val size = extractor.readSampleData(buffer, 0)
-            if (size < 0) break
+            if (size < 0) return
             info.offset = 0
             info.size = size
-            info.presentationTimeUs = extractor.sampleTime.coerceAtLeast(0L)
+            info.presentationTimeUs = currentTimeUs
             @Suppress("WrongConstant")
             info.flags = extractor.sampleFlags
             muxer.writeSampleData(dstTrack, buffer, info)
-            extractor.advance()
         }
     }
 
@@ -2326,39 +2473,108 @@ class MediaDownloadManager(
 
     /**
      * Picks the best HLS variant: highest resolution first, then highest bandwidth, so a
-     * high-bitrate low-resolution rendition never wins over real HD.
+     * high-bitrate low-resolution rendition never wins over real HD. The returned pair is
+     * (variant URL, paired audio rendition URL). A master playlist that keeps video and
+     * audio in separate renditions (#EXT-X-MEDIA:TYPE=AUDIO) yields the audio URL of the
+     * selected variant's AUDIO group, or "" when the variant already carries its sound.
      */
-    private fun extractHighestVariantUrl(
+    private data class HlsVariantCandidate(
+        val height: Int,
+        val bandwidth: Long,
+        val url: String,
+        val audioUrl: String,
+    )
+
+    private data class ParsedHlsVariant(
+        val nextIndex: Int,
+        val candidate: HlsVariantCandidate?,
+    )
+
+    private fun extractHighestHlsVariant(
         masterUrl: String,
         text: String,
-    ): String? {
+    ): Pair<String, String>? {
         val base = Uri.parse(masterUrl)
         val lines = text.lines().map { it.trim() }
-        var bestHeight = -1
-        var bestBw = -1L
-        var bestUrl: String? = null
-        var i = 0
-        while (i < lines.size) {
-            if (lines[i].startsWith("#EXT-X-STREAM-INF:")) {
-                val attrs = lines[i].removePrefix("#EXT-X-STREAM-INF:")
-                val bw = HlsVariantPolicy.bandwidthFor(attrs)
-                // Selection keeps the 2.3.0 rule: a variant without a stated height must not
-                // outrank one with a real resolution; the 720 label default is for display only.
-                val height = HlsVariantPolicy.heightForAttributes(attrs, fallback = 0)
-                var j = i + 1
-                while (j < lines.size && (lines[j].isBlank() || lines[j].startsWith("#"))) j++
-                if (j < lines.size && (height > bestHeight || (height == bestHeight && bw >= bestBw))) {
-                    bestHeight = height
-                    bestBw = bw
-                    bestUrl = resolveUrl(base, lines[j])
-                }
-                i = j
+        val audioGroups = parseHlsAudioGroups(base, lines)
+        var best: HlsVariantCandidate? = null
+        var index = 0
+        while (index < lines.size) {
+            val parsed = parseHlsVariantAt(base, lines, index, audioGroups)
+            if (parsed == null) {
+                index++
             } else {
-                i++
+                val candidate = parsed.candidate
+                if (candidate != null && isBetterHlsVariant(candidate, best)) best = candidate
+                index = parsed.nextIndex
             }
         }
-        return bestUrl
+        return best?.let { it.url to it.audioUrl }
     }
+
+    private fun isBetterHlsVariant(
+        candidate: HlsVariantCandidate,
+        best: HlsVariantCandidate?,
+    ): Boolean =
+        best == null ||
+            candidate.height > best.height ||
+            (candidate.height == best.height && candidate.bandwidth >= best.bandwidth)
+
+    private fun parseHlsVariantAt(
+        base: Uri,
+        lines: List<String>,
+        start: Int,
+        audioGroups: Map<String, String>,
+    ): ParsedHlsVariant? {
+        if (!lines[start].startsWith("#EXT-X-STREAM-INF:")) return null
+        val attrs = lines[start].removePrefix("#EXT-X-STREAM-INF:")
+        val bandwidth = HlsVariantPolicy.bandwidthFor(attrs)
+        // Selection keeps the 2.3.0 rule: a variant without a stated height must not
+        // outrank one with a real resolution; the 720 label default is for display only.
+        val height = HlsVariantPolicy.heightForAttributes(attrs, fallback = 0)
+        var next = start + 1
+        while (next < lines.size && (lines[next].isBlank() || lines[next].startsWith("#"))) next++
+        val url = if (next < lines.size) resolveUrl(base, lines[next]) else null
+        val audioGroup = hlsAttribute(attrs, "AUDIO")
+        val audioUrl = audioGroup?.let(audioGroups::get).orEmpty()
+        val candidate = url?.let { HlsVariantCandidate(height, bandwidth, it, audioUrl) }
+        return ParsedHlsVariant(next, candidate)
+    }
+
+    private fun parseHlsAudioGroups(
+        base: Uri,
+        lines: List<String>,
+    ): Map<String, String> {
+        val audioGroups = mutableMapOf<String, String>()
+        lines
+            .filter { it.startsWith("#EXT-X-MEDIA:") && it.contains("TYPE=AUDIO", ignoreCase = true) }
+            .forEach { line ->
+                val attrs = line.removePrefix("#EXT-X-MEDIA:")
+                recordHlsAudioGroup(audioGroups, base, attrs)
+            }
+        return audioGroups
+    }
+
+    private fun recordHlsAudioGroup(
+        audioGroups: MutableMap<String, String>,
+        base: Uri,
+        attrs: String,
+    ) {
+        val groupId = hlsAttribute(attrs, "GROUP-ID")
+        val uri = hlsAttribute(attrs, "URI")
+        if (groupId.isNullOrBlank() || uri.isNullOrBlank()) return
+        val resolved = resolveUrl(base, uri)
+        if (attrs.contains("DEFAULT=YES", ignoreCase = true)) {
+            audioGroups[groupId] = resolved
+        } else {
+            audioGroups.putIfAbsent(groupId, resolved)
+        }
+    }
+
+    private fun hlsAttribute(
+        attrs: String,
+        name: String,
+    ): String? = Regex(name + "=\"([^\"]+)\"").find(attrs)?.groupValues?.getOrNull(1)
 
     private fun resolveUrl(
         base: Uri,
@@ -2470,6 +2686,9 @@ class MediaDownloadManager(
         const val MAX_KEY_BYTES = 4L * 1024L
         const val HTTP_PARTIAL_CONTENT = 206
         const val HTTP_FORBIDDEN = 403
+        const val AES_128_KEY_BYTES = 16
+        const val TIMESTAMP_GAP_US = 1_000L
+        val AUDIO_CONTAINER_EXTENSIONS = setOf("m4a", "mp3", "aac", "opus", "ogg", "oga", "flac", "wav")
     }
 }
 
@@ -2477,9 +2696,4 @@ private data class MuxSink(
     val muxer: MediaMuxer,
     val buffer: ByteBuffer,
     val bufferInfo: MediaCodec.BufferInfo,
-)
-
-private data class MuxTargets(
-    val video: Map<Int, Int>,
-    val audio: Map<Int, Int>,
 )

@@ -384,16 +384,9 @@ class MediaSnifferEngine {
                 } ?: return@withContext null
             // Expand platform master manifests into explicit per-resolution choices (with paired
             // audio for DASH), so platform pages offer the same quality picker as generic HLS/DASH.
-            // CDN manifests are fetched without page cookies.
-            val expanded =
-                buildList {
-                    if (extraction.hlsManifestUrl.isNotBlank()) {
-                        addAll(parseHlsPlaylist(extraction.hlsManifestUrl, pageUrl, userAgent, "", requestHeadersByOrigin))
-                    }
-                    if (extraction.dashManifestUrl.isNotBlank()) {
-                        addAll(parseDashManifest(extraction.dashManifestUrl, pageUrl, userAgent, "", requestHeadersByOrigin))
-                    }
-                }
+            // Page cookies only travel to manifests on the page's own site; third-party CDN
+            // manifests are fetched without cookies.
+            val expanded = expandPlatformManifests(extraction, pageUrl, userAgent, cookies, requestHeadersByOrigin)
             val mergedQualities =
                 (expanded + extraction.qualities)
                     .distinctBy { it.url + "|" + it.manifestRepresentationId + "|" + it.label }
@@ -417,6 +410,43 @@ class MediaSnifferEngine {
                 qualities = mergedQualities,
             )
         }
+
+    private fun expandPlatformManifests(
+        extraction: PlatformMediaExtractors.PlatformExtraction,
+        pageUrl: String,
+        userAgent: String,
+        cookies: String,
+        requestHeadersByOrigin: Map<String, Map<String, String>>,
+    ): List<MediaQualityOption> {
+        val pageHost = pageHostOf(pageUrl)
+        val manifestCookies = { manifestUrl: String ->
+            if (cookies.isNotBlank() && isSameSiteHost(pageHost, pageHostOf(manifestUrl))) cookies else ""
+        }
+        return buildList {
+            if (extraction.hlsManifestUrl.isNotBlank()) {
+                addAll(
+                    parseHlsPlaylist(
+                        extraction.hlsManifestUrl,
+                        pageUrl,
+                        userAgent,
+                        manifestCookies(extraction.hlsManifestUrl),
+                        requestHeadersByOrigin,
+                    ),
+                )
+            }
+            if (extraction.dashManifestUrl.isNotBlank()) {
+                addAll(
+                    parseDashManifest(
+                        extraction.dashManifestUrl,
+                        pageUrl,
+                        userAgent,
+                        manifestCookies(extraction.dashManifestUrl),
+                        requestHeadersByOrigin,
+                    ),
+                )
+            }
+        }
+    }
 
     /** Reads a text body with a hard size cap so a hostile/huge response cannot exhaust memory. */
     private fun readBodyCapped(body: okhttp3.ResponseBody): String? {
