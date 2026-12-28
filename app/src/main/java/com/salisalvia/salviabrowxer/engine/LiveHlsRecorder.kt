@@ -108,9 +108,19 @@ internal object LiveHlsRecorder {
     ): LiveRecordingResult =
         withContext(Dispatchers.IO) {
             val liveRoot = File(stagingRoot, TRACKS_DIR_NAME)
+            // Resume honesty: a restarted recording must not report starting from zero.
+            // Bytes and segments already persisted for this download seed the counter and
+            // are published once, before any new segment is ingested, so the DB row and
+            // the notification keep showing the whole capture.
+            val persisted = persistedSessionTotals(stagingRoot)
             val progress = ProgressCounter()
-            val onNewBytes: suspend (Long, Int) -> Unit = { delta, count ->
-                progress.add(delta, count)
+            if (persisted != null) {
+                progress.seed(persisted.bytes, TRACK_KEY_VIDEO, persisted.videoSegments)
+                progress.seed(0L, TRACK_KEY_AUDIO, persisted.audioSegments)
+                options.onProgress(progress.totalBytes, progress.totalSegments)
+            }
+            val onNewBytes: suspend (Long, Int, Int) -> Unit = { delta, trackKey, count ->
+                progress.add(delta, trackKey, count)
                 options.onProgress(progress.totalBytes, progress.totalSegments)
             }
             var videoOutcome = TrackOutcome(segments = 0, ended = false)
@@ -118,16 +128,16 @@ internal object LiveHlsRecorder {
             val audioUrl = route.audioPlaylistUrl
             if (audioUrl.isBlank() || audioOutput == null) {
                 videoOutcome =
-                    recordOne(route.mediaPlaylistUrl, File(liveRoot, VIDEO_TRACK_DIR), options, onNewBytes)
+                    recordOne(route.mediaPlaylistUrl, File(liveRoot, VIDEO_TRACK_DIR), options, onNewBytes, TRACK_KEY_VIDEO)
             } else {
                 coroutineScope {
                     val videoJob =
                         async {
-                            recordOne(route.mediaPlaylistUrl, File(liveRoot, VIDEO_TRACK_DIR), options, onNewBytes)
+                            recordOne(route.mediaPlaylistUrl, File(liveRoot, VIDEO_TRACK_DIR), options, onNewBytes, TRACK_KEY_VIDEO)
                         }
                     val audioJob =
                         async {
-                            recordOne(audioUrl, File(liveRoot, AUDIO_TRACK_DIR), options, onNewBytes)
+                            recordOne(audioUrl, File(liveRoot, AUDIO_TRACK_DIR), options, onNewBytes, TRACK_KEY_AUDIO)
                         }
                     videoOutcome = videoJob.await()
                     audioOutcome = audioJob.await()
@@ -152,15 +162,45 @@ internal object LiveHlsRecorder {
         return stateFile.exists()
     }
 
+    /** Persisted capture state used to seed a restarted recording's progress. */
+    data class PersistedSessionTotals(
+        val bytes: Long,
+        val videoSegments: Int,
+        val audioSegments: Int,
+    )
+
+    /**
+     * Totals of an already-persisted session: real staged bytes on disk and the per-track
+     * segment counts. Null when no track state exists (a fresh recording).
+     */
+    fun persistedSessionTotals(stagingRoot: File): PersistedSessionTotals? {
+        val liveRoot = File(stagingRoot, TRACKS_DIR_NAME)
+        val video = loadTrackSessionOrNull(File(liveRoot, VIDEO_TRACK_DIR))
+        val audio = loadTrackSessionOrNull(File(liveRoot, AUDIO_TRACK_DIR))
+        if (video == null && audio == null) return null
+        return PersistedSessionTotals(
+            bytes = listOfNotNull(video, audio).sumOf(::stagedBytesOf),
+            videoSegments = video?.entries?.size ?: 0,
+            audioSegments = audio?.entries?.size ?: 0,
+        )
+    }
+
+    private fun loadTrackSessionOrNull(trackDir: File): TrackSession? =
+        if (File(trackDir, STATE_FILE_NAME).exists()) TrackSession.load(trackDir, "") else null
+
+    private fun stagedBytesOf(session: TrackSession): Long =
+        session.entries.values.sumOf { entry -> File(session.segmentsDir, entry.fileName).length() }
+
     private suspend fun recordOne(
         playlistUrl: String,
         trackDir: File,
         options: RecordingOptions,
-        onNewBytes: suspend (Long, Int) -> Unit,
+        onNewBytes: suspend (Long, Int, Int) -> Unit,
+        trackKey: Int,
     ): TrackOutcome {
         val source = PlaylistSource(options.referer, options.userAgent, options.pipeline)
         val keyCache = ConcurrentHashMap<String, ByteArray>()
-        return LiveTrackRecorder(playlistUrl, trackDir, options, source, keyCache, onNewBytes).run()
+        return LiveTrackRecorder(playlistUrl, trackDir, options, source, keyCache, onNewBytes, trackKey).run()
     }
 }
 
@@ -478,7 +518,8 @@ private class LiveTrackRecorder(
     private val options: LiveHlsRecorder.RecordingOptions,
     private val source: PlaylistSource,
     private val keyCache: ConcurrentHashMap<String, ByteArray>,
-    private val onNewBytes: suspend (Long, Int) -> Unit,
+    private val onNewBytes: suspend (Long, Int, Int) -> Unit,
+    private val trackKey: Int,
 ) {
     private data class PassResult(
         val progressed: Boolean,
@@ -542,7 +583,7 @@ private class LiveTrackRecorder(
             if (addedBytes > 0L) {
                 progressed = true
                 session.save()
-                onNewBytes(addedBytes, session.entries.size)
+                onNewBytes(addedBytes, trackKey, session.entries.size)
             }
         }
         return PassResult(progressed = progressed, done = plan.isEndList)
@@ -862,18 +903,35 @@ private object LiveHlsAssembler {
     }
 }
 
+/**
+ * Thread-safe totals across the video and audio tracks. Per-track segment counts are kept
+ * separately — with two concurrent tracks one shared count flip-flops between the two
+ * writers — and the published count is the leading (max) track, which stays monotonic and
+ * never regresses when the lagging track reports.
+ */
 private class ProgressCounter {
     private val bytes = AtomicLong(0L)
-    private val segments = AtomicInteger(0)
+    private val trackSegments = ConcurrentHashMap<Int, AtomicInteger>()
+
     val totalBytes: Long get() = bytes.get()
-    val totalSegments: Int get() = segments.get()
+    val totalSegments: Int get() = trackSegments.values.maxOfOrNull { it.get() } ?: 0
+
+    fun seed(
+        seedBytes: Long,
+        trackKey: Int,
+        count: Int,
+    ) {
+        bytes.addAndGet(seedBytes)
+        trackSegments.getOrPut(trackKey) { AtomicInteger(0) }.set(count)
+    }
 
     fun add(
         delta: Long,
+        trackKey: Int,
         count: Int,
     ) {
         bytes.addAndGet(delta)
-        segments.set(count)
+        trackSegments.getOrPut(trackKey) { AtomicInteger(0) }.set(count)
     }
 }
 
@@ -883,6 +941,8 @@ private data class TrackOutcome(
 )
 
 private const val TRACKS_DIR_NAME = "live"
+private const val TRACK_KEY_VIDEO = 0
+private const val TRACK_KEY_AUDIO = 1
 private const val VIDEO_TRACK_DIR = "video"
 private const val AUDIO_TRACK_DIR = "audio"
 private const val SEGMENTS_DIR_NAME = "segments"
