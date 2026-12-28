@@ -157,33 +157,43 @@ abstract class BrowserDatabase : RoomDatabase() {
 
         fun getInstance(context: Context): BrowserDatabase =
             dbInstance ?: synchronized(this) {
-                val instance =
-                    Room
-                        .databaseBuilder(
-                            context.applicationContext,
-                            BrowserDatabase::class.java,
-                            "salvia_browser_db",
-                        ).addMigrations(*ALL_MIGRATIONS)
-                        // No destructive fallback: versions 2..9 all have explicit migrations
-                        // and version 1 never shipped. A schema mismatch fails loudly instead of
-                        // silently wiping user data.
-                        .addCallback(
-                            object : Callback() {
-                                override fun onCreate(db: SupportSQLiteDatabase) {
-                                    super.onCreate(db)
-                                    seedScope.launch {
-                                        val database = getInstance(context)
-                                        database.extensionDao().insertAllIgnore(ExtensionEngine.builtInExtensions())
-                                        defaultSpeedDialBookmarks().forEach {
-                                            database.bookmarkDao().insert(it)
-                                        }
+                dbInstance ?: buildDatabase(context).also { dbInstance = it }
+            }
+
+        /**
+         * The seeding callback captures the instance it belongs to instead of re-entering
+         * getInstance(): onCreate fires lazily on the first DAO access, always after this
+         * builder has returned, but re-entering the singleton path from the callback kept a
+         * latent double-checked-locking dependency that a future refactor could turn into a
+         * deadlock on a different lock.
+         */
+        private fun buildDatabase(context: Context): BrowserDatabase {
+            lateinit var instance: BrowserDatabase
+            instance =
+                Room
+                    .databaseBuilder(
+                        context.applicationContext,
+                        BrowserDatabase::class.java,
+                        "salvia_browser_db",
+                    ).addMigrations(*ALL_MIGRATIONS)
+                    // No destructive fallback: versions 2..9 all have explicit migrations
+                    // and version 1 never shipped. A schema mismatch fails loudly instead of
+                    // silently wiping user data.
+                    .addCallback(
+                        object : Callback() {
+                            override fun onCreate(db: SupportSQLiteDatabase) {
+                                super.onCreate(db)
+                                seedScope.launch {
+                                    instance.extensionDao().insertAllIgnore(ExtensionEngine.builtInExtensions())
+                                    defaultSpeedDialBookmarks().forEach {
+                                        instance.bookmarkDao().insert(it)
                                     }
                                 }
-                            },
-                        ).build()
-                dbInstance = instance
-                instance
-            }
+                            }
+                        },
+                    ).build()
+            return instance
+        }
 
         private fun defaultSpeedDialBookmarks(): List<BookmarkEntity> =
             listOf(
