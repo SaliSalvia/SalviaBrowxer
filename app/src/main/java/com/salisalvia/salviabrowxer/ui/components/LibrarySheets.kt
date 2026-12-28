@@ -1080,6 +1080,7 @@ fun SettingsSheet(
     onToggleJavaScript: (Boolean) -> Unit,
     onToggleDoNotTrack: (Boolean) -> Unit,
     onToggleCookieBanner: (Boolean) -> Unit,
+    onToggleMediaDetection: (Boolean) -> Unit,
     onTogglePullToRefresh: (Boolean) -> Unit,
     onSelectSearchEngine: (SearchEngine) -> Unit,
     onSelectStartupBehavior: (StartupBehavior) -> Unit,
@@ -1167,6 +1168,12 @@ fun SettingsSheet(
                 s.settingCookieBannerSub,
                 settings.cookieBannerAutoReject,
                 onToggleCookieBanner,
+            )
+            SettingsSwitchRow(
+                s.settingMediaDetectionTitle,
+                s.settingMediaDetectionSub,
+                settings.mediaDetectionEnabled,
+                onToggleMediaDetection,
             )
             SettingsSwitchRow(s.settingJsTitle, s.settingJsSub, settings.javaScriptEnabled, onToggleJavaScript)
             SettingsSwitchRow(s.settingPullToRefreshTitle, s.settingPullToRefreshSub, settings.pullToRefreshEnabled, onTogglePullToRefresh)

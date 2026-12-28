@@ -271,6 +271,9 @@ data class AppStrings(
 ) {
     val settingPullToRefreshTitle: String get() = extra.settingPullToRefreshTitle
     val settingPullToRefreshSub: String get() = extra.settingPullToRefreshSub
+    val settingMediaDetectionTitle: String get() = extra.settingMediaDetectionTitle
+    val settingMediaDetectionSub: String get() = extra.settingMediaDetectionSub
+    val toastMediaDetectionOff: String get() = extra.toastMediaDetectionOff
     val toastDownloadFileDeleteFailed: String get() = extra.toastDownloadFileDeleteFailed
     val toastInvalidMatchPattern: String get() = extra.toastInvalidMatchPattern
     val errorRendererCrashed: String get() = extra.errorRendererCrashed
@@ -609,6 +612,9 @@ data class AppStringsExtra(
     val clearAllDataConfirmBody: String,
     val clearAllDataConfirmAction: String,
     val toastDownloadsCleared: String,
+    val settingMediaDetectionTitle: String,
+    val settingMediaDetectionSub: String,
+    val toastMediaDetectionOff: String,
 )
 
 val EnglishStrings =
@@ -968,6 +974,10 @@ val EnglishStrings =
                         "This cannot be undone.",
                 clearAllDataConfirmAction = "Clear data",
                 toastDownloadsCleared = "Finished downloads cleared",
+                settingMediaDetectionTitle = "Media detection",
+                settingMediaDetectionSub =
+                    "Finds downloadable video/audio on pages; always off in private tabs",
+                toastMediaDetectionOff = "Media detection is turned off",
             ),
     )
 
@@ -1330,6 +1340,10 @@ val PersianStrings =
                         "این کار برگشت‌پذیر نیست.",
                 clearAllDataConfirmAction = "پاک کردن داده‌ها",
                 toastDownloadsCleared = "دانلودهای پایان‌یافته پاک شدند",
+                settingMediaDetectionTitle = "تشخیص رسانه",
+                settingMediaDetectionSub =
+                    "ویدیو و صدای قابل دانلود را در صفحات پیدا می‌کند؛ در تب‌های خصوصی همیشه خاموش است",
+                toastMediaDetectionOff = "تشخیص رسانه خاموش است",
             ),
     )
 

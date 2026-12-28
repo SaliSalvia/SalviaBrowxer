@@ -10,8 +10,8 @@
 
 | # | فراخوانی | محل | محرک | قابل خاموش‌کردن؟ |
 |---|---|---|---|---|
-| 1 | Probe مدیا (HEAD/GET روی URL کاندید) | `engine/MediaSnifferEngine.kt` (`OkHttpClient` خط ۳۰) | بارگذاری صفحه و دیده‌شدن کاندید مدیا | **نه** — هیچ کلید تشخیص مدیا در `BrowserSettings` وجود ندارد |
-| 2 | Replay هدر درخواست مدیا (assisted/legacy) | `engine/MediaRequestHeaderExecution.kt` | بعد از redirect پاسخ probe | **نه** (همان مسیر بند ۱) |
+| 1 | Probe مدیا (HEAD/GET روی URL کاندید) | `engine/MediaSnifferEngine.kt` (`OkHttpClient` خط ۳۰) | بارگذاری صفحه و دیده‌شدن کاندید مدیا | **بله — کلید «تشخیص رسانه» در تنظیمات (`media_detection_enabled`)؛ در ناشناس همیشه خاموش (MediaDetectionPolicy)** |
+| 2 | Replay هدر درخواست مدیا (assisted/legacy) | `engine/MediaRequestHeaderExecution.kt` | بعد از redirect پاسخ probe | بله (همان کلید بند ۱؛ مسیر فقط با کاندید شناخته‌شده فعال می‌شود) |
 | 3 | دانلود مدیا (HTTP Range، تا ۴ پارت) | `engine/MediaDownloadManager.kt` (`OkHttpClient` خط ۶۱) | کاربر دکمه دانلود را می‌زند | خودِ عمل کاربر است (user-initiated) |
 | 4 | ترافیک صفحات | WebView (خود مرورگر) | پیمایش کاربر | ماهیت مرورگر؛ خارج از این فهرست |
 
@@ -22,9 +22,9 @@
 - DoH (DNS over HTTPS) برای ترافیک خود اپ: **پیاده‌سازی نشده**.
 - Search suggestions از سرور موتور جست‌وجو: **در کد اپ درخواستی یافت نشد**.
 
-## ریسک‌های باز (بدون تغییر در Wave 0)
+## ریسک‌های باز
 
-1. تشخیص مدیا همیشه روشن است؛ بندهای ۱–۲ هیچ toggle ندارند و در Incognito هم اجرا می‌شوند. رفع: تنظیم «تشخیص مدیا» + خاموشی پیش‌فرض در Incognito (Wave 3/6).
+1. ~~تشخیص مدیا همیشه روشن است؛ بندهای ۱–۲ هیچ toggle ندارند و در Incognito هم اجرا می‌شوند.~~ **رفع شد:** تنظیم «تشخیص رسانه» + گیت `MediaDetectionPolicy` روی همهٔ مسیرها (تزریق اسکریپت، probe خودکار، rescan عمیق، bridge های JS و ثبت هدر) + خاموشی همیشگی در Incognito + تست واحد (`MediaDetectionPolicyTest`).
 2. `MediaSnifferEngine` و `MediaRequestHeaderExecution` از همان `CookieManager` پروفایل فعال استفاده می‌کنند؛ باید در هر redirect کوکی دوباره محاسبه شود (بخش ۱۳.۲ قرارداد).
 3. هیچ فهرستی از دامنه‌های probe وجود ندارد؛ Probe فقط روی URLهایی انجام می‌شود که از صفحه استخراج شده‌اند.
 4. گواهی/امضای درخواست: هیچ کلید یا توکنی در کد اپ نیست؛ ترافیک به سرورهای ثالث (سایت‌ها) می‌رود، همان‌طور که مرورگر می‌رود.
