@@ -137,6 +137,13 @@ class DownloadCoordinator(
             cancelScheduledWork(download.id)
         }
 
+    /** Stops a live recording, publishes the captured segments, and clears retry work. */
+    suspend fun stopAndSave(download: DownloadEntity) =
+        withContext(Dispatchers.IO) {
+            manager.stopAndSaveLiveRecording(download.id)
+            cancelScheduledWork(download.id)
+        }
+
     /**
      * Removes a download record. Any running transfer and its staging data are always
      * discarded; the published file is deleted too when [deleteFile] is true, so "delete"

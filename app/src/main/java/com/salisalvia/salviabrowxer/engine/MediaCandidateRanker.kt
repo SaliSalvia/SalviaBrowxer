@@ -182,7 +182,10 @@ internal object MediaCandidateRanker {
         val playingBonus =
             when {
                 media.isPlaying && !media.isMuted -> 120
-                media.isPlaying -> 70 // muted autoplay preview: still relevant, below real playback
+
+                media.isPlaying -> 70
+
+                // muted autoplay preview: still relevant, below real playback
                 else -> 0
             }
         val watchedBonus =

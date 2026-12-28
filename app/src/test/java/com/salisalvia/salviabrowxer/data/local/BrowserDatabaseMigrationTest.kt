@@ -80,6 +80,7 @@ class BrowserDatabaseMigrationTest {
         assertTrue("isDesktopMode", "isDesktopMode" in downloads)
         assertTrue("manifestRepresentationId", "manifestRepresentationId" in downloads)
         assertTrue("manifestAudioRepresentationId", "manifestAudioRepresentationId" in downloads)
+        assertTrue("isLiveStream", "isLiveStream" in downloads)
         assertTrue(tableExists("media_download_request_contexts"))
         assertTrue(indexExists("media_download_request_contexts", "index_media_download_request_contexts_expiresAt"))
         assertTrue(indexExists("bookmarks", "index_bookmarks_url"))
@@ -90,7 +91,7 @@ class BrowserDatabaseMigrationTest {
         db
             .query(
                 "SELECT fileName, status, downloadedBytes, totalBytes, isIncognito, isDesktopMode, " +
-                    "manifestRepresentationId, manifestAudioRepresentationId FROM downloads WHERE id = 1",
+                    "manifestRepresentationId, manifestAudioRepresentationId, isLiveStream FROM downloads WHERE id = 1",
             ).use { cursor ->
                 assertTrue("migrated row is still readable", cursor.moveToFirst())
                 assertEquals("clip.mp4", cursor.getString(0))
@@ -101,6 +102,7 @@ class BrowserDatabaseMigrationTest {
                 assertEquals("new boolean column defaults to 0", 0, cursor.getInt(5))
                 assertEquals("", cursor.getString(6))
                 assertEquals("", cursor.getString(7))
+                assertEquals("live recording flag defaults to off", 0, cursor.getInt(8))
             }
 
         db.query("SELECT title FROM bookmarks WHERE url = 'https://example.com'").use { cursor ->
@@ -125,6 +127,14 @@ class BrowserDatabaseMigrationTest {
 
         BrowserDatabase.MIGRATION_5_6.migrate(db)
         assertTrue(tableExists("media_download_request_contexts"))
+
+        BrowserDatabase.MIGRATION_7_8.migrate(db)
+        BrowserDatabase.MIGRATION_8_9.migrate(db)
+        assertTrue("isLiveStream" !in columns("downloads"))
+
+        BrowserDatabase.MIGRATION_9_10.migrate(db)
+        assertTrue("isLiveStream" in columns("downloads"))
+        assertEquals("0", defaultValue("downloads", "isLiveStream"))
     }
 
     @Test

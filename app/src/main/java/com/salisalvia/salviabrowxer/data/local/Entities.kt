@@ -70,6 +70,7 @@ data class DownloadEntity(
     val systemDownloadId: Long = -1L,
     val isHlsStream: Boolean = false,
     val isDashStream: Boolean = false,
+    val isLiveStream: Boolean = false,
     val supportsResume: Boolean = false,
     val isIncognito: Boolean = false,
     val isDesktopMode: Boolean = false,

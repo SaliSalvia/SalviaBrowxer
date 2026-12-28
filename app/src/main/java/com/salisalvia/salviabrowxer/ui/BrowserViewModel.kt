@@ -1711,6 +1711,12 @@ class BrowserViewModel(
         }
     }
 
+    fun stopAndSaveDownload(download: DownloadEntity) {
+        DownloadRuntime.launchMaintenance {
+            downloadCoordinator.stopAndSave(download)
+        }
+    }
+
     fun isHostWhitelisted(host: String?): Boolean = AdBlockerEngine.isSiteWhitelisted(host, customAdRules.value)
 
     fun toggleSiteAdBlock(host: String) {

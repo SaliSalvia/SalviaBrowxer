@@ -40,7 +40,6 @@ import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.IOException
 import java.io.OutputStream
-import java.net.ProtocolException
 import java.nio.ByteBuffer
 import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
@@ -58,6 +57,8 @@ class MediaDownloadManager(
 ) {
     private val activeJobs = ConcurrentHashMap<Long, Job>()
     private val pausedIds = ConcurrentHashMap.newKeySet<Long>()
+    private val liveRecordingIds = ConcurrentHashMap.newKeySet<Long>()
+    private val finalizeRequestedIds = ConcurrentHashMap.newKeySet<Long>()
     private val manifestDownloadSlots = Semaphore(DownloadFilePolicy.MAX_CONCURRENT_MANIFEST_DOWNLOADS)
 
     private val client =
@@ -160,6 +161,7 @@ class MediaDownloadManager(
 
         // A fresh explicit resume must not inherit an old scheduler-stop marker.
         pausedIds.remove(downloadId)
+        finalizeRequestedIds.remove(downloadId)
 
         val job =
             launchJobForEntity(
@@ -198,7 +200,13 @@ class MediaDownloadManager(
         // Explicit user pause/cancel always wins over a concurrent scheduler stop.
         if (before.status in setOf("PAUSED", "CANCELLED", "COMPLETED", "FAILED")) return
 
-        pausedIds.add(downloadId)
+        if (liveRecordingIds.contains(downloadId)) {
+            // System stop of a live recording publishes the captured segments instead of
+            // resuming later; the queued-retry path only handles VOD transfers.
+            finalizeRequestedIds.add(downloadId)
+        } else {
+            pausedIds.add(downloadId)
+        }
         activeJobs[downloadId]?.cancelAndJoin()
         val after = repository.getDownloadById(downloadId) ?: return
         if (after.status !in setOf("CANCELLED", "COMPLETED", "FAILED")) {
@@ -209,12 +217,14 @@ class MediaDownloadManager(
     fun isDownloadExecuting(downloadId: Long): Boolean = activeJobs[downloadId]?.isActive == true
 
     suspend fun pauseDownloadAndWait(download: DownloadEntity) {
+        finalizeRequestedIds.remove(download.id)
         pausedIds.add(download.id)
         activeJobs[download.id]?.cancelAndJoin()
         repository.updateDownloadStatus(download.id, "PAUSED")
     }
 
     suspend fun cancelDownloadAndWait(download: DownloadEntity) {
+        finalizeRequestedIds.remove(download.id)
         pausedIds.remove(download.id)
         activeJobs[download.id]?.cancelAndJoin()
         chunkDir(download.id).deleteRecursively()
@@ -223,6 +233,7 @@ class MediaDownloadManager(
     }
 
     fun pauseDownload(download: DownloadEntity) {
+        finalizeRequestedIds.remove(download.id)
         pausedIds.add(download.id)
         activeJobs.remove(download.id)?.cancel()
         scope.launch(Dispatchers.IO) {
@@ -238,6 +249,7 @@ class MediaDownloadManager(
         requestHeaderContextOverride: Map<String, Map<String, String>> = emptyMap(),
     ) {
         pausedIds.remove(download.id)
+        finalizeRequestedIds.remove(download.id)
         scope.launch(Dispatchers.IO) {
             launchJobForEntity(
                 downloadId = download.id,
@@ -283,7 +295,23 @@ class MediaDownloadManager(
         // A new private session started during cleanup keeps its own queue entries.
     }
 
+    /**
+     * Stops a live recording and publishes everything captured so far (distinct from cancel,
+     * which discards the staging data). Works both while recording and from a paused state.
+     */
+    suspend fun stopAndSaveLiveRecording(downloadId: Long) {
+        val job = activeJobs[downloadId]
+        if (job != null && job.isActive) {
+            pausedIds.remove(downloadId)
+            finalizeRequestedIds.add(downloadId)
+            job.cancelAndJoin()
+        } else {
+            finalizePersistedLiveCapture(downloadId)
+        }
+    }
+
     fun cancelDownload(download: DownloadEntity) {
+        finalizeRequestedIds.remove(download.id)
         pausedIds.remove(download.id)
         activeJobs.remove(download.id)?.cancel()
         chunkDir(download.id).deleteRecursively()
@@ -336,37 +364,19 @@ class MediaDownloadManager(
                         when {
                             isHls -> {
                                 manifestDownloadSlots.withPermit {
-                                    val isLiveStream =
-                                        LiveHlsRecorder.isLivePlaylist(
+                                    routeHlsDownload(
+                                        LiveDownloadSpec(
+                                            downloadId = downloadId,
+                                            fileName = fileName,
                                             playlistUrl = url,
+                                            audioPlaylistUrl = audioUrl,
                                             referer = referer,
                                             userAgent = userAgent,
                                             sessionCookieManager = sessionCookieManager,
                                             allowGlobalCookieFallback = allowGlobalCookieFallback,
-                                        )
-                                    if (isLiveStream) {
-                                        recordLiveHlsStream(
-                                            downloadId,
-                                            fileName,
-                                            url,
-                                            audioUrl,
-                                            referer,
-                                            userAgent,
-                                            sessionCookieManager,
-                                            allowGlobalCookieFallback,
-                                        )
-                                    } else {
-                                        downloadHlsStream(
-                                            downloadId,
-                                            fileName,
-                                            url,
-                                            audioUrl,
-                                            referer,
-                                            userAgent,
-                                            sessionCookieManager,
-                                            allowGlobalCookieFallback,
-                                        )
-                                    }
+                                            route = null,
+                                        ),
+                                    )
                                 }
                             }
 
@@ -949,81 +959,184 @@ class MediaDownloadManager(
         }
     }
 
+    private suspend fun routeHlsDownload(spec: LiveDownloadSpec) {
+        val pipeline = mediaPipeline(spec.sessionCookieManager, spec.allowGlobalCookieFallback)
+        val route =
+            LiveHlsRecorder.resolveRoute(
+                playlistUrl = spec.playlistUrl,
+                preferredAudioUrl = spec.audioPlaylistUrl,
+                referer = spec.referer,
+                userAgent = spec.userAgent,
+                pipeline = pipeline,
+            )
+        val routeToRecorder =
+            route?.live == true || LiveHlsRecorder.hasPersistedSession(chunkDir(spec.downloadId))
+        if (routeToRecorder) {
+            recordLiveHlsStream(spec.copy(route = route))
+        } else {
+            downloadHlsStream(
+                spec.downloadId,
+                spec.fileName,
+                spec.playlistUrl,
+                spec.audioPlaylistUrl,
+                spec.referer,
+                spec.userAgent,
+                spec.sessionCookieManager,
+                spec.allowGlobalCookieFallback,
+            )
+        }
+    }
 
     /**
-     * Live-HLS recording path (InShot parity): the playlist never ends, so the window is
-     * followed until the broadcaster stops (or the safety limit); then the same
-     * remux + publish pipeline as VOD finishes the file.
+     * Live-HLS recording path: the shared request pipeline follows the sliding window until
+     * the broadcaster ends it, the stream stalls, the safety cap is reached, the user stops or
+     * pauses, or Android stops the job. Persisted track state is finalized into the published
+     * file on every stop except an explicit cancel.
      */
-    private suspend fun recordLiveHlsStream(
-        downloadId: Long,
-        fileName: String,
-        playlistUrl: String,
-        audioPlaylistUrl: String,
-        referer: String,
-        userAgent: String,
-        sessionCookieManager: CookieManager?,
-        allowGlobalCookieFallback: Boolean,
-    ) {
-        val tempDir = chunkDir(downloadId).apply { if (!exists()) mkdirs() }
+    private suspend fun recordLiveHlsStream(spec: LiveDownloadSpec) {
+        val tempDir = chunkDir(spec.downloadId).apply { if (!exists()) mkdirs() }
+        liveRecordingIds.add(spec.downloadId)
         try {
-            repository.updateDownloadProgress(downloadId, 0L, -1L, 0L, "DOWNLOADING", supportsResume = true)
+            repository.updateDownloadProgress(spec.downloadId, 0L, -1L, 0L, "DOWNLOADING", supportsResume = true)
+            repository.updateDownloadLiveStream(spec.downloadId, true)
+            val recorded = runLiveRecorder(spec, tempDir)
+            publishLiveCapture(spec.downloadId, spec.fileName, tempDir, recorded)
+        } catch (_: CancellationException) {
+            withContext(NonCancellable) { handleLiveCancellation(spec, tempDir) }
+        } catch (refused: NonRetryableDownloadException) {
+            withContext(NonCancellable) { refuseLiveCapture(spec, tempDir, refused) }
+        } catch (error: IOException) {
+            // Network/server error after retries: publish whatever was captured first.
+            withContext(NonCancellable) { finalizeLiveAfterError(spec, tempDir, error) }
+        } finally {
+            liveRecordingIds.remove(spec.downloadId)
+            finalizeRequestedIds.remove(spec.downloadId)
+        }
+    }
 
-            val rawVideoFile = File(tempDir, "live_video.raw")
-            val written =
-                LiveHlsRecorder.record(
-                    playlistUrl = playlistUrl,
-                    targetRawFile = rawVideoFile,
-                    stagingDir = tempDir,
-                    referer = referer,
-                    userAgent = userAgent,
-                    sessionCookieManager = sessionCookieManager,
-                    allowGlobalCookieFallback = allowGlobalCookieFallback,
-                ) { downloaded, _ ->
+    private suspend fun runLiveRecorder(
+        spec: LiveDownloadSpec,
+        tempDir: File,
+    ): LiveHlsRecorder.LiveRecordingResult {
+        val pipeline = mediaPipeline(spec.sessionCookieManager, spec.allowGlobalCookieFallback)
+        val route =
+            spec.route ?: LiveHlsRecorder.HlsRoute(
+                mediaPlaylistUrl = spec.playlistUrl,
+                audioPlaylistUrl = spec.audioPlaylistUrl,
+                live = true,
+            )
+        val options =
+            LiveHlsRecorder.RecordingOptions(
+                referer = spec.referer,
+                userAgent = spec.userAgent,
+                pipeline = pipeline,
+                onProgress = { downloaded, _ ->
                     repository.updateDownloadProgress(
-                        downloadId,
+                        spec.downloadId,
                         downloaded,
                         -1L,
                         0L,
                         "DOWNLOADING",
                         supportsResume = true,
                     )
-                }
-            if (written <= 0L) {
-                repository.updateDownloadStatus(downloadId, "FAILED")
-                return
+                },
+            )
+        return LiveHlsRecorder.record(
+            route = route,
+            stagingRoot = tempDir,
+            videoOutput = File(tempDir, "live_video.raw"),
+            audioOutput = File(tempDir, "live_audio.raw"),
+            options = options,
+        )
+    }
+
+    private suspend fun handleLiveCancellation(
+        spec: LiveDownloadSpec,
+        tempDir: File,
+    ) {
+        when {
+            finalizeRequestedIds.remove(spec.downloadId) -> {
+                publishLiveCapture(spec.downloadId, spec.fileName, tempDir)
             }
 
-            val mp4FileName = fileName.substringBeforeLast('.') + ".mp4"
-            val remuxedTempMp4 = File(tempDir, "muxed_output.mp4")
-            val remuxed = remuxToMp4(rawVideoFile, null, remuxedTempMp4) &&
-                remuxedTempMp4.exists() && remuxedTempMp4.length() > 0L
-            // When remux is impossible (rare codecs), the untouched MPEG-TS stream is kept
-            // with an honest .ts name/MIME instead of being mislabeled as MP4.
-            val outputName = if (remuxed) mp4FileName else DownloadFilePolicy.withExtension(fileName, "ts")
-            val published =
-                if (remuxed) {
-                    publishFromFile(remuxedTempMp4, outputName, "video/mp4")
-                } else {
-                    publishFromFile(rawVideoFile, outputName, "video/mp2t")
-                }
-            val finalSize = if (remuxed) remuxedTempMp4.length() else written
-            tempDir.deleteRecursively()
-            completeDownload(downloadId, fileName, published, finalSize, supportsResume = true)
-        } catch (_: CancellationException) {
-            if (pausedIds.remove(downloadId)) {
-                repository.updateDownloadStatus(downloadId, "PAUSED")
-            } else {
-                tempDir.deleteRecursively()
-                repository.updateDownloadStatus(downloadId, "CANCELLED")
+            pausedIds.remove(spec.downloadId) -> {
+                repository.updateDownloadStatus(spec.downloadId, "PAUSED")
             }
-        } catch (e: Exception) {
-            android.util.Log.w(
-                "SalviaDownloads",
-                "Live download $downloadId failed: ${e.javaClass.simpleName}: ${e.message?.take(200)}",
-            )
+
+            else -> {
+                tempDir.deleteRecursively()
+                repository.updateDownloadStatus(spec.downloadId, "CANCELLED")
+            }
+        }
+    }
+
+    private suspend fun refuseLiveCapture(
+        spec: LiveDownloadSpec,
+        tempDir: File,
+        refused: NonRetryableDownloadException,
+    ) {
+        // DRM/SAMPLE-AES or an unsupported manifest: fail closed, never publish it.
+        android.util.Log.w("SalviaDownloads", "Live download ${spec.downloadId} refused: ${refused.message}")
+        tempDir.deleteRecursively()
+        repository.updateDownloadStatus(spec.downloadId, "FAILED")
+    }
+
+    private suspend fun finalizeLiveAfterError(
+        spec: LiveDownloadSpec,
+        tempDir: File,
+        error: IOException,
+    ) {
+        android.util.Log.w("SalviaDownloads", "Live download ${spec.downloadId} ended: ${error.javaClass.simpleName}")
+        if (!publishLiveCapture(spec.downloadId, spec.fileName, tempDir)) {
+            tempDir.deleteRecursively()
+        }
+    }
+
+    private suspend fun finalizePersistedLiveCapture(downloadId: Long) {
+        val tempDir = chunkDir(downloadId)
+        if (!LiveHlsRecorder.hasPersistedSession(tempDir)) return
+        val fileName = repository.getDownloadById(downloadId)?.fileName ?: return
+        try {
+            if (!publishLiveCapture(downloadId, fileName, tempDir)) tempDir.deleteRecursively()
+        } catch (error: IOException) {
+            android.util.Log.w("SalviaDownloads", "Live finalize $downloadId failed: ${error.javaClass.simpleName}")
             repository.updateDownloadStatus(downloadId, "FAILED")
         }
+    }
+
+    private suspend fun publishLiveCapture(
+        downloadId: Long,
+        fileName: String,
+        tempDir: File,
+        assembled: LiveHlsRecorder.LiveRecordingResult? = null,
+    ): Boolean {
+        val rawVideoFile = File(tempDir, "live_video.raw")
+        val rawAudioFile = File(tempDir, "live_audio.raw")
+        val captured = assembled ?: LiveHlsRecorder.finalizeToFiles(tempDir, rawVideoFile, rawAudioFile)
+        if (captured.videoBytes <= 0L || !rawVideoFile.exists()) {
+            repository.updateDownloadStatus(downloadId, "FAILED")
+            return false
+        }
+        val audioInput = rawAudioFile.takeIf { captured.audioBytes > 0L && it.exists() }
+        val mp4FileName = fileName.substringBeforeLast('.') + ".mp4"
+        val remuxedTempMp4 = File(tempDir, "muxed_output.mp4")
+        val remuxed =
+            remuxToMp4(rawVideoFile, audioInput, remuxedTempMp4) &&
+                remuxedTempMp4.exists() &&
+                remuxedTempMp4.length() > 0L
+        // When MediaMuxer cannot remux (rare codecs), the untouched MPEG-TS stream is kept
+        // with an honest .ts name/MIME instead of being mislabeled as MP4.
+        val outputName = if (remuxed) mp4FileName else DownloadFilePolicy.withExtension(fileName, "ts")
+        val published =
+            if (remuxed) {
+                publishFromFile(remuxedTempMp4, outputName, "video/mp4")
+            } else {
+                publishFromFile(rawVideoFile, outputName, "video/mp2t")
+            }
+        val finalSize = if (remuxed) remuxedTempMp4.length() else captured.videoBytes
+        tempDir.deleteRecursively()
+        completeDownload(downloadId, fileName, published, finalSize, supportsResume = true)
+        return true
     }
 
     private suspend fun downloadDashManifestAndMux(
@@ -1645,97 +1758,112 @@ class MediaDownloadManager(
         var muxer: MediaMuxer? = null
         val videoExtractor = MediaExtractor()
         val audioExtractor = if (audioInput != null && audioInput.exists()) MediaExtractor() else null
-        return try {
-            videoExtractor.setDataSource(videoInput.absolutePath)
-            muxer = MediaMuxer(outputMp4.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+        val muxed =
+            try {
+                videoExtractor.setDataSource(videoInput.absolutePath)
+                muxer = MediaMuxer(outputMp4.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
 
-            val trackMap = mutableListOf<Triple<MediaExtractor, Int, Int>>() // (extractor, srcTrack, dstTrack)
-            var maxBufSize = 512 * 1024
+                val trackMap = mutableListOf<Triple<MediaExtractor, Int, Int>>() // (extractor, srcTrack, dstTrack)
+                var maxBufSize = 512 * 1024
 
-            for (i in 0 until videoExtractor.trackCount) {
-                val format = videoExtractor.getTrackFormat(i)
-                val mime = format.getString(MediaFormat.KEY_MIME).orEmpty()
-                if (mime.startsWith("video/") || (audioExtractor == null && mime.startsWith("audio/"))) {
-                    videoExtractor.selectTrack(i)
-                    val dstTrack = muxer.addTrack(format)
-                    trackMap.add(Triple(videoExtractor, i, dstTrack))
-                    if (format.containsKey(MediaFormat.KEY_MAX_INPUT_SIZE)) {
-                        maxBufSize = maxOf(maxBufSize, format.getInteger(MediaFormat.KEY_MAX_INPUT_SIZE))
-                    }
-                }
-            }
-
-            if (audioExtractor != null && audioInput != null) {
-                audioExtractor.setDataSource(audioInput.absolutePath)
-                for (i in 0 until audioExtractor.trackCount) {
-                    val format = audioExtractor.getTrackFormat(i)
+                for (i in 0 until videoExtractor.trackCount) {
+                    val format = videoExtractor.getTrackFormat(i)
                     val mime = format.getString(MediaFormat.KEY_MIME).orEmpty()
-                    if (mime.startsWith("audio/")) {
-                        audioExtractor.selectTrack(i)
+                    if (mime.startsWith("video/") || (audioExtractor == null && mime.startsWith("audio/"))) {
+                        videoExtractor.selectTrack(i)
                         val dstTrack = muxer.addTrack(format)
-                        trackMap.add(Triple(audioExtractor, i, dstTrack))
+                        trackMap.add(Triple(videoExtractor, i, dstTrack))
                         if (format.containsKey(MediaFormat.KEY_MAX_INPUT_SIZE)) {
                             maxBufSize = maxOf(maxBufSize, format.getInteger(MediaFormat.KEY_MAX_INPUT_SIZE))
                         }
                     }
                 }
-            }
 
-            if (trackMap.isEmpty()) return false
-            muxer.start()
-            val buffer = ByteBuffer.allocate(maxBufSize)
-            val bufferInfo = MediaCodec.BufferInfo()
-
-            // Write video & audio samples interleaved by presentation timestamp for universal playback
-            val videoDstBySrc = trackMap.filter { it.first === videoExtractor }.associate { it.second to it.third }
-            if (audioExtractor != null) {
-                val audioDstBySrc = trackMap.filter { it.first === audioExtractor }.associate { it.second to it.third }
-                while (true) {
-                    val vTrack = videoExtractor.sampleTrackIndex
-                    val aTrack = audioExtractor.sampleTrackIndex
-                    if (vTrack < 0 && aTrack < 0) break
-
-                    val useVideo =
-                        when {
-                            vTrack < 0 -> false
-                            aTrack < 0 -> true
-                            else -> videoExtractor.sampleTime <= audioExtractor.sampleTime
+                if (audioExtractor != null && audioInput != null) {
+                    audioExtractor.setDataSource(audioInput.absolutePath)
+                    for (i in 0 until audioExtractor.trackCount) {
+                        val format = audioExtractor.getTrackFormat(i)
+                        val mime = format.getString(MediaFormat.KEY_MIME).orEmpty()
+                        if (mime.startsWith("audio/")) {
+                            audioExtractor.selectTrack(i)
+                            val dstTrack = muxer.addTrack(format)
+                            trackMap.add(Triple(audioExtractor, i, dstTrack))
+                            if (format.containsKey(MediaFormat.KEY_MAX_INPUT_SIZE)) {
+                                maxBufSize = maxOf(maxBufSize, format.getInteger(MediaFormat.KEY_MAX_INPUT_SIZE))
+                            }
                         }
-                    val activeExtractor = if (useVideo) videoExtractor else audioExtractor
-                    val activeTrack = if (useVideo) vTrack else aTrack
-                    val dstTrack = if (useVideo) videoDstBySrc[activeTrack] else audioDstBySrc[activeTrack]
-
-                    if (dstTrack == null) {
-                        activeExtractor.advance()
-                        continue
                     }
-                    buffer.clear()
-                    val size = activeExtractor.readSampleData(buffer, 0)
-                    if (size < 0) {
-                        activeExtractor.advance()
-                        continue
-                    }
-                    bufferInfo.offset = 0
-                    bufferInfo.size = size
-                    bufferInfo.presentationTimeUs = activeExtractor.sampleTime.coerceAtLeast(0L)
-                    @Suppress("WrongConstant")
-                    bufferInfo.flags = activeExtractor.sampleFlags
-                    muxer.writeSampleData(dstTrack, buffer, bufferInfo)
-                    activeExtractor.advance()
                 }
-            } else {
-                pumpExtractorToMuxer(videoExtractor, videoDstBySrc, muxer, buffer, bufferInfo)
-            }
 
-            muxer.stop()
-            true
-        } catch (_: Exception) {
-            false
-        } finally {
-            runCatching { muxer?.release() }
-            runCatching { videoExtractor.release() }
-            runCatching { audioExtractor?.release() }
+                if (trackMap.isNotEmpty()) {
+                    muxer.start()
+                    writeMuxTracks(videoExtractor, audioExtractor, trackMap, muxer, maxBufSize)
+                    muxer.stop()
+                }
+                trackMap.isNotEmpty()
+            } catch (_: Exception) {
+                false
+            } finally {
+                runCatching { muxer?.release() }
+                runCatching { videoExtractor.release() }
+                runCatching { audioExtractor?.release() }
+            }
+        return muxed
+    }
+
+    private fun writeMuxTracks(
+        videoExtractor: MediaExtractor,
+        audioExtractor: MediaExtractor?,
+        trackMap: List<Triple<MediaExtractor, Int, Int>>,
+        muxer: MediaMuxer,
+        maxBufSize: Int,
+    ) {
+        val sink = MuxSink(muxer, ByteBuffer.allocate(maxBufSize), MediaCodec.BufferInfo())
+        // Write video & audio samples interleaved by presentation timestamp for universal playback.
+        val videoDstBySrc = trackMap.filter { it.first === videoExtractor }.associate { it.second to it.third }
+        if (audioExtractor != null) {
+            val audioDstBySrc = trackMap.filter { it.first === audioExtractor }.associate { it.second to it.third }
+            pumpInterleaved(videoExtractor, audioExtractor, MuxTargets(videoDstBySrc, audioDstBySrc), sink)
+        } else {
+            pumpExtractorToMuxer(videoExtractor, videoDstBySrc, muxer, sink.buffer, sink.bufferInfo)
         }
+    }
+
+    private fun pumpInterleaved(
+        videoExtractor: MediaExtractor,
+        audioExtractor: MediaExtractor,
+        targets: MuxTargets,
+        sink: MuxSink,
+    ) {
+        while (true) {
+            val vTrack = videoExtractor.sampleTrackIndex
+            val aTrack = audioExtractor.sampleTrackIndex
+            if (vTrack < 0 && aTrack < 0) break
+            val useVideo = vTrack >= 0 && (aTrack < 0 || videoExtractor.sampleTime <= audioExtractor.sampleTime)
+            val extractor = if (useVideo) videoExtractor else audioExtractor
+            val sourceTrack = if (useVideo) vTrack else aTrack
+            val dstTrack = (if (useVideo) targets.video else targets.audio)[sourceTrack]
+            if (dstTrack != null) {
+                writeMuxSample(extractor, dstTrack, sink)
+            }
+            extractor.advance()
+        }
+    }
+
+    private fun writeMuxSample(
+        extractor: MediaExtractor,
+        dstTrack: Int,
+        sink: MuxSink,
+    ) {
+        sink.buffer.clear()
+        val size = extractor.readSampleData(sink.buffer, 0)
+        if (size < 0) return
+        sink.bufferInfo.offset = 0
+        sink.bufferInfo.size = size
+        sink.bufferInfo.presentationTimeUs = extractor.sampleTime.coerceAtLeast(0L)
+        @Suppress("WrongConstant")
+        sink.bufferInfo.flags = extractor.sampleFlags
+        sink.muxer.writeSampleData(dstTrack, sink.buffer, sink.bufferInfo)
     }
 
     private fun pumpExtractorToMuxer(
@@ -2245,108 +2373,23 @@ class MediaDownloadManager(
         }.getOrDefault(relative)
     }
 
+    private fun mediaPipeline(
+        sessionCookieManager: CookieManager?,
+        allowGlobalCookieFallback: Boolean,
+    ): MediaRequestPipeline =
+        ProfileRequestPipeline(client) { url ->
+            resolveCookieHeader(url, sessionCookieManager, allowGlobalCookieFallback)
+        }
+
     /**
-     * Resolve cookies from the selected browser profile for every redirect hop.
-     * OkHttp does not consistently strip a manually supplied Cookie header on
-     * cross-origin redirects, so redirects are followed explicitly here.
+     * Resolve cookies from the selected browser profile for every redirect hop through the
+     * shared media request pipeline (per-hop cookies, harvested headers, UA fallback).
      */
     private fun executeWithProfileCookies(
         initialRequest: Request,
         sessionCookieManager: CookieManager?,
         allowGlobalCookieFallback: Boolean,
-    ): okhttp3.Response {
-        var request = initialRequest.newBuilder().removeHeader("Cookie").build()
-        val redirectCodes = setOf(300, 301, 302, 303, 307, 308)
-
-        var previouslyInjectedHeaderNames = emptySet<String>()
-        var userAgentFallbackUsed = false
-        repeat(10) { redirectCount ->
-            var execution =
-                executeMediaHop(
-                    request = request,
-                    sessionCookieManager = sessionCookieManager,
-                    allowGlobalCookieFallback = allowGlobalCookieFallback,
-                    previouslyInjectedHeaderNames = previouslyInjectedHeaderNames,
-                )
-            var response = execution.response
-            // A CDN may reject the browser's own agent with 403; retry the same request
-            // once with the other identity (mobile <-> desktop), like the reference engine.
-            if (response.code == HTTP_FORBIDDEN && !userAgentFallbackUsed) {
-                val alternate = DownloadIdentityPolicy.alternateUserAgent(request.header("User-Agent"))
-                if (alternate != null) {
-                    userAgentFallbackUsed = true
-                    response.close()
-                    request = request.newBuilder().header("User-Agent", alternate).build()
-                    execution =
-                        executeMediaHop(
-                            request = request,
-                            sessionCookieManager = sessionCookieManager,
-                            allowGlobalCookieFallback = allowGlobalCookieFallback,
-                            previouslyInjectedHeaderNames = previouslyInjectedHeaderNames,
-                        )
-                    response = execution.response
-                }
-            }
-            val location = response.header("Location")
-            if (response.code !in redirectCodes || location.isNullOrBlank()) return response
-
-            val target = response.request.url.resolve(location)
-            if (target == null || (target.scheme != "http" && target.scheme != "https")) return response
-
-            val current = response.request.url
-            if (current.isHttps && !target.isHttps) return response
-
-            if (redirectCount == 9) {
-                response.close()
-                throw ProtocolException("Too many redirects")
-            }
-
-            val next =
-                MediaRequestRedirectPolicy.nextRequest(
-                    response = response,
-                    target = target,
-                    resolveCookiePerHop = true,
-                ) ?: return response
-
-            val sameOrigin =
-                MediaRequestHeaderPolicy.originForUrl(response.request.url.toString()) ==
-                    MediaRequestHeaderPolicy.originForUrl(target.toString())
-            previouslyInjectedHeaderNames = if (sameOrigin) execution.injectedHeaderNames else emptySet()
-            response.close()
-            request = next
-        }
-
-        throw ProtocolException("Redirect limit exceeded")
-    }
-
-    private fun executeMediaHop(
-        request: Request,
-        sessionCookieManager: CookieManager?,
-        allowGlobalCookieFallback: Boolean,
-        previouslyInjectedHeaderNames: Set<String>,
-    ): MediaRequestHeaderExecution.Result {
-        val cookie =
-            resolveCookieHeader(
-                request.url.toString(),
-                sessionCookieManager,
-                allowGlobalCookieFallback,
-            )
-        val hasAcceptLanguage = request.headers["Accept-Language"] != null
-        val requestWithCookies =
-            request
-                .newBuilder()
-                .removeHeader("Cookie")
-                .apply {
-                    if (cookie.isNotBlank()) header("Cookie", cookie)
-                    if (!hasAcceptLanguage) header("Accept-Language", DownloadIdentityPolicy.ACCEPT_LANGUAGE)
-                }.build()
-        return MediaRequestHeaderExecution.execute(
-            client = client,
-            baseRequest = requestWithCookies,
-            contextsByOrigin = MediaRequestHeaderContextElement.currentContexts(),
-            previouslyInjectedHeaderNames = previouslyInjectedHeaderNames,
-        )
-    }
+    ): okhttp3.Response = mediaPipeline(sessionCookieManager, allowGlobalCookieFallback).execute(initialRequest)
 
     private fun resolveCookieHeader(
         url: String,
@@ -2407,6 +2450,18 @@ class MediaDownloadManager(
         )
     }
 
+    private data class LiveDownloadSpec(
+        val downloadId: Long,
+        val fileName: String,
+        val playlistUrl: String,
+        val audioPlaylistUrl: String,
+        val referer: String,
+        val userAgent: String,
+        val sessionCookieManager: CookieManager?,
+        val allowGlobalCookieFallback: Boolean,
+        val route: LiveHlsRecorder.HlsRoute?,
+    )
+
     private companion object {
         const val DOWNLOAD_FOLDER = DownloadFileAccess.DOWNLOAD_FOLDER
         const val PROGRESS_INTERVAL_MS = 500L
@@ -2417,3 +2472,14 @@ class MediaDownloadManager(
         const val HTTP_FORBIDDEN = 403
     }
 }
+
+private data class MuxSink(
+    val muxer: MediaMuxer,
+    val buffer: ByteBuffer,
+    val bufferInfo: MediaCodec.BufferInfo,
+)
+
+private data class MuxTargets(
+    val video: Map<Int, Int>,
+    val audio: Map<Int, Int>,
+)

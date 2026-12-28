@@ -37,6 +37,7 @@ object TurboMuxer {
 
     private const val FFMPEG_KIT_CLASS = "com.arthenica.ffmpegkit.FFmpegKit"
     private const val ABNORMAL_RETURN_CODE = 255
+    private const val RETURN_CODE_SUCCESS = 0
 
     /**
      * Remuxes [videoFile] (MPEG-TS or fMP4) plus an optional [audioFile] into [outputMp4]
@@ -49,47 +50,52 @@ object TurboMuxer {
         audioFile: File?,
         outputMp4: File,
     ): Boolean {
-        if (ffmpegAvailable == false) return false
-        if (!videoFile.exists() || videoFile.length() == 0L) return false
+        val ready = ffmpegAvailable != false && videoFile.exists() && videoFile.length() > 0L
+        if (!ready) return false
         outputMp4.delete()
+        return runRemux(videoFile, audioFile, outputMp4)
+    }
 
-        val command =
-            if (audioFile != null && audioFile.exists() && audioFile.length() > 0L) {
-                listOf(
-                    "-y",
-                    "-i", videoFile.absolutePath,
-                    "-i", audioFile.absolutePath,
-                    "-map", "0:v:0",
-                    "-map", "1:a:0",
-                    "-c", "copy",
-                    "-bsf:a", "aac_adtstoasc",
-                    "-movflags", "+faststart",
-                    outputMp4.absolutePath,
-                )
-            } else {
-                listOf(
-                    "-y",
-                    "-i", videoFile.absolutePath,
-                    "-map", "0",
-                    "-c", "copy",
-                    "-movflags", "+faststart",
-                    outputMp4.absolutePath,
-                )
+    private fun runRemux(
+        videoFile: File,
+        audioFile: File?,
+        outputMp4: File,
+    ): Boolean {
+        val ok =
+            try {
+                val executed = executeWithFfmpegKit(buildCommand(videoFile, audioFile, outputMp4))
+                val produced = executed && outputMp4.exists() && outputMp4.length() > 0L
+                ffmpegAvailable = true
+                produced
+            } catch (_: ReflectiveOperationException) {
+                ffmpegAvailable = false
+                false
+            } catch (_: LinkageError) {
+                ffmpegAvailable = false
+                false
+            } catch (_: SecurityException) {
+                ffmpegAvailable = false
+                false
             }
+        if (!ok) outputMp4.delete()
+        return ok
+    }
 
-        return try {
-            val executed = executeWithFfmpegKit(command)
-            val ok = executed && outputMp4.exists() && outputMp4.length() > 0L
-            if (!ok) outputMp4.delete()
-            ffmpegAvailable = true
-            ok
-        } catch (t: Throwable) {
-            // No FFmpegKit on the classpath (or a native crash): permanently disable and
-            // let every later call go straight to the platform muxer.
-            ffmpegAvailable = false
-            outputMp4.delete()
-            false
+    private fun buildCommand(
+        videoFile: File,
+        audioFile: File?,
+        outputMp4: File,
+    ): List<String> {
+        val command = mutableListOf("-y", "-i", videoFile.absolutePath)
+        if (audioFile != null && audioFile.exists() && audioFile.length() > 0L) {
+            command += "-i"
+            command += audioFile.absolutePath
+            command += listOf("-map", "0:v:0", "-map", "1:a:0", "-c", "copy", "-bsf:a", "aac_adtstoasc")
+        } else {
+            command += listOf("-map", "0", "-c", "copy")
         }
+        command += listOf("-movflags", "+faststart", outputMp4.absolutePath)
+        return command
     }
 
     /** Reflectively runs one FFmpegKit command; true only on return code 0. */
@@ -100,7 +106,7 @@ object TurboMuxer {
             try {
                 val executeMethod = ffmpegKitClass.getMethod("executeWithArguments", Array<String>::class.java)
                 executeMethod.invoke(null, command.toTypedArray())
-            } catch (e: NoSuchMethodException) {
+            } catch (_: NoSuchMethodException) {
                 val executeMethod = ffmpegKitClass.getMethod("execute", String::class.java)
                 executeMethod.invoke(null, command.joinToString(" ") { escapeArgument(it) })
             }
@@ -110,16 +116,12 @@ object TurboMuxer {
         val returnCode =
             try {
                 val rcObject = session.javaClass.getMethod("getReturnCode").invoke(session)
-                if (rcObject != null) {
-                    val valueMethod = rcObject.javaClass.getMethod("getValue")
-                    (valueMethod.invoke(rcObject) as? Int) ?: ABNORMAL_RETURN_CODE
-                } else {
-                    ABNORMAL_RETURN_CODE
-                }
-            } catch (t: Throwable) {
+                val valueMethod = rcObject?.javaClass?.getMethod("getValue")
+                (valueMethod?.invoke(rcObject) as? Int) ?: ABNORMAL_RETURN_CODE
+            } catch (_: Throwable) {
                 ABNORMAL_RETURN_CODE
             }
-        return returnCode == 0
+        return returnCode == RETURN_CODE_SUCCESS
     }
 
     private fun escapeArgument(argument: String): String =

@@ -23,7 +23,7 @@ import kotlinx.coroutines.launch
         TabSessionEntity::class,
         RecentlyClosedTabEntity::class,
     ],
-    version = DATABASE_VERSION_9,
+    version = DATABASE_VERSION_10,
     exportSchema = true,
 )
 abstract class BrowserDatabase : RoomDatabase() {
@@ -130,6 +130,13 @@ abstract class BrowserDatabase : RoomDatabase() {
          * Every supported upgrade path in order. Kept public to the module so tests can apply
          * the same chain an installed app runs on launch.
          */
+        internal val MIGRATION_9_10 =
+            object : Migration(DATABASE_VERSION_9, DATABASE_VERSION_10) {
+                override fun migrate(db: SupportSQLiteDatabase) {
+                    db.execSQL("ALTER TABLE downloads ADD COLUMN isLiveStream INTEGER NOT NULL DEFAULT 0")
+                }
+            }
+
         internal val ALL_MIGRATIONS =
             arrayOf(
                 MIGRATION_2_3,
@@ -139,16 +146,17 @@ abstract class BrowserDatabase : RoomDatabase() {
                 MIGRATION_6_7,
                 MIGRATION_7_8,
                 MIGRATION_8_9,
+                MIGRATION_9_10,
             )
 
         @Volatile
-        private var INSTANCE: BrowserDatabase? = null
+        private var dbInstance: BrowserDatabase? = null
 
         // Process-lifetime scope for one-shot seeding; SupervisorJob keeps a failure isolated.
         private val seedScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
         fun getInstance(context: Context): BrowserDatabase =
-            INSTANCE ?: synchronized(this) {
+            dbInstance ?: synchronized(this) {
                 val instance =
                     Room
                         .databaseBuilder(
@@ -173,7 +181,7 @@ abstract class BrowserDatabase : RoomDatabase() {
                                 }
                             },
                         ).build()
-                INSTANCE = instance
+                dbInstance = instance
                 instance
             }
 
@@ -233,3 +241,4 @@ abstract class BrowserDatabase : RoomDatabase() {
 
 private const val DATABASE_VERSION_8 = 8
 private const val DATABASE_VERSION_9 = 9
+private const val DATABASE_VERSION_10 = 10

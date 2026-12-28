@@ -209,6 +209,11 @@ class BrowserRepository(
         status: String,
     ) = downloadDao.updateStatus(id, status)
 
+    suspend fun updateDownloadLiveStream(
+        id: Long,
+        isLive: Boolean,
+    ) = downloadDao.updateLiveStream(id, isLive)
+
     suspend fun deleteDownload(id: Long) = downloadDao.deleteById(id)
 
     suspend fun updateDownloadFileName(

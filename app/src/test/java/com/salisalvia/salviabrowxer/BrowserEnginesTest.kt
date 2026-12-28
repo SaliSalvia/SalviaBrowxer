@@ -236,6 +236,21 @@ class BrowserEnginesTest {
         assertTrue(sniffer.domSnifferScript().contains("MutationObserver"))
         assertTrue(sniffer.domSnifferScript().contains("mediastream:"))
         assertTrue(sniffer.domSnifferScript().contains("isLive"))
+        val script = sniffer.domSnifferScript()
+        listOf(
+            "VideoObject",
+            "application/ld+json",
+            "og:video",
+            "\u003cvideo",
+            "querySelectorAll('video, audio')",
+            "playedSeconds",
+            "isPlaying",
+            "isMuted",
+            "intersectionRatio",
+            "viewportCenterOffsetPx",
+        ).forEach { marker ->
+            assertTrue("dom sniffer must retain $marker", script.contains(marker))
+        }
     }
 
     @Test

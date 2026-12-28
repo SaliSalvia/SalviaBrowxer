@@ -16,7 +16,7 @@ class DownloadActionReceiver : BroadcastReceiver() {
     ) {
         val action = intent?.action ?: return
         val downloadId = intent.getLongExtra(EXTRA_DOWNLOAD_ID, -1L)
-        if (downloadId <= 0L || action !in setOf(ACTION_PAUSE, ACTION_CANCEL)) return
+        if (downloadId <= 0L || action !in setOf(ACTION_PAUSE, ACTION_CANCEL, ACTION_STOP_SAVE)) return
 
         val pendingResult = goAsync()
         DownloadRuntime.launchMaintenance {
@@ -26,6 +26,7 @@ class DownloadActionReceiver : BroadcastReceiver() {
                 val coordinator = DownloadRuntime.coordinator(context)
                 when (action) {
                     ACTION_PAUSE -> coordinator.pause(download)
+                    ACTION_STOP_SAVE -> coordinator.stopAndSave(download)
                     ACTION_CANCEL -> coordinator.cancel(download)
                 }
             } catch (_: Exception) {
@@ -42,6 +43,7 @@ class DownloadActionReceiver : BroadcastReceiver() {
     companion object {
         const val ACTION_PAUSE = "com.salisalvia.salviabrowxer.action.PAUSE_DOWNLOAD"
         const val ACTION_CANCEL = "com.salisalvia.salviabrowxer.action.CANCEL_DOWNLOAD"
+        const val ACTION_STOP_SAVE = "com.salisalvia.salviabrowxer.action.STOP_SAVE_DOWNLOAD"
         const val EXTRA_DOWNLOAD_ID = "download_id"
     }
 }

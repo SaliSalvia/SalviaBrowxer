@@ -48,6 +48,9 @@ class MediaSnifferEngine {
         private const val PRIORITY_HEIGHT_DIVISOR = 100
         private const val MAX_CONFIDENCE = 100
         private const val DEFAULT_AUTO_HLS_HEIGHT = 720
+        private const val SCORE_PLAYING_BONUS = 120
+        private const val WATCHED_MIN_SECONDS = 30.0
+        private const val SCORE_WATCHED_BONUS = 20
 
         // / Shared with [DirectDownloadRequestPolicy] so a hand-off is classified by exactly
         // / the same container list as network/DOM detection.
@@ -581,8 +584,8 @@ class MediaSnifferEngine {
             }
             if (height >= 720) score += 25
             if (isAudio) score -= 40
-            if (isPlaying) score += 120
-            if (playedSeconds >= 30.0) score += 20
+            if (isPlaying) score += SCORE_PLAYING_BONUS
+            if (playedSeconds >= WATCHED_MIN_SECONDS) score += SCORE_WATCHED_BONUS
             if (qualityList.isEmpty()) score = 0
 
             val platform = MediaPlatformDetector.detect(pageUrl, src)
@@ -646,76 +649,74 @@ class MediaSnifferEngine {
     ): List<DetectedMedia> {
         val map = LinkedHashMap<String, DetectedMedia>()
         existing.forEach { map[it.id] = it }
-
         val current = map[incoming.id]
-        if (current == null) {
-            map[incoming.id] = incoming
-        } else {
-            val mergedQualities =
-                (current.qualities + incoming.qualities)
-                    .distinctBy { "${it.url}|${it.audioUrl}" }
-                    .sortedByDescending { it.resolutionHeight }
-            val strongerEvidence =
-                if (
-                    evidenceStrength(incoming.detectionSource) > evidenceStrength(current.detectionSource)
-                ) {
-                    incoming
-                } else {
-                    current
-                }
-            val mergedCaptureStatus =
-                when {
-                    incoming.captureStatus == MediaCaptureStatus.DOWNLOADABLE && incoming.qualities.isNotEmpty() -> {
-                        MediaCaptureStatus.DOWNLOADABLE
-                    }
-
-                    current.captureStatus == MediaCaptureStatus.DOWNLOADABLE && current.qualities.isNotEmpty() -> {
-                        MediaCaptureStatus.DOWNLOADABLE
-                    }
-
-                    incoming.captureStatus == MediaCaptureStatus.LIVE_MEDIA_STREAM_REFERENCE_ONLY -> {
-                        MediaCaptureStatus.LIVE_MEDIA_STREAM_REFERENCE_ONLY
-                    }
-
-                    incoming.captureStatus == MediaCaptureStatus.BLOB_OR_MSE_REFERENCE_ONLY ||
-                        current.captureStatus == MediaCaptureStatus.BLOB_OR_MSE_REFERENCE_ONLY -> {
-                        MediaCaptureStatus.BLOB_OR_MSE_REFERENCE_ONLY
-                    }
-
-                    else -> {
-                        MediaCaptureStatus.DOWNLOADABLE
-                    }
-                }
-            map[incoming.id] =
-                current.copy(
-                    title = if (incoming.title.length > current.title.length) incoming.title else current.title,
-                    thumbnailUrl = current.thumbnailUrl.ifBlank { incoming.thumbnailUrl },
-                    durationSeconds = maxOf(current.durationSeconds, incoming.durationSeconds),
-                    width = maxOf(current.width, incoming.width),
-                    height = maxOf(current.height, incoming.height),
-                    domAreaPx = maxOf(current.domAreaPx, incoming.domAreaPx),
-                    isPlaying = current.isPlaying || incoming.isPlaying,
-                    playedSeconds = maxOf(current.playedSeconds, incoming.playedSeconds),
-                    isMuted = if (incoming.isPlaying) incoming.isMuted else current.isMuted,
-                    viewportIntersectionRatio = maxOf(
-                        current.viewportIntersectionRatio,
-                        incoming.viewportIntersectionRatio,
-                    ),
-                    viewportCenterOffsetPx =
-                        if (incoming.isPlaying) {
-                            incoming.viewportCenterOffsetPx
-                        } else {
-                            current.viewportCenterOffsetPx
-                        },
-                    priorityScore = maxOf(current.priorityScore, incoming.priorityScore),
-                    qualities = mergedQualities,
-                    detectionSource = strongerEvidence.detectionSource,
-                    captureStatus = mergedCaptureStatus,
-                    confidenceScore = maxOf(current.confidenceScore, incoming.confidenceScore),
-                    platformLabel = current.platformLabel.takeIf { it != "Web" } ?: incoming.platformLabel,
-                )
-        }
+        map[incoming.id] = if (current == null) incoming else mergeCandidate(current, incoming)
         return prioritizeMedia(map.values.toList())
+    }
+
+    private fun mergeCandidate(
+        current: DetectedMedia,
+        incoming: DetectedMedia,
+    ): DetectedMedia {
+        val strongerEvidence =
+            if (evidenceStrength(incoming.detectionSource) > evidenceStrength(current.detectionSource)) {
+                incoming
+            } else {
+                current
+            }
+        return current.copy(
+            title = if (incoming.title.length > current.title.length) incoming.title else current.title,
+            thumbnailUrl = current.thumbnailUrl.ifBlank { incoming.thumbnailUrl },
+            durationSeconds = maxOf(current.durationSeconds, incoming.durationSeconds),
+            width = maxOf(current.width, incoming.width),
+            height = maxOf(current.height, incoming.height),
+            domAreaPx = maxOf(current.domAreaPx, incoming.domAreaPx),
+            isPlaying = current.isPlaying || incoming.isPlaying,
+            playedSeconds = maxOf(current.playedSeconds, incoming.playedSeconds),
+            isMuted = if (incoming.isPlaying) incoming.isMuted else current.isMuted,
+            viewportIntersectionRatio =
+                maxOf(current.viewportIntersectionRatio, incoming.viewportIntersectionRatio),
+            viewportCenterOffsetPx =
+                if (incoming.isPlaying) {
+                    incoming.viewportCenterOffsetPx
+                } else {
+                    current.viewportCenterOffsetPx
+                },
+            priorityScore = maxOf(current.priorityScore, incoming.priorityScore),
+            qualities = mergedQualities(current, incoming),
+            detectionSource = strongerEvidence.detectionSource,
+            captureStatus = mergedCaptureStatus(current, incoming),
+            confidenceScore = maxOf(current.confidenceScore, incoming.confidenceScore),
+            platformLabel = current.platformLabel.takeIf { it != "Web" } ?: incoming.platformLabel,
+        )
+    }
+
+    private fun mergedQualities(
+        current: DetectedMedia,
+        incoming: DetectedMedia,
+    ): List<MediaQualityOption> =
+        (current.qualities + incoming.qualities)
+            .distinctBy { "${it.url}|${it.audioUrl}" }
+            .sortedByDescending { it.resolutionHeight }
+
+    private fun mergedCaptureStatus(
+        current: DetectedMedia,
+        incoming: DetectedMedia,
+    ): MediaCaptureStatus {
+        val incomingDownloadable =
+            incoming.captureStatus == MediaCaptureStatus.DOWNLOADABLE && incoming.qualities.isNotEmpty()
+        val currentDownloadable =
+            current.captureStatus == MediaCaptureStatus.DOWNLOADABLE && current.qualities.isNotEmpty()
+        val isLive = incoming.captureStatus == MediaCaptureStatus.LIVE_MEDIA_STREAM_REFERENCE_ONLY
+        val isBlob =
+            incoming.captureStatus == MediaCaptureStatus.BLOB_OR_MSE_REFERENCE_ONLY ||
+                current.captureStatus == MediaCaptureStatus.BLOB_OR_MSE_REFERENCE_ONLY
+        return when {
+            incomingDownloadable || currentDownloadable -> MediaCaptureStatus.DOWNLOADABLE
+            isLive -> MediaCaptureStatus.LIVE_MEDIA_STREAM_REFERENCE_ONLY
+            isBlob -> MediaCaptureStatus.BLOB_OR_MSE_REFERENCE_ONLY
+            else -> MediaCaptureStatus.DOWNLOADABLE
+        }
     }
 
     fun prioritizeMedia(items: List<DetectedMedia>): List<DetectedMedia> = MediaCandidateRanker.prioritize(items)

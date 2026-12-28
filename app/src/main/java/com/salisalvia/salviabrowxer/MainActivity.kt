@@ -543,6 +543,7 @@ fun SalviaBrowserApp(viewModel: BrowserViewModel) {
                                 downloads = downloads.filter { it.isIncognito == activeTab.isIncognito },
                                 onPause = { viewModel.pauseDownload(it) },
                                 onResume = { viewModel.resumeDownload(it) },
+                                onStopAndSave = { viewModel.stopAndSaveDownload(it) },
                                 onCancel = { viewModel.cancelDownload(it) },
                                 onDelete = { viewModel.deleteDownload(it) },
                                 onRename = { download, name -> viewModel.renameDownload(download, name) },
