@@ -992,7 +992,6 @@
     <ID>ReturnCount:WebViewConfigurator.kt$WebViewConfigurator$private fun cookieManagerFor( webView: WebView, isIncognito: Boolean, isolated: Boolean, ): CookieManager?</ID>
     <ID>ReturnCount:WebViewContainer.kt$&lt;no name provided&gt;$override fun shouldOverrideUrlLoading( view: WebView?, request: WebResourceRequest?, ): Boolean</ID>
     <ID>SpreadOperator:BrowserDatabase.kt$BrowserDatabase.Companion$(*ALL_MIGRATIONS)</ID>
-    <ID>SwallowedException:BackupManager.kt$BackupManager$e: Exception</ID>
     <ID>SwallowedException:WebViewVersionGate.kt$WebViewVersionGate$e: Exception</ID>
     <ID>ThrowsCount:BookmarkIo.kt$BookmarkIo.MiniJson.Reader$private fun readString(): String</ID>
     <ID>ThrowsCount:MediaDownloadManager.kt$MediaDownloadManager$private fun publishFile( fileName: String, mimeType: String, writer: (OutputStream) -&gt; Unit, ): PublishedFile</ID>
@@ -1002,7 +1001,6 @@
     <ID>ThrowsCount:MediaDownloadManager.kt$MediaDownloadManager$private suspend fun downloadSingleHlsPlaylistToFile( downloadId: Long, playlistUrl: String, targetFile: File, referer: String, userAgent: String, sessionCookieManager: CookieManager?, allowGlobalCookieFallback: Boolean, ): Long</ID>
     <ID>ThrowsCount:MediaDownloadManager.kt$MediaDownloadManager$private suspend fun downloadUrlToFile( url: String, file: File, referer: String, userAgent: String, sessionCookieManager: CookieManager?, allowGlobalCookieFallback: Boolean, onProgress: suspend (Long, Long, Long) -&gt; Unit, )</ID>
     <ID>ThrowsCount:MediaDownloadManager.kt$MediaDownloadManager$suspend fun keyBytesFor(key: ManifestSegmentPlanner.HlsKey): ByteArray</ID>
-    <ID>TooGenericExceptionCaught:BackupManager.kt$BackupManager$e: Exception</ID>
     <ID>TooGenericExceptionCaught:DownloadCoordinator.kt$DownloadCoordinator$error: Exception</ID>
     <ID>TooGenericExceptionCaught:MediaDownloadManager.kt$MediaDownloadManager$e: Exception</ID>
     <ID>TooGenericExceptionCaught:MediaDownloadManager.kt$MediaDownloadManager$e: Throwable</ID>
@@ -1025,7 +1023,6 @@
     <ID>TooManyFunctions:SalviaUi.kt$com.salisalvia.salviabrowxer.ui.components.SalviaUi.kt</ID>
     <ID>TooManyFunctions:UniversalPlayerConfigs.kt$UniversalPlayerConfigs</ID>
     <ID>TooManyFunctions:WebViewContainer.kt$WebViewUiCallbackBridge</ID>
-    <ID>UnusedParameter:BackupManager.kt$BackupManager$repository: BrowserRepository</ID>
     <ID>UnusedParameter:CosmicChrome.kt$showEmblemWatermark: Boolean = false</ID>
     <ID>UnusedParameter:PlatformMediaExtractors.kt$PlatformMediaExtractors$pageUrl: String = ""</ID>
     <ID>UnusedParameter:PlatformMediaExtractors.kt$PlatformMediaExtractors$videoId: String = ""</ID>

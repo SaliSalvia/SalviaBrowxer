@@ -5,16 +5,32 @@ import com.salisalvia.salviabrowxer.ui.MediaCaptureStatus
 import com.salisalvia.salviabrowxer.ui.MediaDetectionSource
 
 /**
- * Conservative, evidence-based ordering for media candidates.
+ * Evidence-based ordering for media candidates — InShot/XDownloader parity (v2).
  *
- * This is an additive ranking layer: it does not resolve URLs, download content,
- * or claim that blob:/MSE streams are capturable. Existing priorityScore and
- * media metadata remain the primary ranking evidence within each role.
+ * v1 ordered candidates by static evidence only (DOM area, duration, resolution, quality
+ * count). On real pages the largest static element is frequently a hero banner, an
+ * autoplay preview, or a related-video card, so the "main video" was regularly wrong.
+ * The reference engine (XDownloader 2.6.8, decompiled) instead anchors on what the user
+ * is actually watching: the playing element becomes the primary candidate the moment it
+ * starts, then viewport proximity breaks ties.
+ *
+ * Ordering (Role.order):
+ *  1. PLAYING      — a downloadable, non-audio element that is actively playing right now.
+ *                    Unmuted playing beats muted (autoplay preview) via the score, and
+ *                    watched-seconds plus viewport proximity break remaining ties.
+ *  2. MAIN        — the previous strong static evidence (structured metadata, verified
+ *                    platform extractor hit, multi-quality manifest, dominant DOM size).
+ *  3. SECONDARY / SUGGESTED / AUDIO / REFERENCE_ONLY / AD — unchanged v1 semantics.
+ *
+ * This remains an additive ranking layer: no URL resolution, no downloads, no claims that
+ * blob:/MSE references are capturable. Existing priorityScore and metadata still decide
+ * inside each role.
  */
 internal object MediaCandidateRanker {
     internal enum class Role(
         val order: Int,
     ) {
+        PLAYING(-1),
         MAIN(0),
         SECONDARY(1),
         SUGGESTED(2),
@@ -93,6 +109,9 @@ internal object MediaCandidateRanker {
     private fun classify(media: DetectedMedia): Role {
         if (looksLikeAd(media)) return Role.AD
         if (media.captureStatus != MediaCaptureStatus.DOWNLOADABLE) return Role.REFERENCE_ONLY
+        // The InShot rule: whatever the user is actively watching IS the main video.
+        // Muted autoplay previews still land here but score below unmuted players.
+        if (media.isPlaying && !media.isAudioOnly && media.isDownloadable) return Role.PLAYING
         if (media.isAudioOnly) return Role.AUDIO
         if (looksLikeSuggested(media)) return Role.SUGGESTED
 
@@ -144,6 +163,7 @@ internal object MediaCandidateRanker {
         }
     }
 
+    @Suppress("CyclomaticComplexMethod", "LongMethod", "MagicNumber")
     private fun calculateScore(media: DetectedMedia): Int {
         val domAreaBonus = (media.domAreaPx / 10_000L).coerceIn(0L, 30L).toInt()
         val durationBonus =
@@ -157,8 +177,44 @@ internal object MediaCandidateRanker {
         val resolutionBonus = (media.height / 120).coerceIn(0, 18)
         val qualityBonus = (media.qualities.size.coerceAtMost(6) - 1).coerceAtLeast(0) * 4
         val confidenceBonus = (media.confidenceScore.coerceIn(0, 100) / 10)
+
+        // --- Playback evidence (dominates every static signal, like the reference engine) ---
+        val playingBonus =
+            when {
+                media.isPlaying && !media.isMuted -> 120
+
+                media.isPlaying -> 70
+
+                // muted autoplay preview: still relevant, below real playback
+                else -> 0
+            }
+        val watchedBonus =
+            when {
+                media.playedSeconds >= 120.0 -> 30
+                media.playedSeconds >= 30.0 -> 22
+                media.playedSeconds >= 5.0 -> 12
+                media.playedSeconds > 0.0 -> 5
+                else -> 0
+            }
+        // --- Viewport evidence ---
+        val viewportBonus =
+            when {
+                media.viewportIntersectionRatio >= 0.75 -> 40
+                media.viewportIntersectionRatio >= 0.4 -> 26
+                media.viewportIntersectionRatio >= 0.15 -> 12
+                else -> 0
+            }
+        // A hero player sits near the viewport center; related cards sit at the edges.
+        val centerProximityBonus =
+            when {
+                media.viewportCenterOffsetPx in 0L..300L -> 14
+                media.viewportCenterOffsetPx in 301L..800L -> 6
+                else -> 0
+            }
+
         return media.priorityScore + domAreaBonus + durationBonus +
-            resolutionBonus + qualityBonus + confidenceBonus
+            resolutionBonus + qualityBonus + confidenceBonus +
+            playingBonus + watchedBonus + viewportBonus + centerProximityBonus
     }
 
     private fun looksLikeAd(media: DetectedMedia): Boolean {

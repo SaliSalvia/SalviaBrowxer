@@ -111,6 +111,7 @@ fun DownloadsSheet(
     downloads: List<DownloadEntity>,
     onPause: (DownloadEntity) -> Unit,
     onResume: (DownloadEntity) -> Unit,
+    onStopAndSave: (DownloadEntity) -> Unit,
     onCancel: (DownloadEntity) -> Unit,
     onDelete: (DownloadEntity) -> Unit,
     onRename: (DownloadEntity, String) -> Unit,
@@ -235,6 +236,15 @@ fun DownloadsSheet(
                                                     Icon(Icons.Default.Pause, contentDescription = s.pauseDesc, tint = ElectricCyan)
                                                 }
                                             }
+                                            if (dl.isLiveStream) {
+                                                IconButton(onClick = { onStopAndSave(dl) }) {
+                                                    Icon(
+                                                        Icons.Default.FileDownload,
+                                                        contentDescription = s.stopAndSaveDesc,
+                                                        tint = EmeraldShield,
+                                                    )
+                                                }
+                                            }
                                             IconButton(onClick = { onCancel(dl) }) {
                                                 Icon(Icons.Default.Cancel, contentDescription = s.cancelDownloadDesc, tint = RoseDanger)
                                             }
@@ -245,6 +255,15 @@ fun DownloadsSheet(
                                         Row {
                                             IconButton(onClick = { onResume(dl) }) {
                                                 Icon(Icons.Default.PlayArrow, contentDescription = s.resumeDesc, tint = EmeraldShield)
+                                            }
+                                            if (dl.isLiveStream) {
+                                                IconButton(onClick = { onStopAndSave(dl) }) {
+                                                    Icon(
+                                                        Icons.Default.FileDownload,
+                                                        contentDescription = s.stopAndSaveDesc,
+                                                        tint = EmeraldShield,
+                                                    )
+                                                }
                                             }
                                             IconButton(onClick = { onCancel(dl) }) {
                                                 Icon(Icons.Default.Cancel, contentDescription = s.cancelDownloadDesc, tint = RoseDanger)

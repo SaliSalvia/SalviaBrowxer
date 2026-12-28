@@ -48,6 +48,9 @@ class MediaSnifferEngine {
         private const val PRIORITY_HEIGHT_DIVISOR = 100
         private const val MAX_CONFIDENCE = 100
         private const val DEFAULT_AUTO_HLS_HEIGHT = 720
+        private const val SCORE_PLAYING_BONUS = 120
+        private const val WATCHED_MIN_SECONDS = 30.0
+        private const val SCORE_WATCHED_BONUS = 20
 
         // / Shared with [DirectDownloadRequestPolicy] so a hand-off is classified by exactly
         // / the same container list as network/DOM detection.
@@ -381,37 +384,9 @@ class MediaSnifferEngine {
                 } ?: return@withContext null
             // Expand platform master manifests into explicit per-resolution choices (with paired
             // audio for DASH), so platform pages offer the same quality picker as generic HLS/DASH.
-            // CDN manifests are fetched without page cookies.
             // Page cookies only travel to manifests on the page's own site; third-party CDN
             // manifests are fetched without cookies.
-            val manifestCookies = { manifestUrl: String ->
-                if (cookies.isNotBlank() && isSameSiteHost(pageHost, pageHostOf(manifestUrl))) cookies else ""
-            }
-            val expanded =
-                buildList {
-                    if (extraction.hlsManifestUrl.isNotBlank()) {
-                        addAll(
-                            parseHlsPlaylist(
-                                extraction.hlsManifestUrl,
-                                pageUrl,
-                                userAgent,
-                                manifestCookies(extraction.hlsManifestUrl),
-                                requestHeadersByOrigin,
-                            ),
-                        )
-                    }
-                    if (extraction.dashManifestUrl.isNotBlank()) {
-                        addAll(
-                            parseDashManifest(
-                                extraction.dashManifestUrl,
-                                pageUrl,
-                                userAgent,
-                                manifestCookies(extraction.dashManifestUrl),
-                                requestHeadersByOrigin,
-                            ),
-                        )
-                    }
-                }
+            val expanded = expandPlatformManifests(extraction, pageUrl, userAgent, cookies, requestHeadersByOrigin)
             val mergedQualities =
                 (expanded + extraction.qualities)
                     .distinctBy { it.url + "|" + it.manifestRepresentationId + "|" + it.label }
@@ -435,6 +410,43 @@ class MediaSnifferEngine {
                 qualities = mergedQualities,
             )
         }
+
+    private fun expandPlatformManifests(
+        extraction: PlatformMediaExtractors.PlatformExtraction,
+        pageUrl: String,
+        userAgent: String,
+        cookies: String,
+        requestHeadersByOrigin: Map<String, Map<String, String>>,
+    ): List<MediaQualityOption> {
+        val pageHost = pageHostOf(pageUrl)
+        val manifestCookies = { manifestUrl: String ->
+            if (cookies.isNotBlank() && isSameSiteHost(pageHost, pageHostOf(manifestUrl))) cookies else ""
+        }
+        return buildList {
+            if (extraction.hlsManifestUrl.isNotBlank()) {
+                addAll(
+                    parseHlsPlaylist(
+                        extraction.hlsManifestUrl,
+                        pageUrl,
+                        userAgent,
+                        manifestCookies(extraction.hlsManifestUrl),
+                        requestHeadersByOrigin,
+                    ),
+                )
+            }
+            if (extraction.dashManifestUrl.isNotBlank()) {
+                addAll(
+                    parseDashManifest(
+                        extraction.dashManifestUrl,
+                        pageUrl,
+                        userAgent,
+                        manifestCookies(extraction.dashManifestUrl),
+                        requestHeadersByOrigin,
+                    ),
+                )
+            }
+        }
+    }
 
     /** Reads a text body with a hard size cap so a hostile/huge response cannot exhaust memory. */
     private fun readBodyCapped(body: okhttp3.ResponseBody): String? {
@@ -498,6 +510,11 @@ class MediaSnifferEngine {
             val isVisible = obj.optBoolean("visible", false)
             val isAudio = obj.optBoolean("isAudio", false)
             val isAdClass = obj.optBoolean("isAdElement", false)
+            val isPlaying = obj.optBoolean("isPlaying", false)
+            val playedSeconds = obj.optDouble("playedSeconds", 0.0)
+            val isMuted = obj.optBoolean("isMuted", false)
+            val intersectionRatio = obj.optDouble("intersectionRatio", 0.0)
+            val viewportCenterOffset = obj.optLong("viewportCenterOffsetPx", 0L)
             val poster = obj.optString("poster", "")
             val titleHint = obj.optString("title", "").ifBlank { pageTitle }
             val declaredSource =
@@ -597,6 +614,8 @@ class MediaSnifferEngine {
             }
             if (height >= 720) score += 25
             if (isAudio) score -= 40
+            if (isPlaying) score += SCORE_PLAYING_BONUS
+            if (playedSeconds >= WATCHED_MIN_SECONDS) score += SCORE_WATCHED_BONUS
             if (qualityList.isEmpty()) score = 0
 
             val platform = MediaPlatformDetector.detect(pageUrl, src)
@@ -624,6 +643,11 @@ class MediaSnifferEngine {
                     height = height,
                     domAreaPx = domArea,
                     priorityScore = score,
+                    isPlaying = isPlaying,
+                    playedSeconds = playedSeconds,
+                    isMuted = isMuted,
+                    viewportIntersectionRatio = intersectionRatio,
+                    viewportCenterOffsetPx = viewportCenterOffset,
                     isAudioOnly = isAudio,
                     qualities = qualityList.distinctBy { it.url }.sortedByDescending { it.resolutionHeight },
                     detectionSource = detectionSource,
@@ -655,63 +679,74 @@ class MediaSnifferEngine {
     ): List<DetectedMedia> {
         val map = LinkedHashMap<String, DetectedMedia>()
         existing.forEach { map[it.id] = it }
-
         val current = map[incoming.id]
-        if (current == null) {
-            map[incoming.id] = incoming
-        } else {
-            val mergedQualities =
-                (current.qualities + incoming.qualities)
-                    .distinctBy { "${it.url}|${it.audioUrl}" }
-                    .sortedByDescending { it.resolutionHeight }
-            val strongerEvidence =
-                if (
-                    evidenceStrength(incoming.detectionSource) > evidenceStrength(current.detectionSource)
-                ) {
-                    incoming
-                } else {
-                    current
-                }
-            val mergedCaptureStatus =
-                when {
-                    incoming.captureStatus == MediaCaptureStatus.DOWNLOADABLE && incoming.qualities.isNotEmpty() -> {
-                        MediaCaptureStatus.DOWNLOADABLE
-                    }
-
-                    current.captureStatus == MediaCaptureStatus.DOWNLOADABLE && current.qualities.isNotEmpty() -> {
-                        MediaCaptureStatus.DOWNLOADABLE
-                    }
-
-                    incoming.captureStatus == MediaCaptureStatus.LIVE_MEDIA_STREAM_REFERENCE_ONLY -> {
-                        MediaCaptureStatus.LIVE_MEDIA_STREAM_REFERENCE_ONLY
-                    }
-
-                    incoming.captureStatus == MediaCaptureStatus.BLOB_OR_MSE_REFERENCE_ONLY ||
-                        current.captureStatus == MediaCaptureStatus.BLOB_OR_MSE_REFERENCE_ONLY -> {
-                        MediaCaptureStatus.BLOB_OR_MSE_REFERENCE_ONLY
-                    }
-
-                    else -> {
-                        MediaCaptureStatus.DOWNLOADABLE
-                    }
-                }
-            map[incoming.id] =
-                current.copy(
-                    title = if (incoming.title.length > current.title.length) incoming.title else current.title,
-                    thumbnailUrl = current.thumbnailUrl.ifBlank { incoming.thumbnailUrl },
-                    durationSeconds = maxOf(current.durationSeconds, incoming.durationSeconds),
-                    width = maxOf(current.width, incoming.width),
-                    height = maxOf(current.height, incoming.height),
-                    domAreaPx = maxOf(current.domAreaPx, incoming.domAreaPx),
-                    priorityScore = maxOf(current.priorityScore, incoming.priorityScore),
-                    qualities = mergedQualities,
-                    detectionSource = strongerEvidence.detectionSource,
-                    captureStatus = mergedCaptureStatus,
-                    confidenceScore = maxOf(current.confidenceScore, incoming.confidenceScore),
-                    platformLabel = current.platformLabel.takeIf { it != "Web" } ?: incoming.platformLabel,
-                )
-        }
+        map[incoming.id] = if (current == null) incoming else mergeCandidate(current, incoming)
         return prioritizeMedia(map.values.toList())
+    }
+
+    private fun mergeCandidate(
+        current: DetectedMedia,
+        incoming: DetectedMedia,
+    ): DetectedMedia {
+        val strongerEvidence =
+            if (evidenceStrength(incoming.detectionSource) > evidenceStrength(current.detectionSource)) {
+                incoming
+            } else {
+                current
+            }
+        return current.copy(
+            title = if (incoming.title.length > current.title.length) incoming.title else current.title,
+            thumbnailUrl = current.thumbnailUrl.ifBlank { incoming.thumbnailUrl },
+            durationSeconds = maxOf(current.durationSeconds, incoming.durationSeconds),
+            width = maxOf(current.width, incoming.width),
+            height = maxOf(current.height, incoming.height),
+            domAreaPx = maxOf(current.domAreaPx, incoming.domAreaPx),
+            isPlaying = current.isPlaying || incoming.isPlaying,
+            playedSeconds = maxOf(current.playedSeconds, incoming.playedSeconds),
+            isMuted = if (incoming.isPlaying) incoming.isMuted else current.isMuted,
+            viewportIntersectionRatio =
+                maxOf(current.viewportIntersectionRatio, incoming.viewportIntersectionRatio),
+            viewportCenterOffsetPx =
+                if (incoming.isPlaying) {
+                    incoming.viewportCenterOffsetPx
+                } else {
+                    current.viewportCenterOffsetPx
+                },
+            priorityScore = maxOf(current.priorityScore, incoming.priorityScore),
+            qualities = mergedQualities(current, incoming),
+            detectionSource = strongerEvidence.detectionSource,
+            captureStatus = mergedCaptureStatus(current, incoming),
+            confidenceScore = maxOf(current.confidenceScore, incoming.confidenceScore),
+            platformLabel = current.platformLabel.takeIf { it != "Web" } ?: incoming.platformLabel,
+        )
+    }
+
+    private fun mergedQualities(
+        current: DetectedMedia,
+        incoming: DetectedMedia,
+    ): List<MediaQualityOption> =
+        (current.qualities + incoming.qualities)
+            .distinctBy { "${it.url}|${it.audioUrl}" }
+            .sortedByDescending { it.resolutionHeight }
+
+    private fun mergedCaptureStatus(
+        current: DetectedMedia,
+        incoming: DetectedMedia,
+    ): MediaCaptureStatus {
+        val incomingDownloadable =
+            incoming.captureStatus == MediaCaptureStatus.DOWNLOADABLE && incoming.qualities.isNotEmpty()
+        val currentDownloadable =
+            current.captureStatus == MediaCaptureStatus.DOWNLOADABLE && current.qualities.isNotEmpty()
+        val isLive = incoming.captureStatus == MediaCaptureStatus.LIVE_MEDIA_STREAM_REFERENCE_ONLY
+        val isBlob =
+            incoming.captureStatus == MediaCaptureStatus.BLOB_OR_MSE_REFERENCE_ONLY ||
+                current.captureStatus == MediaCaptureStatus.BLOB_OR_MSE_REFERENCE_ONLY
+        return when {
+            incomingDownloadable || currentDownloadable -> MediaCaptureStatus.DOWNLOADABLE
+            isLive -> MediaCaptureStatus.LIVE_MEDIA_STREAM_REFERENCE_ONLY
+            isBlob -> MediaCaptureStatus.BLOB_OR_MSE_REFERENCE_ONLY
+            else -> MediaCaptureStatus.DOWNLOADABLE
+        }
     }
 
     fun prioritizeMedia(items: List<DetectedMedia>): List<DetectedMedia> = MediaCandidateRanker.prioritize(items)
@@ -924,7 +959,9 @@ class MediaSnifferEngine {
             // Parse finite DASH manifests with SegmentTemplate, SegmentTimeline, SegmentList,
             // and SegmentBase metadata. DRM/live manifests are rejected before the legacy path.
             val parsedDash = runCatching { DashManifestParser.parse(xml, mpdUrl) }.getOrNull()
-            if (parsedDash?.unsupported == "DRM") {
+            if (parsedDash?.unsupported != null) {
+                // DRM and LIVE (dynamic) MPDs are both unsupported downstream; offering them
+                // would queue a download that always fails. Drop them here instead.
                 return@runCatching emptyList()
             }
             if (parsedDash != null && parsedDash.unsupported == null) {
@@ -1499,194 +1536,5 @@ class MediaSnifferEngine {
         })();
         """.trimIndent()
 
-    fun domSnifferScript(): String =
-        """
-        (function() {
-            function scanMedia() {
-                try {
-                    if (document.hidden) return;
-                    const list = [];
-                    const adRegex = /(ad[-_]?break|preroll|midroll|vast|vmap|doubleclick|imasdk|sponsored|ad-showing)/i;
-                    const pageTitle = document.title || '';
-
-                    document.querySelectorAll('video, audio').forEach((el, elementIndex) => {
-                        const isAudio = el.tagName.toLowerCase() === 'audio';
-                        const rect = el.getBoundingClientRect();
-                        const area = Math.round(rect.width * rect.height);
-                        const visible = rect.width >= 120 && rect.height >= 90 && el.offsetParent !== null;
-                        const classText = (el.className || '') + ' ' + (el.id || '') + ' ' + ((el.parentElement && el.parentElement.className) || '');
-                        const isAdEl = adRegex.test(classText);
-
-                        const sources = [];
-                        const dataSrc = el.getAttribute('data-src') || el.getAttribute('data-mp4') || el.getAttribute('data-hls') || '';
-                        if (el.currentSrc) {
-                            sources.push({ url: el.currentSrc, height: el.videoHeight || 0, label: '' });
-                        }
-                        if (el.src && el.src !== el.currentSrc) {
-                            sources.push({ url: el.src, height: el.videoHeight || 0, label: '' });
-                        }
-                        if (dataSrc && dataSrc !== el.currentSrc && dataSrc !== el.src) {
-                            sources.push({ url: dataSrc, height: el.videoHeight || 0, label: '' });
-                        }
-                        el.querySelectorAll('source').forEach(s => {
-                            const sUrl = s.src || s.getAttribute('data-src') || '';
-                            if (sUrl) {
-                                const h = parseInt(s.getAttribute('res') || s.getAttribute('size') || '0', 10) || (el.videoHeight || 0);
-                                const lbl = s.getAttribute('label') || '';
-                                sources.push({ url: sUrl, height: h, label: lbl });
-                            }
-                        });
-
-                        const primary = (sources[0] && sources[0].url) || '';
-                        const isLive = el.duration === Infinity ||
-                            (typeof MediaStream !== 'undefined' && el.srcObject instanceof MediaStream);
-                        if (!primary && !isLive) return;
-                        const sourceReference = primary ||
-                            ('mediastream:' + window.location.origin + window.location.pathname +
-                                '/__salvia_media_element_' + elementIndex);
-
-                        list.push({
-                            src: sourceReference,
-                            sources: sources,
-                            source: 'HTML5_ELEMENT',
-                            isLive: isLive,
-                            duration: isFinite(el.duration) ? el.duration : 0,
-                            width: el.videoWidth || Math.round(rect.width),
-                            height: el.videoHeight || Math.round(rect.height),
-                            area: area,
-                            visible: visible,
-                            isAudio: isAudio,
-                            isAdElement: isAdEl,
-                            poster: el.poster || '',
-                            title: pageTitle
-                        });
-                    });
-
-                    // JSON-LD VideoObject extraction
-                    document.querySelectorAll('script[type="application/ld+json"]').forEach(sc => {
-                        try {
-                            const data = JSON.parse(sc.textContent || '{}');
-                            const items = Array.isArray(data) ? data : [data];
-                            items.forEach(item => {
-                                if (item && item['@type'] === 'VideoObject' && item.contentUrl) {
-                                    list.push({
-                                        src: item.contentUrl,
-                                        sources: [{ url: item.contentUrl, height: 720, label: 'VideoObject' }],
-                                        source: 'JSON_LD',
-                                        duration: 0,
-                                        width: 1280,
-                                        height: 720,
-                                        area: 220000,
-                                        visible: true,
-                                        isAudio: false,
-                                        isAdElement: false,
-                                        poster: item.thumbnailUrl || '',
-                                        title: item.name || pageTitle
-                                    });
-                                }
-                            });
-                        } catch(e) {}
-                    });
-
-                    // OpenGraph / Twitter video fallback
-                    const ogVideo = document.querySelector('meta[property="og:video"], meta[property="og:video:url"], meta[property="og:video:secure_url"], meta[name="twitter:player:stream"]');
-                    const ogImage = document.querySelector('meta[property="og:image"]');
-                    if (ogVideo && ogVideo.content && !list.some(i => i.src === ogVideo.content)) {
-                        list.push({
-                            src: ogVideo.content,
-                            sources: [{ url: ogVideo.content, height: 720, label: 'OG Video' }],
-                            source: 'OPEN_GRAPH',
-                            duration: 0,
-                            width: 1280,
-                            height: 720,
-                            area: 200000,
-                            visible: true,
-                            isAudio: false,
-                            isAdElement: false,
-                            poster: ogImage ? ogImage.content : '',
-                            title: pageTitle
-                        });
-                    }
-
-                    if (list.length > 0 && mediaBridge()) {
-                        mediaBridge().onMediaFound(JSON.stringify(list));
-                    }
-                    scanInlineSources(false);
-                } catch (err) {}
-            }
-
-            // Universal inline-source scan: the page's own HTML — including inline player
-            // configs (jwplayer/Video.js/Flowplayer) and hydration JSON (__NEXT_DATA__ and
-            // friends) — frequently carries the real media URLs even when no <video> element
-            // exposes them. Reported URLs flow through the same verified native probe as
-            // every other hooked URL (MIME check / manifest expansion), never straight into
-            // the download list.
-            window.__salviaInlineSeen = window.__salviaInlineSeen || {};
-            var inlineSeen = window.__salviaInlineSeen;
-            var lastInlineScan = 0;
-            function scanInlineSources(force) {
-                try {
-                    var now = Date.now();
-                    if (!force && now - lastInlineScan < 15000) return;
-                    lastInlineScan = now;
-                    if (!mediaBridge()) return;
-                    var html = '';
-                    try { html = document.documentElement.outerHTML || ''; } catch (e) { return; }
-                    if (!html || html.length < 24) return;
-                    if (html.length > 2500000) html = html.slice(0, 2500000);
-                    var re = /https?:\/\/[^\s"'<>]+?\.(?:m3u8|mpd|mp4|m4v|webm)(?:\?[^\s"'<>]+)?/gi;
-                    var matches = html.match(re);
-                    if (!matches || matches.length === 0) return;
-                    var reported = 0;
-                    var adRx = /(doubleclick|googlesyndication|imasdk|vast|vmap|preroll|midroll|bumper|adserver|ad-break|sponsored)/i;
-                    for (var i = 0; i < matches.length && reported < 8; i++) {
-                        var clean = matches[i].replace(/\\u002[fF]/g, '/').replace(/\\u0026/g, '&').replace(/\\\//g, '/');
-                        if (inlineSeen[clean] || adRx.test(clean)) continue;
-                        if (!/^https?:\/\//i.test(clean)) continue;
-                        inlineSeen[clean] = 1;
-                        try { mediaBridge().onHookedUrl(clean, document.title || ''); reported++; } catch (e) {}
-                    }
-                } catch (e) {}
-            }
-
-            window.__salviaScanMediaNow = scanMedia;
-            scanMedia();
-
-            if (window.__navaMediaSnifferInstalled) return;
-            window.__navaMediaSnifferInstalled = true;
-
-            document.addEventListener('play', scanMedia, true);
-            document.addEventListener('loadedmetadata', scanMedia, true);
-            document.addEventListener('play', function() { scanInlineSources(true); }, true);
-            if (window.MutationObserver && document.documentElement) {
-                var timer = null;
-                var mo = new MutationObserver(function(mutations) {
-                    for (var i = 0; i < mutations.length; i++) {
-                        if (mutations[i].addedNodes && mutations[i].addedNodes.length > 0) {
-                            clearTimeout(timer);
-                            timer = setTimeout(scanMedia, 500);
-                            break;
-                        }
-                    }
-                });
-                mo.observe(document.documentElement, { childList: true, subtree: true });
-            }
-            // Adaptive polling instead of a fixed forever-interval: rescans back off from 4.5s
-            // to 30s while nothing changes, reset on playback, and stop while the page is hidden
-            // or in the back/forward cache.
-            var idleDelay = 4500;
-            function scheduleScan() {
-                clearTimeout(window.__salviaScanTimer);
-                window.__salviaScanTimer = setTimeout(function() {
-                    scanMedia();
-                    idleDelay = Math.min(Math.round(idleDelay * 1.5), 30000);
-                    scheduleScan();
-                }, idleDelay);
-            }
-            document.addEventListener('play', function() { idleDelay = 4500; scheduleScan(); }, true);
-            window.addEventListener('pagehide', function() { clearTimeout(window.__salviaScanTimer); });
-            window.addEventListener('pageshow', function() { idleDelay = 4500; scheduleScan(); });
-            scheduleScan();
-        })();
-        """.trimIndent()
+    fun domSnifferScript(): String = DomSnifferScriptV2.script()
 }

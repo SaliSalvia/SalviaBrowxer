@@ -393,6 +393,9 @@ fun WebViewContainer(
                 filePickerLauncher.launch(arrayOf("*/*"))
             },
             onSslWarning = { url, handler ->
+                // A second error replaces the pending dialog; the superseded SslErrorHandler
+                // must be cancelled or that load suspends forever waiting for proceed()/cancel().
+                sslWarning?.handler?.cancel()
                 sslWarning = PendingSslWarning(url, handler)
             },
             onRequestHttpAuth = { pending ->
@@ -472,7 +475,11 @@ fun WebViewContainer(
                 } else if (!tab.isIncognito && geoPermissionsAvailable &&
                     sitePermissions.isGranted(origin, "GEOLOCATION")
                 ) {
-                    callback.invoke(origin, true, true)
+                    // retain=false: SitePermissionStore is the only persistence layer. The
+                    // WebView-internal cache would survive "clear browsing data" and silently
+                    // auto-grant future requests (including incognito) without re-entering
+                    // this secure-origin gate.
+                    callback.invoke(origin, true, false)
                 } else {
                     showPermissionPrompt(
                         PendingWebPermission(
@@ -483,7 +490,8 @@ fun WebViewContainer(
                             isGeolocation = true,
                             onGrant = {
                                 if (!tab.isIncognito) sitePermissions.rememberGrant(origin, listOf("GEOLOCATION"))
-                                callback.invoke(origin, true, true)
+                                // retain=false, see the remembered-grant branch above.
+                                callback.invoke(origin, true, false)
                             },
                             onDeny = { callback.invoke(origin, false, false) },
                         ),
@@ -598,9 +606,18 @@ fun WebViewContainer(
                         val savedBundle = viewModel.consumeSavedTabState(tab.id)
                         viewModel.registerWebView(tab.id, created)
                         val restored = savedBundle != null && created.restoreState(savedBundle) != null
-                        if (!restored && tab.url.isNotBlank()) {
+                        // After a renderer crash the tab shows the crash page and the user
+                        // decides when to retry; auto-reloading tab.url here would clear it on
+                        // onPageStarted and could loop forever on a page that kills the renderer.
+                        if (!restored && tab.url.isNotBlank() && tab.loadError?.isRendererCrash != true) {
                             viewModel.loadUrlWithPrivacy(created, tab.url)
                         }
+                        // A find-in-page session survives WebView recreation (rotation,
+                        // hibernation); re-apply the persisted query so highlights do not
+                        // silently vanish until the user retypes.
+                        viewModel.findInPageQuery.value
+                            .takeIf { it.isNotBlank() }
+                            ?.let { query -> created.findAllAsync(query) }
                     }
 
                 // Keep only the active tab's WebView attached to the FrameLayout
@@ -1026,20 +1043,32 @@ private fun createConfiguredWebView(
 
                 WebView.HitTestResult.IMAGE_TYPE, WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE -> {
                     val image = hit.extra?.takeIf { it.startsWith("http://") || it.startsWith("https://") }
-                    val link =
-                        if (hit.type == WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE) {
-                            runCatching {
-                                val message = Handler(Looper.getMainLooper()).obtainMessage()
-                                requestFocusNodeHref(message)
-                                message.data.getString("url")
-                            }.getOrNull()?.takeIf { it.startsWith("http://") || it.startsWith("https://") }
+                    if (hit.type != WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE) {
+                        if (image == null) {
+                            false
                         } else {
-                            null
+                            uiBridge.onPageContextMenu(PageContextTarget(linkUrl = null, imageUrl = image))
+                            true
                         }
-                    if (image == null && link == null) {
-                        false
                     } else {
-                        uiBridge.onPageContextMenu(PageContextTarget(linkUrl = link, imageUrl = image))
+                        // requestFocusNodeHref is asynchronous: the href only lands in the
+                        // message after the WebView dispatches it, so reading message.data
+                        // synchronously (the old code) always returned null and image-anchor
+                        // long presses never offered "open link".
+                        val hrefHandler =
+                            Handler(Looper.getMainLooper()) { msg ->
+                                val href =
+                                    msg.data
+                                        .getString("url")
+                                        ?.takeIf { it.startsWith("http://") || it.startsWith("https://") }
+                                if (image == null && href == null) {
+                                    false
+                                } else {
+                                    uiBridge.onPageContextMenu(PageContextTarget(linkUrl = href, imageUrl = image))
+                                    true
+                                }
+                            }
+                        requestFocusNodeHref(Message.obtain(hrefHandler))
                         true
                     }
                 }

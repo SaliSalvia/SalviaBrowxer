@@ -171,6 +171,12 @@ interface DownloadDao {
         supportsResume: Boolean = false,
     )
 
+    @Query("UPDATE downloads SET isLiveStream = :isLive WHERE id = :id")
+    suspend fun updateLiveStream(
+        id: Long,
+        isLive: Boolean,
+    )
+
     @Query("UPDATE downloads SET systemDownloadId = :sysId WHERE id = :id")
     suspend fun setSystemDownloadId(
         id: Long,
