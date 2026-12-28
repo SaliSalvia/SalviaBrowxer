@@ -1098,8 +1098,11 @@ private fun createConfiguredWebView(
                     titleHint: String?,
                 ) {
                     if (!BridgeGuard.isAcceptableUrl(url)) return
+                    // isAcceptableUrl rejects null, but Kotlin cannot smart-cast through a
+                    // custom predicate; bind once so a future guard change cannot NPE here.
+                    val acceptedUrl = url ?: return
                     if (!viewModel.allowBridgeCall(tabId, "hook")) return
-                    viewModel.onHookedMediaUrl(tabId, url!!.trim(), BridgeGuard.clip(titleHint, BridgeGuard.MAX_TITLE_CHARS))
+                    viewModel.onHookedMediaUrl(tabId, acceptedUrl.trim(), BridgeGuard.clip(titleHint, BridgeGuard.MAX_TITLE_CHARS))
                 }
 
                 @JavascriptInterface
@@ -1109,10 +1112,11 @@ private fun createConfiguredWebView(
                     contentType: String?,
                 ) {
                     if (!BridgeGuard.isAcceptableUrl(url)) return
+                    val acceptedUrl = url ?: return
                     if (!viewModel.allowBridgeCall(tabId, "hook")) return
                     viewModel.onHookedResource(
                         tabId,
-                        url!!.trim(),
+                        acceptedUrl.trim(),
                         BridgeGuard.clip(titleHint, BridgeGuard.MAX_TITLE_CHARS),
                         BridgeGuard.clip(contentType, 256),
                     )
