@@ -448,22 +448,26 @@ class MediaDownloadManager(
             // silently stitching old and new bytes into one corrupt file.
             val resumeValidator = rangeProbe.validator
             val partCount = if (supportsRanges) DownloadFilePolicy.partCountFor(totalBytes) else 1
+            val spec =
+                TransferSpec(
+                    downloadId = downloadId,
+                    fileName = fileName,
+                    url = url,
+                    referer = referer,
+                    userAgent = userAgent,
+                    mimeType = mimeType,
+                    sessionCookieManager = sessionCookieManager,
+                    allowGlobalCookieFallback = allowGlobalCookieFallback,
+                )
 
             if (supportsRanges && partCount > 1) {
                 val completed =
                     runCatching {
                         downloadInParallelParts(
-                            downloadId = downloadId,
-                            fileName = fileName,
-                            url = url,
+                            spec = spec,
                             totalBytes = totalBytes,
                             partCount = partCount,
                             tempDir = tempDir,
-                            referer = referer,
-                            userAgent = userAgent,
-                            mimeType = mimeType,
-                            sessionCookieManager = sessionCookieManager,
-                            allowGlobalCookieFallback = allowGlobalCookieFallback,
                             resumeValidator = resumeValidator,
                         )
                         true
@@ -482,17 +486,10 @@ class MediaDownloadManager(
             }
 
             downloadSingleStream(
-                downloadId = downloadId,
-                fileName = fileName,
-                url = url,
+                spec = spec,
                 knownTotalBytes = totalBytes,
                 rangesUsable = supportsRanges,
                 tempDir = tempDir,
-                referer = referer,
-                userAgent = userAgent,
-                mimeType = mimeType,
-                sessionCookieManager = sessionCookieManager,
-                allowGlobalCookieFallback = allowGlobalCookieFallback,
                 resumeValidator = resumeValidator,
             )
         } catch (_: CancellationException) {
@@ -515,41 +512,143 @@ class MediaDownloadManager(
         }
     }
 
-    private suspend fun downloadInParallelParts(
-        downloadId: Long,
-        fileName: String,
-        url: String,
-        totalBytes: Long,
-        partCount: Int,
+    /** Immutable request context shared by the direct-transfer helpers. */
+    private data class TransferSpec(
+        val downloadId: Long,
+        val fileName: String,
+        val url: String,
+        val referer: String,
+        val userAgent: String,
+        val mimeType: String,
+        val sessionCookieManager: CookieManager?,
+        val allowGlobalCookieFallback: Boolean,
+    )
+
+    /** One byte-range part of a parallel transfer. */
+    private data class RangePart(
+        val range: LongRange,
+        val partFile: File,
+        val totalBytes: Long,
+    )
+
+    /**
+     * Reusable staged parts are only valid while the remote resource is byte-identical to the
+     * one that produced them. A changed ETag/Last-Modified (or a server that now sends none
+     * where one was recorded) clears the staged data instead of corrupting the output.
+     */
+    private fun discardStalePartsIfNeeded(
         tempDir: File,
-        referer: String,
-        userAgent: String,
-        mimeType: String,
-        sessionCookieManager: CookieManager?,
-        allowGlobalCookieFallback: Boolean,
+        layout: String,
         resumeValidator: String?,
     ) {
-        val layout = DownloadFilePolicy.layoutMarker(totalBytes, partCount)
         val marker = File(tempDir, "layout.txt")
         val markerMatches = marker.exists() && runCatching { marker.readText() }.getOrNull() == layout
-        // Staged parts are only reusable while the remote resource is byte-identical to the
-        // one that produced them. A changed ETag/Last-Modified (or a server that now sends
-        // none where one was recorded) discards them instead of corrupting the output.
         val validatorFile = File(tempDir, "etag.txt")
         val storedValidator =
             runCatching { if (validatorFile.exists()) validatorFile.readText() else null }.getOrNull()
-        val validatorMatches = storedValidator == (resumeValidator ?: "")
-        if (!markerMatches || !validatorMatches) {
-            // Never append to part files produced by a different split (older versions used
-            // a fixed 4-part layout) — that would silently corrupt the output.
-            tempDir
-                .listFiles()
-                ?.filter { it.name.startsWith("part_") || it.name == "single.bin" }
-                ?.forEach { it.delete() }
-            marker.writeText(layout)
-            runCatching { validatorFile.writeText(resumeValidator ?: "") }
-        }
+        if (markerMatches && storedValidator == (resumeValidator ?: "")) return
+        // Never append to part files produced by a different split (older versions used a
+        // fixed 4-part layout) — that would silently corrupt the output.
+        tempDir
+            .listFiles()
+            ?.filter { it.name.startsWith("part_") || it.name == "single.bin" }
+            ?.forEach { it.delete() }
+        marker.writeText(layout)
+        runCatching { validatorFile.writeText(resumeValidator ?: "") }
+    }
 
+    private fun parallelRangeRequest(
+        spec: TransferSpec,
+        requestStart: Long,
+        part: RangePart,
+        existingBytes: Long,
+        resumeValidator: String?,
+    ): Request =
+        Request
+            .Builder()
+            .url(spec.url)
+            .header("User-Agent", spec.userAgent)
+            .header("Range", "bytes=$requestStart-${part.range.last}")
+            .apply {
+                if (spec.referer.isNotBlank()) header("Referer", spec.referer)
+                // If-Range: a server whose resource changed answers 200 instead of 206,
+                // which the validation below treats as non-retryable — the parts are
+                // wiped and the download restarts instead of mixing byte versions.
+                if (existingBytes > 0L && !resumeValidator.isNullOrBlank()) {
+                    header("If-Range", resumeValidator)
+                }
+            }.build()
+
+    /** Returns the exception describing an unusable range response, or null when it is valid. */
+    private suspend fun rangeResponseError(
+        response: okhttp3.Response,
+        requestStart: Long,
+        part: RangePart,
+        existingBytes: Long,
+        reporter: ProgressReporter,
+    ): IOException? {
+        val rangeMatch =
+            if (response.code == 206) {
+                RangeResponseParser.parse(response.header("Content-Range"))
+            } else {
+                null
+            }
+        return when {
+            response.code != 206 && existingBytes > 0L && DownloadFilePolicy.isGoneResumeError(response.code) -> {
+                // Signed URL for the half-downloaded part expired: start this part over.
+                reporter.add(-existingBytes)
+                part.partFile.delete()
+                IOException("Partial range part expired (HTTP ${response.code}); restarting")
+            }
+
+            response.code != 206 && response.isSuccessful -> {
+                NonRetryableDownloadException("Range request was not honored (HTTP ${response.code})")
+            }
+
+            response.code != 206 -> {
+                HttpStatusException(response.code)
+            }
+
+            rangeMatch == null -> {
+                NonRetryableDownloadException("Missing or invalid Content-Range")
+            }
+
+            rangeMatch.start != requestStart ||
+                rangeMatch.end != part.range.last ||
+                rangeMatch.totalBytes != part.totalBytes -> {
+                NonRetryableDownloadException("Unexpected Content-Range")
+            }
+
+            else -> {
+                null
+            }
+        }
+    }
+
+    private suspend fun writeRangeBody(
+        response: okhttp3.Response,
+        part: RangePart,
+        existingBytes: Long,
+        reporter: ProgressReporter,
+    ) {
+        val input = response.body?.byteStream() ?: throw IOException("Empty range response body")
+        FileOutputStream(part.partFile, existingBytes > 0L).use { output ->
+            input.use { stream -> copyWithProgress(stream, output, reporter) }
+        }
+    }
+
+    private suspend fun downloadInParallelParts(
+        spec: TransferSpec,
+        totalBytes: Long,
+        partCount: Int,
+        tempDir: File,
+        resumeValidator: String?,
+    ) {
+        discardStalePartsIfNeeded(
+            tempDir = tempDir,
+            layout = DownloadFilePolicy.layoutMarker(totalBytes, partCount),
+            resumeValidator = resumeValidator,
+        )
         val ranges = DownloadFilePolicy.partRanges(totalBytes, partCount)
         val partFiles = ranges.indices.map { index -> File(tempDir, "part_$index.bin") }
         partFiles.forEachIndexed { index, part ->
@@ -559,23 +658,13 @@ class MediaDownloadManager(
         val staged = partFiles.sumOf { if (it.exists()) it.length() else 0L }
         ensureStorageFor(totalBytes, staged)
 
-        val reporter = ProgressReporter(downloadId, staged, totalBytes, supportsResume = true)
+        val reporter = ProgressReporter(spec.downloadId, staged, totalBytes, supportsResume = true)
+        val parts = ranges.mapIndexed { index, range -> RangePart(range, partFiles[index], totalBytes) }
         coroutineScope {
-            ranges
-                .mapIndexed { index, range ->
+            parts
+                .map { part ->
                     async(Dispatchers.IO) {
-                        downloadRangePart(
-                            url = url,
-                            range = range,
-                            partFile = partFiles[index],
-                            totalBytes = totalBytes,
-                            referer = referer,
-                            userAgent = userAgent,
-                            sessionCookieManager = sessionCookieManager,
-                            allowGlobalCookieFallback = allowGlobalCookieFallback,
-                            reporter = reporter,
-                            resumeValidator = resumeValidator,
-                        )
+                        downloadRangePart(spec, part, reporter, resumeValidator)
                     }
                 }.awaitAll()
         }
@@ -584,9 +673,17 @@ class MediaDownloadManager(
         if (assembledBytes != totalBytes) {
             throw IOException("Incomplete download: $assembledBytes of $totalBytes bytes")
         }
+        publishCompletedParts(spec, tempDir, partFiles, totalBytes)
+    }
 
+    private suspend fun publishCompletedParts(
+        spec: TransferSpec,
+        tempDir: File,
+        partFiles: List<File>,
+        totalBytes: Long,
+    ) {
         val published =
-            publishFile(fileName, mimeType) { output ->
+            publishFile(spec.fileName, spec.mimeType) { output ->
                 val buffer = ByteArray(64 * 1024)
                 partFiles.forEach { part ->
                     FileInputStream(part).use { input ->
@@ -599,77 +696,37 @@ class MediaDownloadManager(
                 }
             }
         tempDir.deleteRecursively()
-        completeDownload(downloadId, fileName, published, totalBytes, supportsResume = true)
+        completeDownload(spec.downloadId, spec.fileName, published, totalBytes, supportsResume = true)
     }
 
     private suspend fun downloadRangePart(
-        url: String,
-        range: LongRange,
-        partFile: File,
-        totalBytes: Long,
-        referer: String,
-        userAgent: String,
-        sessionCookieManager: CookieManager?,
-        allowGlobalCookieFallback: Boolean,
+        spec: TransferSpec,
+        part: RangePart,
         reporter: ProgressReporter,
         resumeValidator: String?,
     ) {
-        val expectedPartLength = range.last - range.first + 1L
+        val expectedPartLength = part.range.last - part.range.first + 1L
         withRetries {
-            var existingBytes = if (partFile.exists()) partFile.length() else 0L
+            var existingBytes = if (part.partFile.exists()) part.partFile.length() else 0L
             if (existingBytes > expectedPartLength) {
                 reporter.add(-existingBytes)
-                partFile.delete()
+                part.partFile.delete()
                 existingBytes = 0L
             }
             if (existingBytes == expectedPartLength) return@withRetries
 
-            val requestStart = range.first + existingBytes
-            val request =
-                Request
-                    .Builder()
-                    .url(url)
-                    .header("User-Agent", userAgent)
-                    .header("Range", "bytes=$requestStart-${range.last}")
-                    .apply {
-                        if (referer.isNotBlank()) header("Referer", referer)
-                        // If-Range: a server whose resource changed answers 200 instead of 206,
-                        // which the code != 206 path treats as non-retryable — the parts are
-                        // wiped and the download restarts instead of mixing byte versions.
-                        if (existingBytes > 0L && !resumeValidator.isNullOrBlank()) {
-                            header("If-Range", resumeValidator)
-                        }
-                    }.build()
-
-            executeWithProfileCookies(request, sessionCookieManager, allowGlobalCookieFallback).use { response ->
-                if (response.code != 206) {
-                    if (existingBytes > 0L && DownloadFilePolicy.isGoneResumeError(response.code)) {
-                        // Signed URL for the half-downloaded part expired: start this part over.
-                        reporter.add(-existingBytes)
-                        partFile.delete()
-                        throw IOException("Partial range part expired (HTTP ${response.code}); restarting")
-                    }
-                    if (response.isSuccessful) {
-                        throw NonRetryableDownloadException("Range request was not honored (HTTP ${response.code})")
-                    }
-                    throw HttpStatusException(response.code)
-                }
-                val rangeMatch =
-                    RangeResponseParser.parse(response.header("Content-Range"))
-                        ?: throw NonRetryableDownloadException("Missing or invalid Content-Range")
-                if (rangeMatch.start != requestStart ||
-                    rangeMatch.end != range.last ||
-                    rangeMatch.totalBytes != totalBytes
-                ) {
-                    throw NonRetryableDownloadException("Unexpected Content-Range")
-                }
-                val input = response.body?.byteStream() ?: throw IOException("Empty range response body")
-                FileOutputStream(partFile, existingBytes > 0L).use { output ->
-                    input.use { stream -> copyWithProgress(stream, output, reporter) }
-                }
+            val requestStart = part.range.first + existingBytes
+            val request = parallelRangeRequest(spec, requestStart, part, existingBytes, resumeValidator)
+            executeWithProfileCookies(
+                request,
+                spec.sessionCookieManager,
+                spec.allowGlobalCookieFallback,
+            ).use { response ->
+                rangeResponseError(response, requestStart, part, existingBytes, reporter)?.let { throw it }
+                writeRangeBody(response, part, existingBytes, reporter)
             }
-            if (partFile.length() != expectedPartLength) {
-                throw IOException("Incomplete range part: ${partFile.length()} of $expectedPartLength bytes")
+            if (part.partFile.length() != expectedPartLength) {
+                throw IOException("Incomplete range part: ${part.partFile.length()} of $expectedPartLength bytes")
             }
         }
     }
@@ -680,17 +737,10 @@ class MediaDownloadManager(
      */
     @Suppress("LongMethod", "CyclomaticComplexMethod", "ThrowsCount")
     private suspend fun downloadSingleStream(
-        downloadId: Long,
-        fileName: String,
-        url: String,
+        spec: TransferSpec,
         knownTotalBytes: Long,
         rangesUsable: Boolean,
         tempDir: File,
-        referer: String,
-        userAgent: String,
-        mimeType: String,
-        sessionCookieManager: CookieManager?,
-        allowGlobalCookieFallback: Boolean,
         resumeValidator: String?,
     ) {
         val singleFile = File(tempDir, "single.bin")
@@ -707,7 +757,7 @@ class MediaDownloadManager(
         val staged = if (singleFile.exists()) singleFile.length() else 0L
         ensureStorageFor(knownTotalBytes, staged)
 
-        val reporter = ProgressReporter(downloadId, staged, knownTotalBytes, supportsResume = rangesUsable)
+        val reporter = ProgressReporter(spec.downloadId, staged, knownTotalBytes, supportsResume = rangesUsable)
         var expectedTotal = knownTotalBytes
         withRetries {
             val existingBytes = if (rangesUsable && singleFile.exists()) singleFile.length() else 0L
@@ -718,10 +768,10 @@ class MediaDownloadManager(
             val request =
                 Request
                     .Builder()
-                    .url(url)
-                    .header("User-Agent", userAgent)
+                    .url(spec.url)
+                    .header("User-Agent", spec.userAgent)
                     .apply {
-                        if (referer.isNotBlank()) header("Referer", referer)
+                        if (spec.referer.isNotBlank()) header("Referer", spec.referer)
                         if (existingBytes > 0L) {
                             header("Range", "bytes=$existingBytes-")
                             // A changed resource answers 200 instead of 206; the append check
@@ -731,7 +781,11 @@ class MediaDownloadManager(
                     }.build()
 
             expectedTotal =
-                executeWithProfileCookies(request, sessionCookieManager, allowGlobalCookieFallback).use { response ->
+                executeWithProfileCookies(
+                    request,
+                    spec.sessionCookieManager,
+                    spec.allowGlobalCookieFallback,
+                ).use { response ->
                     writeSingleStreamResponse(
                         response = response,
                         singleFile = singleFile,
@@ -746,12 +800,12 @@ class MediaDownloadManager(
         }
 
         val published =
-            publishFile(fileName, mimeType) { output ->
+            publishFile(spec.fileName, spec.mimeType) { output ->
                 FileInputStream(singleFile).use { input -> input.copyTo(output, 64 * 1024) }
             }
         val completedBytes = singleFile.length()
         tempDir.deleteRecursively()
-        completeDownload(downloadId, fileName, published, completedBytes, supportsResume = rangesUsable)
+        completeDownload(spec.downloadId, spec.fileName, published, completedBytes, supportsResume = rangesUsable)
     }
 
     /**

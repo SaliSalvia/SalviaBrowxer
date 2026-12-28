@@ -23,7 +23,7 @@ import kotlinx.coroutines.launch
         TabSessionEntity::class,
         RecentlyClosedTabEntity::class,
     ],
-    version = 9,
+    version = DATABASE_VERSION_9,
     exportSchema = true,
 )
 abstract class BrowserDatabase : RoomDatabase() {
@@ -43,7 +43,7 @@ abstract class BrowserDatabase : RoomDatabase() {
 
     companion object {
         internal val MIGRATION_8_9 =
-            object : Migration(8, 9) {
+            object : Migration(DATABASE_VERSION_8, DATABASE_VERSION_9) {
                 override fun migrate(db: SupportSQLiteDatabase) {
                     // v9 adds the lookup indices declared on BookmarkEntity/HistoryEntity:
                     // url/parentId for the bookmark dedupe, star toggle and folder views, and
@@ -230,3 +230,6 @@ abstract class BrowserDatabase : RoomDatabase() {
             )
     }
 }
+
+private const val DATABASE_VERSION_8 = 8
+private const val DATABASE_VERSION_9 = 9

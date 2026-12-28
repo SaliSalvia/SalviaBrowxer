@@ -10,6 +10,9 @@ import java.nio.ByteBuffer
  * ISO spec is `firstOffset` bytes after the end of the sidx box itself.
  */
 object SidxParser {
+    private const val SIDX_MIN_HEADER_BYTES = 40
+    private const val SIDX_ENTRY_BYTES = 12
+
     data class SidxEntry(
         val offset: Long,
         val size: Long,
@@ -33,7 +36,7 @@ object SidxParser {
         // Minimum header is 32 bytes (version 0) / 40 bytes (version 1); each referenced
         // subsegment adds 12 more. The old 32-byte guard let a truncated v1 header through
         // and threw a runtime BufferUnderflowException instead of returning null.
-        if (bytes.size < 40) return null
+        if (bytes.size < SIDX_MIN_HEADER_BYTES) return null
         val buf = ByteBuffer.wrap(bytes)
         val boxSize = buf.int.toLong() and 0xFFFFFFFFL
         val type = ByteArray(4).also { buf.get(it) }
@@ -60,7 +63,7 @@ object SidxParser {
         buf.short // reserved
         val referenceCount = buf.short.toInt() and 0xFFFF
         if (referenceCount <= 0 || referenceCount > 100_000) return null
-        if (buf.remaining() / 12L < referenceCount) return null
+        if (buf.remaining() / SIDX_ENTRY_BYTES < referenceCount) return null
 
         val entries = ArrayList<SidxEntry>(referenceCount)
         var cursor = 0L
