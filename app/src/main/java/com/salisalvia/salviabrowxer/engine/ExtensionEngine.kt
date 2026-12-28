@@ -268,7 +268,7 @@ object ExtensionEngine {
                                         JSON.stringify(parsed, null, 2).replace(/</g, '&lt;') + '</pre>';
                                 }
                             }
-                        } catch (e) {}
+                        } catch (e) { console.error('[Salvia JSON Formatter]', e && e.message); }
                     })();
                     """.trimIndent(),
                 isInstalled = true,

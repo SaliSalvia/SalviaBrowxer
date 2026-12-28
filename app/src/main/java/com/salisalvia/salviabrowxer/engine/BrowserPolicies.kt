@@ -174,7 +174,7 @@ object BrowserScripts {
                 window.__salviaPrivacySignals = true;
                 Object.defineProperty(Navigator.prototype, 'globalPrivacyControl', { get: function() { return true; }, configurable: true });
                 Object.defineProperty(Navigator.prototype, 'doNotTrack', { get: function() { return '1'; }, configurable: true });
-            } catch (e) {}
+            } catch (e) { console.error('[Salvia PrivacySignals]', e && e.message); }
         })();
         """.trimIndent()
 
@@ -232,7 +232,7 @@ object BrowserScripts {
                         '<body dir="' + dir + '"><main><h1>' + safeTitle + '</h1>' + clone.innerHTML + '</main></body>';
                     window.scrollTo(0, 0);
                     return 'reader';
-                } catch (e) { return 'unavailable'; }
+                } catch (e) { console.error('[Salvia ReaderMode]', e && e.message); return 'unavailable'; }
             })();
             """.trimIndent()
     }
