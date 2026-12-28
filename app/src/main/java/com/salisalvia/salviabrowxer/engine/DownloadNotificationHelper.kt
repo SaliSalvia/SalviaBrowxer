@@ -106,7 +106,8 @@ object DownloadNotificationHelper {
         context: Context,
         downloadId: Long,
         fileName: String,
-    ): Notification = build(context, NotificationState(downloadId, fileName, 0L, -1L, false))
+        isLiveStream: Boolean = false,
+    ): Notification = build(context, NotificationState(downloadId, fileName, 0L, -1L, isLiveStream))
 
     fun build(
         context: Context,
