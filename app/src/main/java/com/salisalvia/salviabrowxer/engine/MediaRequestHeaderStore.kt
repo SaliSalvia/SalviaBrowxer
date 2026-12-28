@@ -111,7 +111,13 @@ class MediaRequestHeaderStore(
                 entries
                     .groupBy { it.origin }
                     .mapValues { (origin, values) ->
-                        MediaRequestHeaderPolicy.sanitize(values.maxByOrNull { it.capturedAt }!!.headers, origin)
+                        // groupBy never yields an empty group, but maxByOrNull returns
+                        // nullable: degrade to no headers instead of an NPE if that invariant
+                        // is ever broken by a future change.
+                        MediaRequestHeaderPolicy.sanitize(
+                            values.maxByOrNull { it.capturedAt }?.headers ?: emptyMap(),
+                            origin,
+                        )
                     }
             val selectedHeaders =
                 MediaRequestHeaderPolicy.sanitize(
