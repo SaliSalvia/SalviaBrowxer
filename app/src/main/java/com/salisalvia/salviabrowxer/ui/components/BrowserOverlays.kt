@@ -1,5 +1,6 @@
 package com.salisalvia.salviabrowxer.ui.components
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -22,15 +23,24 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.salisalvia.salviabrowxer.R
 import com.salisalvia.salviabrowxer.ui.PageLoadError
 import com.salisalvia.salviabrowxer.ui.i18n.LocalAppStrings
+import com.salisalvia.salviabrowxer.ui.theme.JetBrainsMonoFontFamily
 import com.salisalvia.salviabrowxer.ui.theme.SalviaTokens
 
 /** Browser-owned error page for failed main-frame loads and renderer crashes. */
@@ -45,41 +55,47 @@ fun BrowserErrorPage(
         modifier =
             modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
+                .background(MaterialTheme.colorScheme.background.copy(alpha = 0.88f))
                 .padding(32.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box(
-            modifier =
-                Modifier
-                    .size(76.dp)
-                    .clip(SalviaTokens.Shapes.Card)
-                    .background(MaterialTheme.colorScheme.error.copy(alpha = 0.12f))
-                    .border(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.24f), SalviaTokens.Shapes.Card),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = if (error.isRendererCrash) Icons.Default.ErrorOutline else Icons.Default.CloudOff,
+        Box(modifier = Modifier.size(124.dp), contentAlignment = Alignment.Center) {
+            Image(
+                painter = painterResource(id = R.drawable.salvia_prism_rings_alpha),
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.error,
-                modifier = Modifier.size(34.dp),
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxSize().alpha(0.55f),
             )
+            Box(
+                modifier =
+                    Modifier
+                        .size(72.dp)
+                        .clip(SalviaTokens.Shapes.Card)
+                        .background(MaterialTheme.colorScheme.error.copy(alpha = 0.14f))
+                        .border(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.34f), SalviaTokens.Shapes.Card),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = if (error.isRendererCrash) Icons.Default.ErrorOutline else Icons.Default.CloudOff,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.size(32.dp),
+                )
+            }
         }
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(14.dp))
         Text(
             text = if (error.isRendererCrash) s.errorPageCrashTitle else s.errorPageTitle,
-            style = MaterialTheme.typography.titleLarge,
+            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
             textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(8.dp))
         if (error.url.isNotBlank()) {
-            androidx.compose.runtime.CompositionLocalProvider(
-                androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr,
-            ) {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                 Text(
                     text = error.url,
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = JetBrainsMonoFontFamily),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
@@ -100,7 +116,7 @@ fun BrowserErrorPage(
             shape = SalviaTokens.Shapes.Tile,
             modifier = Modifier.heightIn(min = 48.dp),
         ) {
-            Text(s.errorPageRetry, fontSize = 14.sp)
+            Text(s.errorPageRetry, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
         }
     }
 }
@@ -129,11 +145,11 @@ fun PageContextMenuDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         shape = SalviaTokens.Shapes.Card,
-        containerColor = MaterialTheme.colorScheme.surface,
+        containerColor = cosmicCardSurfaceColor(isIncognito = isIncognito, elevated = true),
         title = {
             Text(
                 text = link ?: image.orEmpty(),
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodyMedium.copy(fontFamily = JetBrainsMonoFontFamily),
                 maxLines = 3,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -166,7 +182,7 @@ private fun MenuAction(
     label: String,
     onClick: () -> Unit,
 ) {
-    TextButton(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
+    TextButton(onClick = onClick, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
         Text(label, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Start)
     }
 }
@@ -182,8 +198,8 @@ fun ExternalAppDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         shape = SalviaTokens.Shapes.Card,
-        containerColor = MaterialTheme.colorScheme.surface,
-        title = { Text(s.externalAppTitle) },
+        containerColor = cosmicCardSurfaceColor(elevated = true),
+        title = { Text(s.externalAppTitle, fontWeight = FontWeight.Bold) },
         text = { Text(String.format(s.externalAppBodyFormat, targetLabel)) },
         confirmButton = { Button(onClick = onOpen) { Text(s.externalAppOpen) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(s.dialogCancel) } },

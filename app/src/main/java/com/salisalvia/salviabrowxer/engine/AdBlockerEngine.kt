@@ -242,6 +242,7 @@ object AdBlockerEngine {
         adBlockEnabled: Boolean,
         trackerBlockEnabled: Boolean,
         customRules: List<AdBlockRuleEntity>,
+        resourceType: String? = null,
     ): BlockDecision {
         val uri = runCatching { Uri.parse(url) }.getOrNull() ?: return BlockDecision(false)
         val host = uri.host?.lowercase() ?: return BlockDecision(false)
@@ -272,7 +273,7 @@ object AdBlockerEngine {
         // Consult the compiled EasyList filter engine if one is loaded. Runs after the
         // auth whitelist, per-site pause and user exception rules, all of which win.
         filterListEngine?.let { engine ->
-            if (engine.shouldBlock(url, pageHost)) {
+            if (engine.shouldBlock(url, pageHost, resourceType)) {
                 return BlockDecision(true, BlockCategory.CUSTOM_RULE, "filter-list")
             }
         }

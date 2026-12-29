@@ -27,19 +27,26 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.DeleteSweep
+import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -47,6 +54,8 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -75,9 +84,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.salisalvia.salviabrowxer.R
 import com.salisalvia.salviabrowxer.data.local.RecentlyClosedTabEntity
+import com.salisalvia.salviabrowxer.data.local.TabGroupEntity
 import com.salisalvia.salviabrowxer.engine.TabQuery
 import com.salisalvia.salviabrowxer.ui.BrowserTab
 import com.salisalvia.salviabrowxer.ui.i18n.LocalAppStrings
+import com.salisalvia.salviabrowxer.ui.i18n.UpgradeStrings
 import com.salisalvia.salviabrowxer.ui.theme.ChromeSilver
 import com.salisalvia.salviabrowxer.ui.theme.ElectricCyan
 import com.salisalvia.salviabrowxer.ui.theme.EmeraldShield
@@ -109,13 +120,24 @@ fun TabSwitcherScreen(
     onDuplicateTab: (String) -> Unit = {},
     onCloseOtherTabs: () -> Unit = {},
     onClearRecentlyClosed: () -> Unit = {},
+    tabGroups: List<TabGroupEntity> = emptyList(),
+    onCreateTabGroup: (title: String, colorHex: String, tabId: String?) -> Unit = { _, _, _ -> },
+    onAssignTabToGroup: (tabId: String, groupId: String?) -> Unit = { _, _ -> },
+    onDeleteTabGroup: (groupId: String) -> Unit = {},
+    undoClosedTab: RecentlyClosedTabEntity? = null,
+    onUndoClosedTab: () -> Unit = {},
+    onDismissUndoClosedTab: () -> Unit = {},
 ) {
     BackHandler(onBack = onDismiss)
     val s = LocalAppStrings.current
+    val u = remember(s.isPersian) { UpgradeStrings(s.isPersian) }
     val activeTab = tabs.firstOrNull { it.id == activeTabId }
     var showIncognitoOnly by remember(activeTab?.isIncognito) {
         mutableStateOf(activeTab?.isIncognito == true)
     }
+    var selectedGroupId by remember { mutableStateOf<String?>(null) }
+    var showNewGroupDialog by remember { mutableStateOf(false) }
+    var tabPendingGroupId by remember { mutableStateOf<String?>(null) }
 
     val normalTabs = remember(tabs) { tabs.filterNot { it.isIncognito } }
     val incognitoTabs = remember(tabs) { tabs.filter { it.isIncognito } }
@@ -127,12 +149,18 @@ fun TabSwitcherScreen(
         if (displayedTabs.size <= 2 && tabQuery.isNotEmpty()) tabQuery = ""
     }
     val visibleTabs =
-        remember(displayedTabs, tabQuery) {
+        remember(displayedTabs, tabQuery, selectedGroupId, showIncognitoOnly) {
             val query = tabQuery.trim()
+            val groupFiltered =
+                if (!showIncognitoOnly && selectedGroupId != null) {
+                    displayedTabs.filter { it.tabGroupId == selectedGroupId }
+                } else {
+                    displayedTabs
+                }
             if (query.isBlank()) {
-                displayedTabs
+                groupFiltered
             } else {
-                displayedTabs.filter { TabQuery.matches(it.title, it.url, query) }
+                groupFiltered.filter { TabQuery.matches(it.title, it.url, query) }
             }
         }
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.25f
@@ -194,7 +222,51 @@ fun TabSwitcherScreen(
                 itemTestTags = listOf("segment_normal_tabs", "segment_incognito_tabs"),
             )
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(10.dp))
+
+            // Visual Tab Groups bar (normal tabs only)
+            if (!showIncognitoOnly) {
+                Row(
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    CosmicGroupChip(
+                        label = u.readingAll,
+                        selected = selectedGroupId == null,
+                        accentColor = ElectricCyan,
+                        showDot = false,
+                        onClick = { selectedGroupId = null },
+                        testTag = "tab_group_chip_all",
+                    )
+                    tabGroups.forEach { group ->
+                        val groupColor = parseGroupColor(group.colorHex)
+                        val count = normalTabs.count { it.tabGroupId == group.id }
+                        CosmicGroupChip(
+                            label = "${group.title} ($count)",
+                            selected = selectedGroupId == group.id,
+                            accentColor = groupColor,
+                            showDot = true,
+                            onClick = { selectedGroupId = if (selectedGroupId == group.id) null else group.id },
+                            testTag = "tab_group_chip_${group.id}",
+                        )
+                    }
+                    CosmicGroupChip(
+                        label = u.tabGroupCreate,
+                        selected = false,
+                        accentColor = SapphireGlow,
+                        showDot = false,
+                        icon = Icons.Default.CreateNewFolder,
+                        onClick = { showNewGroupDialog = true },
+                        testTag = "tab_group_create_button",
+                    )
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+            }
 
             if (displayedTabs.size > 2) {
                 OutlinedTextField(
@@ -288,10 +360,12 @@ fun TabSwitcherScreen(
                         TabGridCard(
                             tab = tab,
                             isActive = tab.id == activeTabId,
+                            groupColor = tabGroups.firstOrNull { it.id == tab.tabGroupId }?.let { parseGroupColor(it.colorHex) },
                             onSelect = { onSelectTab(tab.id) },
                             onClose = { onCloseTab(tab.id) },
                             onTogglePin = { onTogglePinTab(tab.id) },
                             onDuplicate = { onDuplicateTab(tab.id) },
+                            onAssignGroup = { tabPendingGroupId = tab.id },
                         )
                     }
                 }
@@ -356,11 +430,47 @@ fun TabSwitcherScreen(
                 }
             }
 
+            // Persistent Undo Last Closed Tab banner
+            androidx.compose.animation.AnimatedVisibility(visible = undoClosedTab != null && !showIncognitoOnly) {
+                undoClosedTab?.let { closed ->
+                    Surface(
+                        color = cosmicCardSurfaceColor(elevated = true),
+                        shape = RoundedCornerShape(16.dp),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, ElectricCyan.copy(alpha = 0.35f)),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 6.dp)
+                                .testTag("undo_closed_tab_banner"),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = "${u.tabUndoClosed}: ${closed.title}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            TextButton(onClick = onUndoClosedTab, modifier = Modifier.testTag("undo_closed_tab_action")) {
+                                Text(u.tabUndoAction, fontWeight = FontWeight.Bold, color = ElectricCyan)
+                            }
+                            IconButton(onClick = onDismissUndoClosedTab) {
+                                Icon(Icons.Default.Close, contentDescription = s.closeDesc, modifier = Modifier.size(16.dp))
+                            }
+                        }
+                    }
+                }
+            }
+
             // Bottom Frosted Glass Actions Dock
             Surface(
                 tonalElevation = 0.dp,
-                color = if (isDark) ObsidianSurface.copy(alpha = 0.78f) else MaterialTheme.colorScheme.surface,
-                shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+                color = cosmicCardSurfaceColor(isIncognito = showIncognitoOnly).copy(alpha = if (isDark) 0.90f else 0.96f),
+                shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
@@ -425,16 +535,175 @@ fun TabSwitcherScreen(
             }
         }
     }
+
+    if (showNewGroupDialog) {
+        var name by remember { mutableStateOf("") }
+        val palette = listOf("#38BDF8", "#A78BFA", "#34D399", "#FBBF24", "#FB7185", "#F97316")
+        var colorHex by remember { mutableStateOf(palette.first()) }
+        AlertDialog(
+            onDismissRequest = { showNewGroupDialog = false },
+            title = { Text(u.tabGroupCreate) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = name,
+                        onValueChange = { name = it },
+                        placeholder = { Text(u.tabGroupNameHint) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().testTag("tab_group_name_input"),
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        palette.forEach { hex ->
+                            val c = parseGroupColor(hex)
+                            Box(
+                                modifier =
+                                    Modifier
+                                        .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                                        .clip(CircleShape)
+                                        .clickable { colorHex = hex },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Box(
+                                    modifier =
+                                        Modifier
+                                            .size(30.dp)
+                                            .clip(CircleShape)
+                                            .background(c)
+                                            .border(
+                                                width = if (colorHex == hex) 3.dp else 1.dp,
+                                                color = if (colorHex == hex) Color.White else Color.Transparent,
+                                                shape = CircleShape,
+                                            ),
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onCreateTabGroup(name, colorHex, null)
+                        showNewGroupDialog = false
+                    },
+                    modifier = Modifier.testTag("tab_group_save_button"),
+                ) { Text(u.ok) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showNewGroupDialog = false }) { Text(u.cancel) }
+            },
+        )
+    }
+
+    tabPendingGroupId?.let { targetTabId ->
+        AlertDialog(
+            onDismissRequest = { tabPendingGroupId = null },
+            title = { Text(u.tabGroupAssign) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    TextButton(
+                        onClick = {
+                            onAssignTabToGroup(targetTabId, null)
+                            tabPendingGroupId = null
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text(u.tabGroupUngroup) }
+                    tabGroups.forEach { g ->
+                        Row(
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable {
+                                        onAssignTabToGroup(targetTabId, g.id)
+                                        tabPendingGroupId = null
+                                    }.padding(horizontal = 8.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(Modifier.size(12.dp).clip(CircleShape).background(parseGroupColor(g.colorHex)))
+                            Spacer(Modifier.width(8.dp))
+                            Text(g.title, modifier = Modifier.weight(1f))
+                            IconButton(onClick = { onDeleteTabGroup(g.id) }) {
+                                Icon(Icons.Default.Close, contentDescription = u.tabGroupDelete, modifier = Modifier.size(16.dp))
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { tabPendingGroupId = null }) { Text(u.close) }
+            },
+        )
+    }
+}
+
+private fun parseGroupColor(hex: String): Color =
+    runCatching { Color(android.graphics.Color.parseColor(hex)) }.getOrDefault(ElectricCyan)
+
+@Composable
+private fun CosmicGroupChip(
+    label: String,
+    selected: Boolean,
+    accentColor: Color,
+    showDot: Boolean,
+    icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
+    onClick: () -> Unit,
+    testTag: String,
+) {
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = if (selected) accentColor.copy(alpha = 0.20f) else cosmicCardSurfaceColor(elevated = true),
+        border =
+            androidx.compose.foundation.BorderStroke(
+                width = if (selected) 1.2.dp else 0.9.dp,
+                color = if (selected) accentColor.copy(alpha = 0.72f) else cosmicHairlineColor(),
+            ),
+        modifier =
+            Modifier
+                .minimumInteractiveComponentSize()
+                .sizeIn(minHeight = 40.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .clickable(onClick = onClick)
+                .testTag(testTag),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            if (showDot) {
+                Box(
+                    modifier =
+                        Modifier
+                            .size(9.dp)
+                            .clip(CircleShape)
+                            .background(accentColor),
+                )
+            }
+            if (icon != null) {
+                Icon(icon, contentDescription = null, tint = accentColor, modifier = Modifier.size(16.dp))
+            }
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+            )
+        }
+    }
 }
 
 @Composable
 private fun TabGridCard(
     tab: BrowserTab,
     isActive: Boolean,
+    groupColor: Color? = null,
     onSelect: () -> Unit,
     onClose: () -> Unit,
     onTogglePin: () -> Unit,
     onDuplicate: () -> Unit,
+    onAssignGroup: () -> Unit = {},
 ) {
     val s = LocalAppStrings.current
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.25f
@@ -454,12 +723,14 @@ private fun TabGridCard(
         animationSpec = if (reduceMotion) tween(SalviaMotion.Duration.Micro) else SalviaMotion.move(SalviaMotion.Duration.Short),
         label = "tab_border",
     )
+    val isPureAmoled = !tab.isIncognito && MaterialTheme.colorScheme.background == Color.Black
     val cardBrush =
         when {
             !isDark && tab.isIncognito -> Brush.verticalGradient(listOf(Color(0xFFEDE9FE), Color(0xFFF5F3FF)))
-            !isDark -> Brush.verticalGradient(listOf(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.colorScheme.surface))
-            tab.isIncognito -> Brush.verticalGradient(listOf(Color(0xFF1A1038).copy(alpha = 0.85f), Color(0xFF0B061C).copy(alpha = 0.90f)))
-            else -> Brush.verticalGradient(listOf(Color(0xFF0A1436).copy(alpha = 0.84f), ObsidianSurface.copy(alpha = 0.88f)))
+            !isDark -> Brush.verticalGradient(listOf(MaterialTheme.colorScheme.surface, MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)))
+            tab.isIncognito -> Brush.verticalGradient(listOf(Color(0xFF1A1038).copy(alpha = 0.88f), Color(0xFF0B061C).copy(alpha = 0.92f)))
+            isPureAmoled -> Brush.verticalGradient(listOf(Color(0xFF11151F), Color(0xFF06080D)))
+            else -> Brush.verticalGradient(listOf(Color(0xFF0E1A3E).copy(alpha = 0.84f), ObsidianSurface.copy(alpha = 0.88f)))
         }
 
     Box(
@@ -550,10 +821,25 @@ private fun TabGridCard(
         Column(
             modifier =
                 Modifier
-                    .fillMaxSize()
-                    .padding(12.dp),
+                    .fillMaxSize(),
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
+            if (groupColor != null && !tab.isIncognito) {
+                Box(
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .height(3.dp)
+                            .background(Brush.horizontalGradient(listOf(groupColor, groupColor.copy(alpha = 0.35f)))),
+                )
+            }
+            Column(
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .padding(12.dp),
+                verticalArrangement = Arrangement.SpaceBetween,
+            ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -636,6 +922,22 @@ private fun TabGridCard(
                             modifier = Modifier.size(16.dp),
                         )
                     }
+                    if (!tab.isIncognito) {
+                        IconButton(
+                            onClick = onAssignGroup,
+                            modifier =
+                                Modifier
+                                    .sizeIn(minWidth = 40.dp, minHeight = 40.dp)
+                                    .testTag("group_tab_${tab.id}"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Folder,
+                                contentDescription = "Group",
+                                tint = groupColor ?: MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                    }
                 }
 
                 if (tab.totalBlockedOnTab > 0) {
@@ -668,6 +970,7 @@ private fun TabGridCard(
                         color = ChromeSilver.copy(alpha = 0.7f),
                     )
                 }
+            }
             }
         }
     }

@@ -202,4 +202,22 @@ enum class ActiveSheet {
     SETTINGS,
     SITE_INFO,
     FIND_IN_PAGE,
+    PASSWORDS,
+    READING_LIST,
 }
+
+data class FindInPageState(
+    val query: String = "",
+    val activeMatchOrdinal: Int = 0,
+    val totalMatches: Int = 0,
+    val caseSensitive: Boolean = false,
+)
+
+data class SslCertSummary(
+    val issuedTo: String = "",
+    val issuedBy: String = "",
+    val validFrom: String = "",
+    val validTo: String = "",
+    val isTrusted: Boolean = false,
+)
+

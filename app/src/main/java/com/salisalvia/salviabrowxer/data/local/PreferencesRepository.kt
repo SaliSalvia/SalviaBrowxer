@@ -38,8 +38,20 @@ enum class ThemePreference(
     val label: String,
 ) {
     DARK("Cosmic Dark"),
+    AMOLED("AMOLED Black"),
+    MATERIAL_YOU("Material You"),
     LIGHT("Light"),
     SYSTEM("Follow System"),
+}
+
+enum class DohProvider(
+    val label: String,
+    val endpointUrl: String,
+) {
+    OFF("Off (System DNS)", ""),
+    CLOUDFLARE("Cloudflare (1.1.1.1)", "https://cloudflare-dns.com/dns-query"),
+    QUAD9("Quad9 (9.9.9.9)", "https://dns.quad9.net/dns-query"),
+    NEXTDNS("NextDNS", "https://dns.nextdns.io/dns-query"),
 }
 
 enum class StartupBehavior(
@@ -72,6 +84,17 @@ data class BrowserSettings(
     val homepageUrl: String = "",
     val totalAdsBlockedLifetime: Long = 0L,
     val totalTrackersBlockedLifetime: Long = 0L,
+    val bottomAddressBar: Boolean = false,
+    val httpsOnlyMode: Boolean = false,
+    val antiFingerprintEnabled: Boolean = false,
+    val persianDigitsEnabled: Boolean = true,
+    val jalaliDatesEnabled: Boolean = true,
+    val onboardingCompleted: Boolean = false,
+    val vaultBiometricEnabled: Boolean = false,
+    val mediaBackgroundPlayback: Boolean = false,
+    val fireClearHistory: Boolean = true,
+    val fireClearCookies: Boolean = true,
+    val dohProvider: DohProvider = DohProvider.OFF,
 )
 
 class PreferencesRepository(
@@ -99,6 +122,17 @@ class PreferencesRepository(
         val HOMEPAGE_URL = stringPreferencesKey("homepage_url")
         val LIFETIME_ADS = longPreferencesKey("lifetime_ads_blocked")
         val LIFETIME_TRACKERS = longPreferencesKey("lifetime_trackers_blocked")
+        val BOTTOM_ADDRESS_BAR = booleanPreferencesKey("bottom_address_bar")
+        val HTTPS_ONLY_MODE = booleanPreferencesKey("https_only_mode")
+        val ANTI_FINGERPRINT = booleanPreferencesKey("anti_fingerprint_enabled")
+        val PERSIAN_DIGITS = booleanPreferencesKey("persian_digits_enabled")
+        val JALALI_DATES = booleanPreferencesKey("jalali_dates_enabled")
+        val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
+        val VAULT_BIOMETRIC = booleanPreferencesKey("vault_biometric_enabled")
+        val MEDIA_BG_PLAYBACK = booleanPreferencesKey("media_background_playback")
+        val FIRE_CLEAR_HISTORY = booleanPreferencesKey("fire_clear_history")
+        val FIRE_CLEAR_COOKIES = booleanPreferencesKey("fire_clear_cookies")
+        val DOH_PROVIDER = stringPreferencesKey("doh_provider")
     }
 
     // A corrupt or unreadable preferences file must not kill the stream: fall back to
@@ -148,6 +182,20 @@ class PreferencesRepository(
                 homepageUrl = homepageUrl,
                 totalAdsBlockedLifetime = prefs[Keys.LIFETIME_ADS] ?: 0L,
                 totalTrackersBlockedLifetime = prefs[Keys.LIFETIME_TRACKERS] ?: 0L,
+                bottomAddressBar = prefs[Keys.BOTTOM_ADDRESS_BAR] ?: false,
+                httpsOnlyMode = prefs[Keys.HTTPS_ONLY_MODE] ?: false,
+                antiFingerprintEnabled = prefs[Keys.ANTI_FINGERPRINT] ?: false,
+                persianDigitsEnabled = prefs[Keys.PERSIAN_DIGITS] ?: true,
+                jalaliDatesEnabled = prefs[Keys.JALALI_DATES] ?: true,
+                onboardingCompleted = prefs[Keys.ONBOARDING_COMPLETED] ?: false,
+                vaultBiometricEnabled = prefs[Keys.VAULT_BIOMETRIC] ?: false,
+                mediaBackgroundPlayback = prefs[Keys.MEDIA_BG_PLAYBACK] ?: false,
+                fireClearHistory = prefs[Keys.FIRE_CLEAR_HISTORY] ?: true,
+                fireClearCookies = prefs[Keys.FIRE_CLEAR_COOKIES] ?: true,
+                dohProvider =
+                    prefs[Keys.DOH_PROVIDER]?.let { name ->
+                        DohProvider.entries.firstOrNull { it.name == name }
+                    } ?: DohProvider.OFF,
             )
         }
 
@@ -228,5 +276,49 @@ class PreferencesRepository(
             prefs[Keys.LIFETIME_ADS] = (prefs[Keys.LIFETIME_ADS] ?: 0L) + adsDelta
             prefs[Keys.LIFETIME_TRACKERS] = (prefs[Keys.LIFETIME_TRACKERS] ?: 0L) + trackersDelta
         }
+    }
+
+    suspend fun setBottomAddressBar(enabled: Boolean) {
+        context.browserDataStore.edit { it[Keys.BOTTOM_ADDRESS_BAR] = enabled }
+    }
+
+    suspend fun setHttpsOnlyMode(enabled: Boolean) {
+        context.browserDataStore.edit { it[Keys.HTTPS_ONLY_MODE] = enabled }
+    }
+
+    suspend fun setAntiFingerprintEnabled(enabled: Boolean) {
+        context.browserDataStore.edit { it[Keys.ANTI_FINGERPRINT] = enabled }
+    }
+
+    suspend fun setPersianDigitsEnabled(enabled: Boolean) {
+        context.browserDataStore.edit { it[Keys.PERSIAN_DIGITS] = enabled }
+    }
+
+    suspend fun setJalaliDatesEnabled(enabled: Boolean) {
+        context.browserDataStore.edit { it[Keys.JALALI_DATES] = enabled }
+    }
+
+    suspend fun setOnboardingCompleted(completed: Boolean) {
+        context.browserDataStore.edit { it[Keys.ONBOARDING_COMPLETED] = completed }
+    }
+
+    suspend fun setVaultBiometricEnabled(enabled: Boolean) {
+        context.browserDataStore.edit { it[Keys.VAULT_BIOMETRIC] = enabled }
+    }
+
+    suspend fun setMediaBackgroundPlayback(enabled: Boolean) {
+        context.browserDataStore.edit { it[Keys.MEDIA_BG_PLAYBACK] = enabled }
+    }
+
+    suspend fun setFireClearHistory(enabled: Boolean) {
+        context.browserDataStore.edit { it[Keys.FIRE_CLEAR_HISTORY] = enabled }
+    }
+
+    suspend fun setFireClearCookies(enabled: Boolean) {
+        context.browserDataStore.edit { it[Keys.FIRE_CLEAR_COOKIES] = enabled }
+    }
+
+    suspend fun setDohProvider(provider: DohProvider) {
+        context.browserDataStore.edit { it[Keys.DOH_PROVIDER] = provider.name }
     }
 }

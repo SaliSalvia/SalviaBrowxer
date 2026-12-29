@@ -87,6 +87,12 @@ class BrowserDatabaseMigrationTest {
         assertTrue(indexExists("bookmarks", "index_bookmarks_parentId"))
         assertTrue(indexExists("history", "index_history_url"))
         assertTrue(indexExists("history", "index_history_visitedAt"))
+        assertTrue("tab_groups", tableExists("tab_groups"))
+        assertTrue("saved_credentials", tableExists("saved_credentials"))
+        assertTrue("reading_list", tableExists("reading_list"))
+        assertTrue("site_policies", tableExists("site_policies"))
+        assertTrue("filter_subscriptions", tableExists("filter_subscriptions"))
+        assertTrue("media_playlist_items", tableExists("media_playlist_items"))
 
         db
             .query(

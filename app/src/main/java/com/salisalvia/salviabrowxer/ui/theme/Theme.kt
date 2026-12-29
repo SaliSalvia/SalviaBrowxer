@@ -1,13 +1,17 @@
 package com.salisalvia.salviabrowxer.ui.theme
 
+import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 
 private val SalviaDarkColorScheme =
@@ -79,6 +83,29 @@ private val SalviaLightColorScheme =
         onError = Color.White,
     )
 
+private val SalviaAmoledColorScheme =
+    darkColorScheme(
+        primary = SalviaTokens.Colors.Blue,
+        onPrimary = Color.White,
+        primaryContainer = SalviaTokens.Colors.Blue.copy(alpha = 0.24f),
+        onPrimaryContainer = SalviaTokens.Colors.TextPrimary,
+        secondary = SalviaTokens.Colors.Violet,
+        onSecondary = Color.White,
+        secondaryContainer = SalviaTokens.Colors.Violet.copy(alpha = 0.22f),
+        onSecondaryContainer = Color(0xFFE9DFFF),
+        tertiary = SalviaTokens.Colors.Cyan,
+        onTertiary = Color(0xFF031524),
+        background = AmoledBg,
+        onBackground = SalviaTokens.Colors.TextPrimary,
+        surface = AmoledSurface,
+        onSurface = SalviaTokens.Colors.TextPrimary,
+        surfaceVariant = AmoledElevated,
+        onSurfaceVariant = SalviaTokens.Colors.TextSecondary,
+        outline = AmoledOutline,
+        error = SalviaTokens.Colors.Rose,
+        onError = Color.White,
+    )
+
 val NavaShapes =
     Shapes(
         extraSmall = RoundedCornerShape(8.dp),
@@ -92,11 +119,18 @@ val NavaShapes =
 fun NavaBrowserTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     isIncognito: Boolean = false,
+    useAmoled: Boolean = false,
+    useDynamicColor: Boolean = false,
     content: @Composable () -> Unit,
 ) {
+    val context = LocalContext.current
     val colorScheme =
         when {
             isIncognito -> SalviaIncognitoColorScheme
+            useDynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
+                if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+            }
+            useAmoled && darkTheme -> SalviaAmoledColorScheme
             darkTheme -> SalviaDarkColorScheme
             else -> SalviaLightColorScheme
         }

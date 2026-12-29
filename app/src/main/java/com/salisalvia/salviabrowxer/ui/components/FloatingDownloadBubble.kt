@@ -1,7 +1,12 @@
 package com.salisalvia.salviabrowxer.ui.components
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -39,9 +44,11 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.salisalvia.salviabrowxer.engine.LocaleFormatting
 import com.salisalvia.salviabrowxer.ui.i18n.LocalAppStrings
 import com.salisalvia.salviabrowxer.ui.theme.ChromeSilver
 import com.salisalvia.salviabrowxer.ui.theme.CosmicViolet
@@ -71,6 +78,7 @@ fun FloatingDownloadBubble(
     mediaCount: Int,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    usePersianDigits: Boolean = false,
 ) {
     val s = LocalAppStrings.current
     val density = LocalDensity.current
@@ -141,13 +149,40 @@ fun FloatingDownloadBubble(
                 Brush.linearGradient(listOf(ObsidianElevated.copy(alpha = 0.88f), ObsidianSurface.copy(alpha = 0.90f)))
             }
 
+        val pulseAlpha =
+            if (hasMedia && !reduceMotion) {
+                val transition = rememberInfiniteTransition(label = "media_orb_pulse")
+                transition.animateFloat(
+                    initialValue = 0.22f,
+                    targetValue = 0.56f,
+                    animationSpec =
+                        infiniteRepeatable(
+                            animation = tween(1200, easing = FastOutSlowInEasing),
+                            repeatMode = RepeatMode.Reverse,
+                        ),
+                    label = "media_orb_pulse_alpha",
+                ).value
+            } else {
+                0f
+            }
+
         Box(
             modifier =
                 Modifier
                     .offset { IntOffset(offsetX.value.roundToInt(), offsetY.value.roundToInt()) }
                     .size(bubbleSizeDp)
                     .scale(dragScale * presenceScale)
-                    .alpha(if (hasMedia || isDragging) 1f else 0.78f)
+                    .drawBehind {
+                        if (hasMedia && pulseAlpha > 0f) {
+                            drawCircle(
+                                brush =
+                                    Brush.radialGradient(
+                                        listOf(ElectricCyan.copy(alpha = pulseAlpha), Color.Transparent),
+                                    ),
+                                radius = size.maxDimension * 0.92f,
+                            )
+                        }
+                    }.alpha(if (hasMedia || isDragging) 1f else 0.78f)
                     .shadow(
                         elevation = if (hasMedia || isDragging) 16.dp else 6.dp,
                         shape = CircleShape,
@@ -226,7 +261,7 @@ fun FloatingDownloadBubble(
                             .padding(horizontal = 5.dp, vertical = 1.dp),
                 ) {
                     Text(
-                        text = mediaCount.toString(),
+                        text = LocaleFormatting.formatNumber(mediaCount, usePersianDigits),
                         color = Color(0xFF021024),
                         fontSize = 10.sp,
                         fontWeight = FontWeight.ExtraBold,

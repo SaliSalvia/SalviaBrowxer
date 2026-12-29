@@ -129,3 +129,86 @@ data class AdBlockRuleEntity(
     val isEnabled: Boolean = true,
     val createdAt: Long = System.currentTimeMillis(),
 )
+
+@Entity(tableName = "tab_groups")
+data class TabGroupEntity(
+    @PrimaryKey val id: String,
+    val title: String,
+    val colorHex: String,
+    val isCollapsed: Boolean = false,
+    val orderIndex: Int = 0,
+    val createdAt: Long = System.currentTimeMillis(),
+)
+
+@Entity(
+    tableName = "saved_credentials",
+    indices = [Index("host")],
+)
+data class SavedCredentialEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val origin: String,
+    val host: String,
+    val username: String,
+    val encryptedPassword: String,
+    val passwordIv: String,
+    val encryptedNote: String = "",
+    val noteIv: String = "",
+    val strengthScore: Int = 0,
+    val useCount: Int = 0,
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis(),
+)
+
+@Entity(
+    tableName = "reading_list",
+    indices = [Index(value = ["url"], unique = true)],
+)
+data class ReadingListEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val url: String,
+    val title: String,
+    val excerpt: String = "",
+    val isRead: Boolean = false,
+    val archivePath: String = "",
+    val addedAt: Long = System.currentTimeMillis(),
+)
+
+@Entity(tableName = "site_policies")
+data class SitePolicyEntity(
+    @PrimaryKey val host: String,
+    val forceDesktopMode: Boolean? = null,
+    val allowHttpDowngrade: Boolean = false,
+    val adsBlockedCount: Long = 0L,
+    val trackersBlockedCount: Long = 0L,
+    val updatedAt: Long = System.currentTimeMillis(),
+)
+
+@Entity(
+    tableName = "filter_subscriptions",
+    indices = [Index(value = ["url"], unique = true)],
+)
+data class FilterSubscriptionEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val url: String,
+    val isEnabled: Boolean = true,
+    val ruleCount: Int = 0,
+    val contentHash: String = "",
+    val lastUpdatedAt: Long = 0L,
+)
+
+@Entity(
+    tableName = "media_playlist_items",
+    indices = [Index(value = ["uri"], unique = true)],
+)
+data class MediaPlaylistItemEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val title: String,
+    val uri: String,
+    val mimeType: String,
+    val durationMs: Long = 0L,
+    val lastPositionMs: Long = 0L,
+    val orderIndex: Int = 0,
+    val addedAt: Long = System.currentTimeMillis(),
+)
+

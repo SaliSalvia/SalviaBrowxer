@@ -101,6 +101,7 @@ class BrowserViewModel(
     private val webViews = ConcurrentHashMap<String, WebView>()
     private val bridgeGuard = BridgeGuard()
     private val httpsUpgradePolicy = HttpsUpgradePolicy()
+    private val antiFpSessionSeed = java.security.SecureRandom().nextInt()
     private val savedTabStates = ConcurrentHashMap<String, Bundle>()
     private val tabMruOrder = ArrayDeque<String>()
     private val pendingProbedUrls = ConcurrentHashMap.newKeySet<String>()
@@ -168,6 +169,36 @@ class BrowserViewModel(
         repository.customAdRules
             .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
+    val tabGroups: StateFlow<List<com.salisalvia.salviabrowxer.data.local.TabGroupEntity>> =
+        repository.tabGroups
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val credentials: StateFlow<List<com.salisalvia.salviabrowxer.data.local.SavedCredentialEntity>> =
+        repository.credentials
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val readingList: StateFlow<List<com.salisalvia.salviabrowxer.data.local.ReadingListEntity>> =
+        repository.readingList
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val sitePolicies: StateFlow<List<com.salisalvia.salviabrowxer.data.local.SitePolicyEntity>> =
+        repository.sitePolicies
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val filterSubscriptions: StateFlow<List<com.salisalvia.salviabrowxer.data.local.FilterSubscriptionEntity>> =
+        repository.filterSubscriptions
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val mediaPlaylist: StateFlow<List<com.salisalvia.salviabrowxer.data.local.MediaPlaylistItemEntity>> =
+        repository.mediaPlaylist
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    private val _findInPageState = MutableStateFlow(FindInPageState())
+    val findInPageState: StateFlow<FindInPageState> = _findInPageState.asStateFlow()
+
+    private val _lastClosedTabForUndo = MutableStateFlow<RecentlyClosedTabEntity?>(null)
+    val lastClosedTabForUndo: StateFlow<RecentlyClosedTabEntity?> = _lastClosedTabForUndo.asStateFlow()
+
     init {
         // Clear leftovers from a previous process before any private WebView is created.
         if (WebViewConfigurator.supportsIsolatedIncognitoProfiles()) {
@@ -178,6 +209,9 @@ class BrowserViewModel(
             // process-start cutoff. Deleting every private row here could remove a transfer that
             // is still running while this ViewModel is being recreated.
             repository.ensureSeeded()
+            repository.ensureDefaultFilterSubscriptions(
+                com.salisalvia.salviabrowxer.engine.FilterSubscriptionsCatalog.defaults(),
+            )
             try {
                 // Read the persisted behaviour instead of `settings.value`: the DataStore emission
                 // is asynchronous, so the state holder can still hold its default at this point.
@@ -531,14 +565,15 @@ class BrowserViewModel(
         val tabToClose = _tabs.value.firstOrNull { it.id == tabId } ?: return
         // Record recently closed tab (only normal tabs, not incognito).
         if (!tabToClose.isIncognito && !tabToClose.isStartPage) {
-            viewModelScope.launch(Dispatchers.IO) {
-                repository.recordRecentlyClosed(
-                    RecentlyClosedTabEntity(
-                        title = tabToClose.title,
-                        url = tabToClose.url,
-                        isDesktopMode = tabToClose.isDesktopMode,
-                    ),
+            val closedEntry =
+                RecentlyClosedTabEntity(
+                    title = tabToClose.title,
+                    url = tabToClose.url,
+                    isDesktopMode = tabToClose.isDesktopMode,
                 )
+            _lastClosedTabForUndo.value = closedEntry
+            viewModelScope.launch(Dispatchers.IO) {
+                repository.recordRecentlyClosed(closedEntry)
             }
         }
         destroyWebView(tabId)
@@ -781,7 +816,12 @@ class BrowserViewModel(
         tabId: String,
         url: String,
     ): String? {
-        if (!settings.value.httpsUpgradeEnabled) return null
+        val st = settings.value
+        if (!st.httpsUpgradeEnabled && !st.httpsOnlyMode) return null
+        val host = runCatching { Uri.parse(url).host?.lowercase() }.getOrNull().orEmpty()
+        if (host.isNotBlank() && sitePolicies.value.any { it.host.equals(host, true) && it.allowHttpDowngrade }) {
+            return null
+        }
         return httpsUpgradePolicy.upgradeFor(tabId, url)
     }
 
@@ -803,7 +843,31 @@ class BrowserViewModel(
         failingUrl: String,
         description: String,
     ): String? {
-        httpsUpgradePolicy.fallbackFor(tabId, failingUrl)?.let { return it }
+        val fallback = httpsUpgradePolicy.fallbackFor(tabId, failingUrl)
+        if (fallback != null) {
+            val host = runCatching { Uri.parse(failingUrl).host?.lowercase() }.getOrNull().orEmpty()
+            val downgradeAllowed = sitePolicies.value.any { it.host.equals(host, true) && it.allowHttpDowngrade }
+            if (!settings.value.httpsOnlyMode || downgradeAllowed) {
+                return fallback
+            }
+            updateTab(tabId) {
+                it.copy(
+                    isLoading = false,
+                    progress = 0,
+                    loadError =
+                        PageLoadError(
+                            url = failingUrl,
+                            description =
+                                if (s().isPersian) {
+                                    "حالت فقط HTTPS فعال است و اتصال امن برقرار نشد ($description)."
+                                } else {
+                                    "HTTPS-Only mode blocked an insecure HTTP fallback ($description)."
+                                },
+                        ),
+                )
+            }
+            return null
+        }
         updateTab(tabId) {
             it.copy(
                 isLoading = false,
@@ -950,6 +1014,12 @@ class BrowserViewModel(
         val tab = getCurrentTab()
         val nextDesktop = !tab.isDesktopMode
         updateTab(tab.id) { it.copy(isDesktopMode = nextDesktop) }
+        val host = runCatching { Uri.parse(tab.url).host }.getOrNull()
+        if (!tab.isIncognito && !host.isNullOrBlank()) {
+            viewModelScope.launch(Dispatchers.IO) {
+                repository.setSiteDesktopMode(host, nextDesktop)
+            }
+        }
         webViews[tab.id]?.let { wv ->
             WebViewConfigurator.configure(
                 webView = wv,
@@ -1171,6 +1241,9 @@ class BrowserViewModel(
                 add(mediaSniffer.earlyMediaHookScript())
             }
             if (settings.value.doNotTrackEnabled) add(BrowserScripts.privacySignalsScript())
+            if (settings.value.antiFingerprintEnabled || isIncognito) {
+                add(com.salisalvia.salviabrowxer.engine.AntiFingerprintEngine.buildScript(antiFpSessionSeed + if (isIncognito) 17 else 0))
+            }
         }
 
     fun injectStartExtensions(
@@ -1184,6 +1257,12 @@ class BrowserViewModel(
         }
         if (settings.value.doNotTrackEnabled) {
             webViews[tabId]?.evaluateJavascript(BrowserScripts.privacySignalsScript(), null)
+        }
+        if (settings.value.antiFingerprintEnabled || isIncognito) {
+            webViews[tabId]?.evaluateJavascript(
+                com.salisalvia.salviabrowxer.engine.AntiFingerprintEngine.buildScript(antiFpSessionSeed + if (isIncognito) 17 else 0),
+                null,
+            )
         }
         val script = ExtensionEngine.buildInjectionScript(extensions.value, url, "document_start", isIncognito)
         if (script.isNotBlank()) {
@@ -1204,6 +1283,16 @@ class BrowserViewModel(
         val tab = _tabs.value.firstOrNull { it.id == tabId }
         val tabUrl = tab?.url.orEmpty()
         val pageHost = if (tabUrl.isNotBlank()) runCatching { Uri.parse(tabUrl).host }.getOrNull() else null
+        val preInferredType = inferResourceType(requestUrl, isMainFrame, isMedia = false)
+        val filterResourceType =
+            when (preInferredType) {
+                "SCRIPT" -> "script"
+                "IMG" -> "image"
+                "CSS" -> "stylesheet"
+                "XHR" -> "xmlhttprequest"
+                "MEDIA" -> "media"
+                else -> null
+            }
         val decision =
             if (isMainFrame) {
                 BlockDecision(false)
@@ -1214,6 +1303,7 @@ class BrowserViewModel(
                     adBlockEnabled = settings.value.adBlockEnabled,
                     trackerBlockEnabled = settings.value.trackerBlockEnabled,
                     customRules = customAdRules.value,
+                    resourceType = filterResourceType,
                 )
             }
 
@@ -1250,6 +1340,11 @@ class BrowserViewModel(
             }
             blockedStats.record(isTracker)
             scheduleBlockedStatsFlush()
+            if (tab?.isIncognito != true && !pageHost.isNullOrBlank()) {
+                viewModelScope.launch(Dispatchers.IO) {
+                    repository.recordSiteBlockedStats(pageHost, adInc.toLong(), trkInc.toLong())
+                }
+            }
         }
 
         val resourceType = inferResourceType(requestUrl, isMainFrame, isCandidateMedia)
@@ -2019,7 +2114,16 @@ class BrowserViewModel(
 
     fun findInPage(query: String) {
         _findInPageQuery.value = query
+        _findInPageState.update { it.copy(query = query, activeMatchOrdinal = 0, totalMatches = 0) }
         val wv = webViews[_activeTabId.value] ?: return
+        wv.setFindListener { activeOrdinal, numberOfMatches, _ ->
+            _findInPageState.update { current ->
+                current.copy(
+                    activeMatchOrdinal = if (numberOfMatches > 0) activeOrdinal + 1 else 0,
+                    totalMatches = numberOfMatches,
+                )
+            }
+        }
         if (query.isBlank()) {
             wv.clearMatches()
         } else {
@@ -2029,6 +2133,10 @@ class BrowserViewModel(
 
     fun findNext(forward: Boolean) {
         webViews[_activeTabId.value]?.findNext(forward)
+    }
+
+    fun toggleFindCaseSensitive() {
+        _findInPageState.update { it.copy(caseSensitive = !it.caseSensitive) }
     }
 
     // --- Bookmarks & History ---
@@ -2329,6 +2437,468 @@ class BrowserViewModel(
                 repository.clearHistory()
                 _statusToast.value = s().toastAllBrowsingDataCleared
             }
+        }
+    }
+
+    // --- New World-Class Settings Setters ---
+
+    fun setBottomAddressBar(enabled: Boolean) = viewModelScope.launch { prefsRepository.setBottomAddressBar(enabled) }
+
+    fun setHttpsOnlyMode(enabled: Boolean) = viewModelScope.launch { prefsRepository.setHttpsOnlyMode(enabled) }
+
+    fun setAntiFingerprintEnabled(enabled: Boolean) = viewModelScope.launch { prefsRepository.setAntiFingerprintEnabled(enabled) }
+
+    fun setPersianDigitsEnabled(enabled: Boolean) = viewModelScope.launch { prefsRepository.setPersianDigitsEnabled(enabled) }
+
+    fun setJalaliDatesEnabled(enabled: Boolean) = viewModelScope.launch { prefsRepository.setJalaliDatesEnabled(enabled) }
+
+    fun setOnboardingCompleted(completed: Boolean) = viewModelScope.launch { prefsRepository.setOnboardingCompleted(completed) }
+
+    fun setVaultBiometricEnabled(enabled: Boolean) = viewModelScope.launch { prefsRepository.setVaultBiometricEnabled(enabled) }
+
+    fun setMediaBackgroundPlayback(enabled: Boolean) = viewModelScope.launch { prefsRepository.setMediaBackgroundPlayback(enabled) }
+
+    fun setFireClearHistory(enabled: Boolean) = viewModelScope.launch { prefsRepository.setFireClearHistory(enabled) }
+
+    fun setFireClearCookies(enabled: Boolean) = viewModelScope.launch { prefsRepository.setFireClearCookies(enabled) }
+
+    fun setDohProvider(provider: com.salisalvia.salviabrowxer.data.local.DohProvider) =
+        viewModelScope.launch { prefsRepository.setDohProvider(provider) }
+
+    // --- Undo closed tab & Fire Button ---
+
+    fun dismissUndoClosedTab() {
+        _lastClosedTabForUndo.value = null
+    }
+
+    fun undoLastClosedTab() {
+        val entry = _lastClosedTabForUndo.value ?: return
+        _lastClosedTabForUndo.value = null
+        createNewTab(isIncognito = false, initialUrl = entry.url)
+    }
+
+    fun burnFireSession() {
+        val currentSettings = settings.value
+        viewModelScope.launch(Dispatchers.Main.immediate) {
+            val allIds = _tabs.value.map { it.id }
+            allIds.forEach { id ->
+                destroyWebView(id)
+                savedTabStates.remove(id)
+                devToolsLogStore.forgetTab(id)
+                mediaRequestHeaderStore.clearTab(id)
+                bridgeGuard.forgetTab(id)
+            }
+            val fresh = BrowserTab(title = s().startPageTitle, isStartPage = true, isIncognito = false)
+            _tabs.value = listOf(fresh)
+            _activeTabId.value = fresh.id
+            _lastClosedTabForUndo.value = null
+            WebViewConfigurator.clearAllBrowsingData(
+                getApplication(),
+                hadLiveWebViews = allIds.isNotEmpty(),
+            )
+            httpsUpgradePolicy.clear()
+            viewModelScope.launch(Dispatchers.IO) {
+                if (currentSettings.fireClearHistory) repository.clearHistory()
+                repository.clearRecentlyClosedTabs()
+                repository.clearTabSessions()
+                _statusToast.value =
+                    if (s().isPersian) "نشست، کوکی‌ها و حافظه کش پاک‌سازی شدند 🔥" else "Session burned: tabs, cookies & cache cleared 🔥"
+            }
+        }
+    }
+
+    // --- SSL Certificate Summary ---
+
+    fun getSslCertSummary(tabId: String): SslCertSummary? {
+        val cert = webViews[tabId]?.certificate ?: return null
+        val fmt = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+        return SslCertSummary(
+            issuedTo = cert.issuedTo?.cName.orEmpty(),
+            issuedBy = cert.issuedBy?.cName.orEmpty(),
+            validFrom = cert.validNotBeforeDate?.let { fmt.format(it) }.orEmpty(),
+            validTo = cert.validNotAfterDate?.let { fmt.format(it) }.orEmpty(),
+            isTrusted = true,
+        )
+    }
+
+    // --- Tab Groups ---
+
+    fun createTabGroup(
+        title: String,
+        colorHex: String,
+        tabIdToAssign: String? = null,
+    ) {
+        val cleanTitle = title.trim().ifBlank { if (s().isPersian) "گروه جدید" else "New Group" }
+        val groupId = java.util.UUID.randomUUID().toString()
+        val order = tabGroups.value.size
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.saveTabGroup(
+                com.salisalvia.salviabrowxer.data.local.TabGroupEntity(
+                    id = groupId,
+                    title = cleanTitle,
+                    colorHex = colorHex,
+                    orderIndex = order,
+                ),
+            )
+        }
+        if (tabIdToAssign != null) {
+            assignTabToGroup(tabIdToAssign, groupId)
+        }
+    }
+
+    fun assignTabToGroup(
+        tabId: String,
+        groupId: String?,
+    ) {
+        updateTab(tabId) { it.copy(tabGroupId = groupId) }
+        persistTabSessions()
+    }
+
+    fun toggleTabGroupCollapsed(
+        groupId: String,
+        collapsed: Boolean,
+    ) {
+        viewModelScope.launch(Dispatchers.IO) { repository.setTabGroupCollapsed(groupId, collapsed) }
+    }
+
+    fun deleteTabGroup(groupId: String) {
+        _tabs.update { list -> list.map { if (it.tabGroupId == groupId) it.copy(tabGroupId = null) else it } }
+        viewModelScope.launch(Dispatchers.IO) { repository.deleteTabGroup(groupId) }
+        persistTabSessions()
+    }
+
+    // --- Encrypted Credential Vault ---
+
+    fun saveCredential(
+        origin: String,
+        username: String,
+        plainPassword: String,
+        note: String = "",
+    ) {
+        val cleanOrigin = origin.trim()
+        val host = com.salisalvia.salviabrowxer.engine.CredentialCsvCodec.extractHost(cleanOrigin)
+        if (host.isBlank() || plainPassword.isEmpty()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                val encPass = com.salisalvia.salviabrowxer.engine.CredentialVaultCrypto.encrypt(plainPassword)
+                val encNote = com.salisalvia.salviabrowxer.engine.CredentialVaultCrypto.encrypt(note)
+                val score = com.salisalvia.salviabrowxer.engine.PasswordStrengthAndGenerator.score(plainPassword)
+                repository.saveCredential(
+                    com.salisalvia.salviabrowxer.data.local.SavedCredentialEntity(
+                        origin = if (cleanOrigin.contains("://")) cleanOrigin else "https://$cleanOrigin",
+                        host = host,
+                        username = username.trim(),
+                        encryptedPassword = encPass.ciphertextBase64,
+                        passwordIv = encPass.ivBase64,
+                        encryptedNote = encNote.ciphertextBase64,
+                        noteIv = encNote.ivBase64,
+                        strengthScore = score,
+                    ),
+                )
+            }.onSuccess {
+                _statusToast.value = if (s().isPersian) "رمز با رمزنگاری سخت‌افزاری ذخیره شد" else "Credential saved securely"
+            }.onFailure {
+                _statusToast.value = if (s().isPersian) "خطا در رمزنگاری کلید" else "Failed to encrypt credential"
+            }
+        }
+    }
+
+    fun decryptPassword(entity: com.salisalvia.salviabrowxer.data.local.SavedCredentialEntity): String =
+        runCatching {
+            com.salisalvia.salviabrowxer.engine.CredentialVaultCrypto.decrypt(
+                com.salisalvia.salviabrowxer.engine.CredentialVaultCrypto.EncryptedField(
+                    entity.encryptedPassword,
+                    entity.passwordIv,
+                ),
+            )
+        }.getOrDefault("")
+
+    fun deleteCredential(id: Long) {
+        viewModelScope.launch(Dispatchers.IO) { repository.deleteCredential(id) }
+    }
+
+    fun importCredentialsFromCsvUri(
+        resolver: android.content.ContentResolver,
+        uri: Uri,
+    ) {
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                val csvText = resolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+                val items = com.salisalvia.salviabrowxer.engine.CredentialCsvCodec.parse(csvText)
+                items.forEach { item ->
+                    val encPass = com.salisalvia.salviabrowxer.engine.CredentialVaultCrypto.encrypt(item.password)
+                    val encNote = com.salisalvia.salviabrowxer.engine.CredentialVaultCrypto.encrypt(item.note)
+                    repository.saveCredential(
+                        com.salisalvia.salviabrowxer.data.local.SavedCredentialEntity(
+                            origin = item.origin,
+                            host = item.host,
+                            username = item.username,
+                            encryptedPassword = encPass.ciphertextBase64,
+                            passwordIv = encPass.ivBase64,
+                            encryptedNote = encNote.ciphertextBase64,
+                            noteIv = encNote.ivBase64,
+                            strengthScore = com.salisalvia.salviabrowxer.engine.PasswordStrengthAndGenerator.score(item.password),
+                        ),
+                    )
+                }
+                items.size
+            }.onSuccess { count ->
+                _statusToast.value =
+                    if (s().isPersian) "$count رمز درون‌ریزی شد — فایل CSV را فوراً حذف کنید" else "Imported $count passwords — delete the CSV file"
+            }.onFailure {
+                _statusToast.value = if (s().isPersian) "خطا در خواندن فایل CSV" else "Could not import CSV"
+            }
+        }
+    }
+
+    // --- Reading List & Offline MHTML Archive ---
+
+    fun addActiveTabToReadingList() {
+        val tab = getCurrentTab()
+        if (tab.isStartPage || tab.url.isBlank()) return
+        if (tab.isIncognito) {
+            _statusToast.value =
+                if (s().isPersian) "صفحه ناشناس در فهرست مطالعه ذخیره نمی‌شود" else "Private tabs are not added to reading list"
+            return
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.saveReadingListItem(
+                com.salisalvia.salviabrowxer.data.local.ReadingListEntity(
+                    url = tab.url,
+                    title = tab.title.ifBlank { tab.url },
+                    excerpt = tab.domSnapshot.title.ifBlank { tab.url },
+                ),
+            )
+            _statusToast.value = if (s().isPersian) "به فهرست مطالعه اضافه شد" else "Added to reading list"
+        }
+        val archiveDir = java.io.File(getApplication<Application>().filesDir, "offline_pages").apply { mkdirs() }
+        val fileName = "${com.salisalvia.salviabrowxer.engine.FilterSubscriptionsCatalog.sha256Hex(tab.url).take(16)}.mht"
+        val destFile = java.io.File(archiveDir, fileName)
+        webViews[tab.id]?.saveWebArchive(destFile.absolutePath, false) { savedPath ->
+            if (!savedPath.isNullOrBlank()) {
+                viewModelScope.launch(Dispatchers.IO) {
+                    repository.setReadingListArchivePath(tab.url, savedPath)
+                }
+            }
+        }
+    }
+
+    fun toggleReadingListRead(
+        id: Long,
+        isRead: Boolean,
+    ) {
+        viewModelScope.launch(Dispatchers.IO) { repository.setReadingListItemRead(id, isRead) }
+    }
+
+    fun deleteReadingListItem(id: Long) {
+        viewModelScope.launch(Dispatchers.IO) { repository.deleteReadingListItem(id) }
+    }
+
+    // --- Filter List Subscriptions ---
+
+    fun toggleFilterSubscription(
+        id: Long,
+        enabled: Boolean,
+    ) {
+        viewModelScope.launch(Dispatchers.IO) { repository.setFilterSubscriptionEnabled(id, enabled) }
+    }
+
+    fun refreshFilterSubscription(sub: com.salisalvia.salviabrowxer.data.local.FilterSubscriptionEntity) {
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                val client = okhttp3.OkHttpClient.Builder().build()
+                val req = okhttp3.Request.Builder().url(sub.url).build()
+                val body = client.newCall(req).execute().use { resp ->
+                    check(resp.isSuccessful) { "HTTP ${resp.code}" }
+                    resp.body?.string().orEmpty()
+                }
+                val engine = com.salisalvia.salviabrowxer.engine.FilterListEngine.parse(body)
+                AdBlockerEngine.filterListEngine = engine
+                val hash = com.salisalvia.salviabrowxer.engine.FilterSubscriptionsCatalog.sha256Hex(body)
+                repository.saveFilterSubscription(
+                    sub.copy(
+                        isEnabled = true,
+                        ruleCount = engine.ruleCount,
+                        contentHash = hash,
+                        lastUpdatedAt = System.currentTimeMillis(),
+                    ),
+                )
+                engine.ruleCount
+            }.onSuccess { count ->
+                _statusToast.value =
+                    if (s().isPersian) "فهرست ${sub.name} با $count قاعده به‌روزرسانی شد" else "Updated ${sub.name} ($count rules)"
+            }.onFailure {
+                _statusToast.value =
+                    if (s().isPersian) "به‌روزرسانی ${sub.name} ناموفق بود" else "Failed to update ${sub.name}"
+            }
+        }
+    }
+
+    // --- Encrypted Full Backup & Restore (AES-256-GCM) ---
+
+    fun exportEncryptedBackupToUri(
+        resolver: android.content.ContentResolver,
+        uri: Uri,
+        passphrase: String,
+        includeCredentials: Boolean,
+    ) {
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                val bms =
+                    bookmarks.value.filter { !it.isFolder }.map {
+                        com.salisalvia.salviabrowxer.engine.EncryptedBackupEngine.BackupBookmark(
+                            it.title,
+                            it.url,
+                            it.category,
+                            it.isPinnedSpeedDial,
+                        )
+                    }
+                val rules =
+                    customAdRules.value.map {
+                        com.salisalvia.salviabrowxer.engine.EncryptedBackupEngine.BackupRule(
+                            it.pattern,
+                            it.isWhitelist,
+                            it.isEnabled,
+                        )
+                    }
+                val reading =
+                    repository.getReadingListOnce().map {
+                        com.salisalvia.salviabrowxer.engine.EncryptedBackupEngine.BackupReadingItem(
+                            it.url,
+                            it.title,
+                            it.excerpt,
+                            it.isRead,
+                        )
+                    }
+                val creds =
+                    if (includeCredentials) {
+                        repository.getAllCredentialsOnce().map {
+                            com.salisalvia.salviabrowxer.engine.EncryptedBackupEngine.BackupCredential(
+                                origin = it.origin,
+                                host = it.host,
+                                username = it.username,
+                                password = decryptPassword(it),
+                                note =
+                                    runCatching {
+                                        com.salisalvia.salviabrowxer.engine.CredentialVaultCrypto.decrypt(
+                                            com.salisalvia.salviabrowxer.engine.CredentialVaultCrypto.EncryptedField(
+                                                it.encryptedNote,
+                                                it.noteIv,
+                                            ),
+                                        )
+                                    }.getOrDefault(""),
+                            )
+                        }
+                    } else {
+                        emptyList()
+                    }
+                val st = settings.value
+                val envelope =
+                    com.salisalvia.salviabrowxer.engine.EncryptedBackupEngine.encryptBackup(
+                        com.salisalvia.salviabrowxer.engine.EncryptedBackupEngine.BackupPayload(
+                            exportedAt = System.currentTimeMillis(),
+                            bookmarks = bms,
+                            adRules = rules,
+                            readingList = reading,
+                            credentials = creds,
+                            settings =
+                                mapOf(
+                                    "theme" to st.themePreference.name,
+                                    "language" to st.appLanguage.name,
+                                    "searchEngine" to st.searchEngine.name,
+                                    "bottomBar" to st.bottomAddressBar.toString(),
+                                    "httpsOnly" to st.httpsOnlyMode.toString(),
+                                    "antiFp" to st.antiFingerprintEnabled.toString(),
+                                ),
+                        ),
+                        passphrase = passphrase,
+                    )
+                resolver.openOutputStream(uri)?.use { out ->
+                    out.write(envelope.toByteArray(Charsets.UTF_8))
+                } ?: error("Cannot open backup output stream")
+            }.onSuccess {
+                _statusToast.value =
+                    if (s().isPersian) "بکاپ رمزنگاری‌شده AES-256 ذخیره شد" else "Encrypted backup saved"
+            }.onFailure { err ->
+                _statusToast.value = err.message ?: if (s().isPersian) "خطا در ایجاد بکاپ" else "Backup failed"
+            }
+        }
+    }
+
+    fun importEncryptedBackupFromUri(
+        resolver: android.content.ContentResolver,
+        uri: Uri,
+        passphrase: String,
+    ) {
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                val text = resolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+                val payload = com.salisalvia.salviabrowxer.engine.EncryptedBackupEngine.decryptBackup(text, passphrase)
+                payload.bookmarks.forEach {
+                    repository.addBookmark(it.title, it.url, it.category, it.isPinnedSpeedDial)
+                }
+                payload.adRules.forEach {
+                    repository.addAdBlockRule(it.pattern, it.isWhitelist)
+                }
+                payload.readingList.forEach {
+                    repository.saveReadingListItem(
+                        com.salisalvia.salviabrowxer.data.local.ReadingListEntity(
+                            url = it.url,
+                            title = it.title,
+                            excerpt = it.excerpt,
+                            isRead = it.isRead,
+                        ),
+                    )
+                }
+                payload.credentials.forEach { cred ->
+                    val encPass = com.salisalvia.salviabrowxer.engine.CredentialVaultCrypto.encrypt(cred.password)
+                    val encNote = com.salisalvia.salviabrowxer.engine.CredentialVaultCrypto.encrypt(cred.note)
+                    repository.saveCredential(
+                        com.salisalvia.salviabrowxer.data.local.SavedCredentialEntity(
+                            origin = cred.origin,
+                            host = cred.host,
+                            username = cred.username,
+                            encryptedPassword = encPass.ciphertextBase64,
+                            passwordIv = encPass.ivBase64,
+                            encryptedNote = encNote.ciphertextBase64,
+                            noteIv = encNote.ivBase64,
+                            strengthScore = com.salisalvia.salviabrowxer.engine.PasswordStrengthAndGenerator.score(cred.password),
+                        ),
+                    )
+                }
+                payload
+            }.onSuccess { payload ->
+                val msg =
+                    if (s().isPersian) {
+                        "بازیابی انجام شد: ${payload.bookmarks.size} نشانک، ${payload.credentials.size} رمز، ${payload.readingList.size} مورد مطالعه"
+                    } else {
+                        "Restored ${payload.bookmarks.size} bookmarks, ${payload.credentials.size} passwords, ${payload.readingList.size} reading items"
+                    }
+                _statusToast.value = msg
+            }.onFailure {
+                _statusToast.value =
+                    if (s().isPersian) "گذرواژه اشتباه یا فایل بکاپ نامعتبر است" else "Wrong passphrase or invalid backup file"
+            }
+        }
+    }
+
+    // --- Media Playlist Position ---
+
+    fun recordMediaPlaylistPosition(
+        title: String,
+        uri: String,
+        mimeType: String,
+        positionMs: Long,
+    ) {
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.savePlaylistItem(
+                com.salisalvia.salviabrowxer.data.local.MediaPlaylistItemEntity(
+                    title = title,
+                    uri = uri,
+                    mimeType = mimeType,
+                    lastPositionMs = positionMs,
+                ),
+            )
         }
     }
 

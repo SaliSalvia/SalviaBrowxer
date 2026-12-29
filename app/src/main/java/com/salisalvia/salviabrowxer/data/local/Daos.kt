@@ -275,3 +275,160 @@ interface AdBlockRuleDao {
     @Query("DELETE FROM adblock_rules WHERE id = :id")
     suspend fun deleteById(id: Long)
 }
+
+@Dao
+interface TabGroupDao {
+    @Query("SELECT * FROM tab_groups ORDER BY orderIndex ASC, createdAt ASC")
+    fun getAllGroups(): Flow<List<TabGroupEntity>>
+
+    @Query("SELECT * FROM tab_groups ORDER BY orderIndex ASC, createdAt ASC")
+    suspend fun getAllGroupsOnce(): List<TabGroupEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(group: TabGroupEntity)
+
+    @Query("UPDATE tab_groups SET isCollapsed = :collapsed WHERE id = :id")
+    suspend fun setCollapsed(
+        id: String,
+        collapsed: Boolean,
+    )
+
+    @Query("UPDATE tab_groups SET title = :title, colorHex = :colorHex WHERE id = :id")
+    suspend fun renameAndColor(
+        id: String,
+        title: String,
+        colorHex: String,
+    )
+
+    @Query("DELETE FROM tab_groups WHERE id = :id")
+    suspend fun deleteById(id: String)
+}
+
+@Dao
+interface CredentialDao {
+    @Query("SELECT * FROM saved_credentials ORDER BY updatedAt DESC")
+    fun getAllCredentials(): Flow<List<SavedCredentialEntity>>
+
+    @Query("SELECT * FROM saved_credentials ORDER BY updatedAt DESC")
+    suspend fun getAllCredentialsOnce(): List<SavedCredentialEntity>
+
+    @Query("SELECT * FROM saved_credentials WHERE host = :host ORDER BY useCount DESC, updatedAt DESC")
+    suspend fun getByHost(host: String): List<SavedCredentialEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(credential: SavedCredentialEntity): Long
+
+    @Query("UPDATE saved_credentials SET useCount = useCount + 1, updatedAt = :now WHERE id = :id")
+    suspend fun incrementUse(
+        id: Long,
+        now: Long = System.currentTimeMillis(),
+    )
+
+    @Query("DELETE FROM saved_credentials WHERE id = :id")
+    suspend fun deleteById(id: Long)
+
+    @Query("DELETE FROM saved_credentials")
+    suspend fun clearAll()
+}
+
+@Dao
+interface ReadingListDao {
+    @Query("SELECT * FROM reading_list ORDER BY isRead ASC, addedAt DESC")
+    fun getAllItems(): Flow<List<ReadingListEntity>>
+
+    @Query("SELECT * FROM reading_list ORDER BY isRead ASC, addedAt DESC")
+    suspend fun getAllItemsOnce(): List<ReadingListEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(item: ReadingListEntity): Long
+
+    @Query("UPDATE reading_list SET isRead = :isRead WHERE id = :id")
+    suspend fun setRead(
+        id: Long,
+        isRead: Boolean,
+    )
+
+    @Query("UPDATE reading_list SET archivePath = :archivePath WHERE url = :url")
+    suspend fun setArchivePath(
+        url: String,
+        archivePath: String,
+    )
+
+    @Query("DELETE FROM reading_list WHERE id = :id")
+    suspend fun deleteById(id: Long)
+
+    @Query("DELETE FROM reading_list")
+    suspend fun clearAll()
+}
+
+@Dao
+interface SitePolicyDao {
+    @Query("SELECT * FROM site_policies ORDER BY updatedAt DESC")
+    fun getAllPolicies(): Flow<List<SitePolicyEntity>>
+
+    @Query("SELECT * FROM site_policies WHERE host = :host LIMIT 1")
+    suspend fun getByHost(host: String): SitePolicyEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(policy: SitePolicyEntity)
+
+    @Query(
+        "UPDATE site_policies SET adsBlockedCount = adsBlockedCount + :adsDelta, " +
+            "trackersBlockedCount = trackersBlockedCount + :trackersDelta, updatedAt = :now WHERE host = :host",
+    )
+    suspend fun addBlockedCounts(
+        host: String,
+        adsDelta: Long,
+        trackersDelta: Long,
+        now: Long = System.currentTimeMillis(),
+    ): Int
+
+    @Query("DELETE FROM site_policies")
+    suspend fun clearAll()
+}
+
+@Dao
+interface FilterSubscriptionDao {
+    @Query("SELECT * FROM filter_subscriptions ORDER BY id ASC")
+    fun getAll(): Flow<List<FilterSubscriptionEntity>>
+
+    @Query("SELECT * FROM filter_subscriptions ORDER BY id ASC")
+    suspend fun getAllOnce(): List<FilterSubscriptionEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(subscription: FilterSubscriptionEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertAllIgnore(subscriptions: List<FilterSubscriptionEntity>)
+
+    @Query("UPDATE filter_subscriptions SET isEnabled = :enabled WHERE id = :id")
+    suspend fun setEnabled(
+        id: Long,
+        enabled: Boolean,
+    )
+
+    @Query("DELETE FROM filter_subscriptions WHERE id = :id")
+    suspend fun deleteById(id: Long)
+}
+
+@Dao
+interface MediaPlaylistDao {
+    @Query("SELECT * FROM media_playlist_items ORDER BY orderIndex ASC, addedAt DESC")
+    fun getAll(): Flow<List<MediaPlaylistItemEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(item: MediaPlaylistItemEntity): Long
+
+    @Query("UPDATE media_playlist_items SET lastPositionMs = :positionMs WHERE uri = :uri")
+    suspend fun updatePosition(
+        uri: String,
+        positionMs: Long,
+    )
+
+    @Query("DELETE FROM media_playlist_items WHERE id = :id")
+    suspend fun deleteById(id: Long)
+
+    @Query("DELETE FROM media_playlist_items")
+    suspend fun clearAll()
+}
+

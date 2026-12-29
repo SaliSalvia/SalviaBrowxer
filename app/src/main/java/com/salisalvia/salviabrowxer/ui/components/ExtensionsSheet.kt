@@ -63,6 +63,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.salisalvia.salviabrowxer.data.local.ExtensionEntity
 import com.salisalvia.salviabrowxer.ui.i18n.LocalAppStrings
+import com.salisalvia.salviabrowxer.ui.i18n.UpgradeStrings
 import com.salisalvia.salviabrowxer.ui.theme.JetBrainsMonoFontFamily
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -77,9 +78,11 @@ fun ExtensionsSheet(
 ) {
     BackHandler(onBack = onDismiss)
     val s = LocalAppStrings.current
+    val u = remember(s.isPersian) { UpgradeStrings(s.isPersian) }
     var selectedTab by remember { mutableIntStateOf(0) }
     var showCreateDialog by remember { mutableStateOf(false) }
     var inspectingExtension by remember { mutableStateOf<ExtensionEntity?>(null) }
+    var permissionsExtension by remember { mutableStateOf<ExtensionEntity?>(null) }
 
     val installed = extensions.filter { it.isInstalled }
     val catalog = extensions.filterNot { it.isInstalled }
@@ -167,6 +170,7 @@ fun ExtensionsSheet(
                         onToggleEnabled = { enabled -> onToggleEnabled(ext.id, enabled) },
                         onInstallToggle = { install -> onSetInstalled(ext.id, install) },
                         onInspect = { inspectingExtension = ext },
+                        onInspectPermissions = { permissionsExtension = ext },
                         onDeleteCustom = { onDeleteCustomExtension(ext.id) },
                     )
                 }
@@ -236,6 +240,35 @@ fun ExtensionsSheet(
             },
         )
     }
+
+    permissionsExtension?.let { ext ->
+        AlertDialog(
+            onDismissRequest = { permissionsExtension = null },
+            title = { Text(u.extPermissionsTitle) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(s.extensionName(ext), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    Text(
+                        String.format(s.matchPatternLabelFormat, ext.matchPattern),
+                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily),
+                    )
+                    Text(
+                        String.format(s.permissionsLabelFormat, ext.permissions.ifBlank { "none" }),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    Text(
+                        String.format(s.runAtLabelFormat, ext.runAt),
+                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily),
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { permissionsExtension = null }) {
+                    Text(s.closeDesc)
+                }
+            },
+        )
+    }
 }
 
 @Composable
@@ -244,9 +277,11 @@ private fun ExtensionCard(
     onToggleEnabled: (Boolean) -> Unit,
     onInstallToggle: (Boolean) -> Unit,
     onInspect: () -> Unit,
+    onInspectPermissions: () -> Unit = {},
     onDeleteCustom: () -> Unit,
 ) {
     val s = LocalAppStrings.current
+    val u = remember(s.isPersian) { UpgradeStrings(s.isPersian) }
     val resolvedName = s.extensionName(extension)
     val resolvedDesc = s.extensionDescription(extension)
     val icon: ImageVector =
@@ -342,6 +377,9 @@ private fun ExtensionCard(
                     color = MaterialTheme.colorScheme.primary,
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(onClick = onInspectPermissions, modifier = Modifier.testTag("ext_permissions_${extension.id}")) {
+                        Text(u.extPermissionsButton)
+                    }
                     TextButton(onClick = onInspect) {
                         Text(s.viewCodeButton)
                     }

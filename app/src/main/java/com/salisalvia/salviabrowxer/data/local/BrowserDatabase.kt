@@ -22,8 +22,14 @@ import kotlinx.coroutines.launch
         MediaDownloadRequestContextEntity::class,
         TabSessionEntity::class,
         RecentlyClosedTabEntity::class,
+        TabGroupEntity::class,
+        SavedCredentialEntity::class,
+        ReadingListEntity::class,
+        SitePolicyEntity::class,
+        FilterSubscriptionEntity::class,
+        MediaPlaylistItemEntity::class,
     ],
-    version = DATABASE_VERSION_10,
+    version = DATABASE_VERSION_11,
     exportSchema = true,
 )
 abstract class BrowserDatabase : RoomDatabase() {
@@ -40,6 +46,18 @@ abstract class BrowserDatabase : RoomDatabase() {
     abstract fun tabSessionDao(): TabSessionDao
 
     abstract fun recentlyClosedTabDao(): RecentlyClosedTabDao
+
+    abstract fun tabGroupDao(): TabGroupDao
+
+    abstract fun credentialDao(): CredentialDao
+
+    abstract fun readingListDao(): ReadingListDao
+
+    abstract fun sitePolicyDao(): SitePolicyDao
+
+    abstract fun filterSubscriptionDao(): FilterSubscriptionDao
+
+    abstract fun mediaPlaylistDao(): MediaPlaylistDao
 
     companion object {
         internal val MIGRATION_8_9 =
@@ -137,6 +155,68 @@ abstract class BrowserDatabase : RoomDatabase() {
                 }
             }
 
+        internal val MIGRATION_10_11 =
+            object : Migration(DATABASE_VERSION_10, DATABASE_VERSION_11) {
+                override fun migrate(db: SupportSQLiteDatabase) {
+                    db.execSQL(
+                        "CREATE TABLE IF NOT EXISTS tab_groups (" +
+                            "id TEXT NOT NULL, title TEXT NOT NULL, colorHex TEXT NOT NULL, " +
+                            "isCollapsed INTEGER NOT NULL DEFAULT 0, orderIndex INTEGER NOT NULL DEFAULT 0, " +
+                            "createdAt INTEGER NOT NULL, PRIMARY KEY(id))",
+                    )
+                    db.execSQL(
+                        "CREATE TABLE IF NOT EXISTS saved_credentials (" +
+                            "id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, origin TEXT NOT NULL, " +
+                            "host TEXT NOT NULL, username TEXT NOT NULL, encryptedPassword TEXT NOT NULL, " +
+                            "passwordIv TEXT NOT NULL, encryptedNote TEXT NOT NULL, noteIv TEXT NOT NULL, " +
+                            "strengthScore INTEGER NOT NULL DEFAULT 0, useCount INTEGER NOT NULL DEFAULT 0, " +
+                            "createdAt INTEGER NOT NULL, updatedAt INTEGER NOT NULL)",
+                    )
+                    db.execSQL(
+                        "CREATE INDEX IF NOT EXISTS index_saved_credentials_host ON saved_credentials(host)",
+                    )
+                    db.execSQL(
+                        "CREATE TABLE IF NOT EXISTS reading_list (" +
+                            "id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, url TEXT NOT NULL, " +
+                            "title TEXT NOT NULL, excerpt TEXT NOT NULL, isRead INTEGER NOT NULL DEFAULT 0, " +
+                            "archivePath TEXT NOT NULL, addedAt INTEGER NOT NULL)",
+                    )
+                    db.execSQL(
+                        "CREATE UNIQUE INDEX IF NOT EXISTS index_reading_list_url ON reading_list(url)",
+                    )
+                    db.execSQL(
+                        "CREATE TABLE IF NOT EXISTS site_policies (" +
+                            "host TEXT NOT NULL, forceDesktopMode INTEGER, " +
+                            "allowHttpDowngrade INTEGER NOT NULL DEFAULT 0, " +
+                            "adsBlockedCount INTEGER NOT NULL DEFAULT 0, " +
+                            "trackersBlockedCount INTEGER NOT NULL DEFAULT 0, " +
+                            "updatedAt INTEGER NOT NULL, PRIMARY KEY(host))",
+                    )
+                    db.execSQL(
+                        "CREATE TABLE IF NOT EXISTS filter_subscriptions (" +
+                            "id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, name TEXT NOT NULL, " +
+                            "url TEXT NOT NULL, isEnabled INTEGER NOT NULL DEFAULT 1, " +
+                            "ruleCount INTEGER NOT NULL DEFAULT 0, contentHash TEXT NOT NULL, " +
+                            "lastUpdatedAt INTEGER NOT NULL)",
+                    )
+                    db.execSQL(
+                        "CREATE UNIQUE INDEX IF NOT EXISTS index_filter_subscriptions_url " +
+                            "ON filter_subscriptions(url)",
+                    )
+                    db.execSQL(
+                        "CREATE TABLE IF NOT EXISTS media_playlist_items (" +
+                            "id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, title TEXT NOT NULL, " +
+                            "uri TEXT NOT NULL, mimeType TEXT NOT NULL, durationMs INTEGER NOT NULL DEFAULT 0, " +
+                            "lastPositionMs INTEGER NOT NULL DEFAULT 0, orderIndex INTEGER NOT NULL DEFAULT 0, " +
+                            "addedAt INTEGER NOT NULL)",
+                    )
+                    db.execSQL(
+                        "CREATE UNIQUE INDEX IF NOT EXISTS index_media_playlist_items_uri " +
+                            "ON media_playlist_items(uri)",
+                    )
+                }
+            }
+
         internal val ALL_MIGRATIONS =
             arrayOf(
                 MIGRATION_2_3,
@@ -147,6 +227,7 @@ abstract class BrowserDatabase : RoomDatabase() {
                 MIGRATION_7_8,
                 MIGRATION_8_9,
                 MIGRATION_9_10,
+                MIGRATION_10_11,
             )
 
         @Volatile
@@ -252,3 +333,4 @@ abstract class BrowserDatabase : RoomDatabase() {
 private const val DATABASE_VERSION_8 = 8
 private const val DATABASE_VERSION_9 = 9
 private const val DATABASE_VERSION_10 = 10
+private const val DATABASE_VERSION_11 = 11

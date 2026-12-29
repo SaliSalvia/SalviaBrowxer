@@ -406,6 +406,8 @@ data class AppStrings(
             ThemePreference.DARK -> if (isPersian) "تیره کیهانی" else "Cosmic Dark"
             ThemePreference.LIGHT -> if (isPersian) "روشن" else "Light"
             ThemePreference.SYSTEM -> if (isPersian) "مطابق سیستم" else "Follow System"
+            ThemePreference.AMOLED -> if (isPersian) "مشکی خالص (AMOLED)" else "AMOLED Black"
+            ThemePreference.MATERIAL_YOU -> if (isPersian) "رنگ پویا (Material You)" else "Material You"
         }
 
     fun extensionName(ext: ExtensionEntity): String =

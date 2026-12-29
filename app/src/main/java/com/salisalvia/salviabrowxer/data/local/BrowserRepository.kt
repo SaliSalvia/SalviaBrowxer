@@ -14,6 +14,12 @@ class BrowserRepository(
     private val adBlockRuleDao = db.adBlockRuleDao()
     private val tabSessionDao = db.tabSessionDao()
     private val recentlyClosedTabDao = db.recentlyClosedTabDao()
+    private val tabGroupDao = db.tabGroupDao()
+    private val credentialDao = db.credentialDao()
+    private val readingListDao = db.readingListDao()
+    private val sitePolicyDao = db.sitePolicyDao()
+    private val filterSubscriptionDao = db.filterSubscriptionDao()
+    private val mediaPlaylistDao = db.mediaPlaylistDao()
 
     val bookmarks: Flow<List<BookmarkEntity>> = bookmarkDao.getAllBookmarks()
     val history: Flow<List<HistoryEntity>> = historyDao.getRecentHistory()
@@ -21,6 +27,12 @@ class BrowserRepository(
     val activeExtensions: Flow<List<ExtensionEntity>> = extensionDao.getActiveExtensions()
     val downloads: Flow<List<DownloadEntity>> = downloadDao.getAllDownloads()
     val customAdRules: Flow<List<AdBlockRuleEntity>> = adBlockRuleDao.getAllRules()
+    val tabGroups: Flow<List<TabGroupEntity>> = tabGroupDao.getAllGroups()
+    val credentials: Flow<List<SavedCredentialEntity>> = credentialDao.getAllCredentials()
+    val readingList: Flow<List<ReadingListEntity>> = readingListDao.getAllItems()
+    val sitePolicies: Flow<List<SitePolicyEntity>> = sitePolicyDao.getAllPolicies()
+    val filterSubscriptions: Flow<List<FilterSubscriptionEntity>> = filterSubscriptionDao.getAll()
+    val mediaPlaylist: Flow<List<MediaPlaylistItemEntity>> = mediaPlaylistDao.getAll()
 
     suspend fun ensureSeeded() {
         val builtIns = ExtensionEngine.builtInExtensions()
@@ -276,6 +288,146 @@ class BrowserRepository(
     ) = adBlockRuleDao.setEnabled(id, enabled)
 
     suspend fun deleteAdBlockRule(id: Long) = adBlockRuleDao.deleteById(id)
+
+    // --- Tab groups ---
+
+    suspend fun saveTabGroup(group: TabGroupEntity) = tabGroupDao.upsert(group)
+
+    suspend fun setTabGroupCollapsed(
+        id: String,
+        collapsed: Boolean,
+    ) = tabGroupDao.setCollapsed(id, collapsed)
+
+    suspend fun renameTabGroup(
+        id: String,
+        title: String,
+        colorHex: String,
+    ) = tabGroupDao.renameAndColor(id, title.trim(), colorHex)
+
+    suspend fun deleteTabGroup(id: String) = tabGroupDao.deleteById(id)
+
+    // --- Encrypted credential vault ---
+
+    suspend fun getAllCredentialsOnce(): List<SavedCredentialEntity> = credentialDao.getAllCredentialsOnce()
+
+    suspend fun getCredentialsForHost(host: String): List<SavedCredentialEntity> = credentialDao.getByHost(host.lowercase().trim())
+
+    suspend fun saveCredential(credential: SavedCredentialEntity): Long = credentialDao.upsert(credential)
+
+    suspend fun markCredentialUsed(id: Long) = credentialDao.incrementUse(id)
+
+    suspend fun deleteCredential(id: Long) = credentialDao.deleteById(id)
+
+    suspend fun clearAllCredentials() = credentialDao.clearAll()
+
+    // --- Reading list & offline archive ---
+
+    suspend fun getReadingListOnce(): List<ReadingListEntity> = readingListDao.getAllItemsOnce()
+
+    suspend fun saveReadingListItem(item: ReadingListEntity): Long = readingListDao.upsert(item)
+
+    suspend fun setReadingListItemRead(
+        id: Long,
+        isRead: Boolean,
+    ) = readingListDao.setRead(id, isRead)
+
+    suspend fun setReadingListArchivePath(
+        url: String,
+        archivePath: String,
+    ) = readingListDao.setArchivePath(url, archivePath)
+
+    suspend fun deleteReadingListItem(id: Long) = readingListDao.deleteById(id)
+
+    suspend fun clearReadingList() = readingListDao.clearAll()
+
+    // --- Per-site policies & local analytics ---
+
+    suspend fun getSitePolicy(host: String): SitePolicyEntity? = sitePolicyDao.getByHost(host.lowercase().trim())
+
+    suspend fun setSiteDesktopMode(
+        host: String,
+        desktopMode: Boolean?,
+    ) {
+        val cleanHost = host.lowercase().trim()
+        if (cleanHost.isEmpty()) return
+        db.withTransaction {
+            val existing = sitePolicyDao.getByHost(cleanHost)
+            sitePolicyDao.upsert(
+                (existing ?: SitePolicyEntity(host = cleanHost)).copy(
+                    forceDesktopMode = desktopMode,
+                    updatedAt = System.currentTimeMillis(),
+                ),
+            )
+        }
+    }
+
+    suspend fun setSiteAllowHttpDowngrade(
+        host: String,
+        allowed: Boolean,
+    ) {
+        val cleanHost = host.lowercase().trim()
+        if (cleanHost.isEmpty()) return
+        db.withTransaction {
+            val existing = sitePolicyDao.getByHost(cleanHost)
+            sitePolicyDao.upsert(
+                (existing ?: SitePolicyEntity(host = cleanHost)).copy(
+                    allowHttpDowngrade = allowed,
+                    updatedAt = System.currentTimeMillis(),
+                ),
+            )
+        }
+    }
+
+    suspend fun recordSiteBlockedStats(
+        host: String,
+        adsDelta: Long,
+        trackersDelta: Long,
+    ) {
+        val cleanHost = host.lowercase().trim()
+        if (cleanHost.isEmpty() || (adsDelta == 0L && trackersDelta == 0L)) return
+        db.withTransaction {
+            val updated = sitePolicyDao.addBlockedCounts(cleanHost, adsDelta, trackersDelta)
+            if (updated == 0) {
+                sitePolicyDao.upsert(
+                    SitePolicyEntity(
+                        host = cleanHost,
+                        adsBlockedCount = adsDelta,
+                        trackersBlockedCount = trackersDelta,
+                    ),
+                )
+            }
+        }
+    }
+
+    suspend fun clearSitePolicies() = sitePolicyDao.clearAll()
+
+    // --- Filter list subscriptions ---
+
+    suspend fun ensureDefaultFilterSubscriptions(defaults: List<FilterSubscriptionEntity>) {
+        filterSubscriptionDao.insertAllIgnore(defaults)
+    }
+
+    suspend fun saveFilterSubscription(subscription: FilterSubscriptionEntity): Long = filterSubscriptionDao.upsert(subscription)
+
+    suspend fun setFilterSubscriptionEnabled(
+        id: Long,
+        enabled: Boolean,
+    ) = filterSubscriptionDao.setEnabled(id, enabled)
+
+    suspend fun deleteFilterSubscription(id: Long) = filterSubscriptionDao.deleteById(id)
+
+    // --- Media playlist queue ---
+
+    suspend fun savePlaylistItem(item: MediaPlaylistItemEntity): Long = mediaPlaylistDao.upsert(item)
+
+    suspend fun updatePlaylistPosition(
+        uri: String,
+        positionMs: Long,
+    ) = mediaPlaylistDao.updatePosition(uri, positionMs)
+
+    suspend fun deletePlaylistItem(id: Long) = mediaPlaylistDao.deleteById(id)
+
+    suspend fun clearMediaPlaylist() = mediaPlaylistDao.clearAll()
 
     private companion object {
         const val MAX_HISTORY_ENTRIES = 5_000

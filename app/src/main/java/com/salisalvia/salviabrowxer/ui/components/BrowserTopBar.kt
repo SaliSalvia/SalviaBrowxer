@@ -37,17 +37,22 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ChromeReaderMode
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Computer
+import androidx.compose.material.icons.filled.ContentPasteGo
 import androidx.compose.material.icons.filled.DeveloperMode
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MoreVert
@@ -100,19 +105,26 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.salisalvia.salviabrowxer.engine.LocaleFormatting
 import com.salisalvia.salviabrowxer.engine.OmniboxCandidate
 import com.salisalvia.salviabrowxer.engine.OmniboxSuggestionKind
 import com.salisalvia.salviabrowxer.engine.OmniboxSuggestionProvider
 import com.salisalvia.salviabrowxer.ui.ActiveSheet
 import com.salisalvia.salviabrowxer.ui.BrowserTab
+import com.salisalvia.salviabrowxer.ui.FindInPageState
 import com.salisalvia.salviabrowxer.ui.i18n.LocalAppStrings
+import com.salisalvia.salviabrowxer.ui.i18n.UpgradeStrings
+import androidx.compose.material3.ripple
 import com.salisalvia.salviabrowxer.ui.theme.CosmicViolet
 import com.salisalvia.salviabrowxer.ui.theme.ElectricCyan
 import com.salisalvia.salviabrowxer.ui.theme.JetBrainsMonoFontFamily
+import com.salisalvia.salviabrowxer.ui.theme.NebulaMagenta
 import com.salisalvia.salviabrowxer.ui.theme.SalviaMotion
 import com.salisalvia.salviabrowxer.ui.theme.SalviaTokens
 import com.salisalvia.salviabrowxer.ui.theme.SapphireBlue
 import com.salisalvia.salviabrowxer.ui.theme.SapphireGlow
+import com.salisalvia.salviabrowxer.ui.theme.StealthViolet
+import com.salisalvia.salviabrowxer.ui.theme.pressScale
 import com.salisalvia.salviabrowxer.ui.theme.rememberReduceMotion
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -138,8 +150,16 @@ fun BrowserTopBar(
     onToggleReaderMode: () -> Unit = {},
     onPrintPage: () -> Unit = {},
     onVoiceSearch: () -> Unit = {},
+    findInPageState: FindInPageState = FindInPageState(),
+    usePersianDigits: Boolean = false,
+    onAddToReadingList: () -> Unit = {},
+    onOpenFireDialog: () -> Unit = {},
+    bottomBarMode: Boolean = false,
+    applyBottomInset: Boolean = bottomBarMode,
 ) {
     val s = LocalAppStrings.current
+    val u = remember(s.isPersian) { UpgradeStrings(s.isPersian) }
+    val context = androidx.compose.ui.platform.LocalContext.current
     val reduceMotion = rememberReduceMotion()
     val focusManager = LocalFocusManager.current
     var urlInput by remember(tab.id, tab.url) { mutableStateOf(TextFieldValue(tab.url)) }
@@ -167,7 +187,26 @@ fun BrowserTopBar(
     }
 
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.25f
-    val barColor = if (!isDark) MaterialTheme.colorScheme.surface else SalviaTokens.Colors.Bg.copy(alpha = 0.94f)
+    val barColor =
+        when {
+            !isDark -> MaterialTheme.colorScheme.surface.copy(alpha = 0.96f)
+            tab.isIncognito -> SalviaTokens.Colors.Bg.copy(alpha = 0.92f)
+            else -> MaterialTheme.colorScheme.background.copy(alpha = 0.92f)
+        }
+    val clipboardUrl =
+        remember(isFocused) {
+            if (!isFocused) {
+                null
+            } else {
+                val cm = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+                val raw = cm?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString()?.trim().orEmpty()
+                if (raw.startsWith("https://", ignoreCase = true) || raw.startsWith("http://", ignoreCase = true)) {
+                    raw
+                } else {
+                    null
+                }
+            }
+        }
     val omniboxSuggestions =
         if (isFocused && urlInput.text.isNotBlank()) {
             OmniboxSuggestionProvider.suggest(
@@ -181,8 +220,17 @@ fun BrowserTopBar(
 
     Surface(color = barColor, tonalElevation = 0.dp, modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.fillMaxWidth()) {
+            if (bottomBarMode) {
+                PrismHairline(isIncognito = tab.isIncognito, height = 1.dp, alpha = 0.7f)
+            }
+            val insetModifier =
+                when {
+                    bottomBarMode && applyBottomInset -> Modifier.navigationBarsPadding()
+                    bottomBarMode -> Modifier
+                    else -> Modifier.statusBarsPadding()
+                }
             Column(
-                modifier = Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 10.dp, vertical = 6.dp),
+                modifier = Modifier.fillMaxWidth().then(insetModifier).padding(horizontal = 10.dp, vertical = 6.dp),
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -245,7 +293,7 @@ fun BrowserTopBar(
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Spacer(modifier = Modifier.width(4.dp))
                                         Text(
-                                            text = blockedCount.toString(),
+                                            text = LocaleFormatting.formatNumber(blockedCount, usePersianDigits),
                                             style =
                                                 MaterialTheme.typography.labelSmall.copy(
                                                     fontFamily = JetBrainsMonoFontFamily,
@@ -259,23 +307,36 @@ fun BrowserTopBar(
                         }
                     }
 
-                    val omniboxBorderColor by animateColorAsState(
-                        targetValue = if (isFocused) ElectricCyan else SapphireGlow.copy(alpha = 0.45f),
-                        animationSpec = tween(SalviaMotion.Duration.Short),
-                        label = "omnibox_border",
-                    )
+                    val omniboxBorderBrush =
+                        when {
+                            isFocused && tab.isIncognito ->
+                                Brush.horizontalGradient(listOf(StealthViolet, NebulaMagenta))
+                            isFocused ->
+                                Brush.horizontalGradient(listOf(ElectricCyan, SapphireGlow, NebulaMagenta))
+                            !isDark ->
+                                Brush.horizontalGradient(
+                                    listOf(
+                                        MaterialTheme.colorScheme.outline.copy(alpha = 0.55f),
+                                        MaterialTheme.colorScheme.outline.copy(alpha = 0.40f),
+                                    ),
+                                )
+                            tab.isIncognito ->
+                                Brush.horizontalGradient(listOf(StealthViolet.copy(alpha = 0.42f), NebulaMagenta.copy(alpha = 0.25f)))
+                            else ->
+                                Brush.horizontalGradient(listOf(SapphireGlow.copy(alpha = 0.42f), ElectricCyan.copy(alpha = 0.26f)))
+                        }
                     Box(
                         modifier =
                             Modifier
                                 .weight(1f)
                                 .height(48.dp)
                                 .clip(SalviaTokens.Shapes.Field)
-                                .background(SalviaTokens.Colors.Surface2)
+                                .background(cosmicCardSurfaceColor(isIncognito = tab.isIncognito, elevated = true))
                                 .border(
                                     width = if (isFocused) 1.5.dp else 1.dp,
-                                    color = omniboxBorderColor,
+                                    brush = omniboxBorderBrush,
                                     shape = SalviaTokens.Shapes.Field,
-                                ).padding(start = 16.dp, end = 8.dp),
+                                ).padding(start = 16.dp, end = 6.dp),
                         contentAlignment = Alignment.CenterStart,
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
@@ -415,6 +476,49 @@ fun BrowserTopBar(
                     }
                 }
 
+                // Local-only Paste-and-go clipboard chip (never sends clipboard over network).
+                AnimatedVisibility(visible = isFocused && clipboardUrl != null && clipboardUrl != tab.url) {
+                    val clip = clipboardUrl.orEmpty()
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(top = 6.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f))
+                                .clickable {
+                                    urlInput = TextFieldValue(clip)
+                                    focusManager.clearFocus()
+                                    onNavigate(clip)
+                                }.padding(horizontal = 12.dp, vertical = 10.dp)
+                                .testTag("paste_and_go_chip"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.ContentPasteGo,
+                            contentDescription = u.pasteAndGo,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = u.pasteAndGo,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            )
+                            Text(
+                                text = clip,
+                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+
                 AnimatedVisibility(visible = isFocused && omniboxSuggestions.isNotEmpty()) {
                     Column(
                         modifier =
@@ -422,10 +526,10 @@ fun BrowserTopBar(
                                 .fillMaxWidth()
                                 .padding(top = 6.dp)
                                 .clip(SalviaTokens.Shapes.Card)
-                                .background(SalviaTokens.Colors.Surface2)
+                                .background(cosmicCardSurfaceColor(isIncognito = tab.isIncognito, elevated = true))
                                 .border(
                                     width = 1.dp,
-                                    color = SapphireGlow.copy(alpha = 0.35f),
+                                    color = cosmicHairlineColor(tab.isIncognito),
                                     shape = SalviaTokens.Shapes.Card,
                                 ).testTag("omnibox_suggestions"),
                     ) {
@@ -510,6 +614,28 @@ fun BrowserTopBar(
                                 inner()
                             },
                         )
+                        if (findQuery.isNotBlank() && findInPageState.totalMatches >= 0) {
+                            val matchText =
+                                if (findInPageState.totalMatches == 0) {
+                                    LocaleFormatting.formatDigits("0/0", usePersianDigits)
+                                } else {
+                                    LocaleFormatting.formatDigits(
+                                        "${findInPageState.activeMatchOrdinal + 1}/${findInPageState.totalMatches}",
+                                        usePersianDigits,
+                                    )
+                                }
+                            Text(
+                                text = matchText,
+                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily),
+                                color =
+                                    if (findInPageState.totalMatches == 0) {
+                                        MaterialTheme.colorScheme.error
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                modifier = Modifier.padding(horizontal = 4.dp).testTag("find_match_counter"),
+                            )
+                        }
                         IconButton(onClick = { onFindNext(false) }, modifier = Modifier.minimumInteractiveComponentSize()) {
                             Icon(Icons.Default.KeyboardArrowUp, contentDescription = s.findPrevDesc)
                         }
@@ -542,7 +668,9 @@ fun BrowserTopBar(
                     }
                 }
             }
-            PrismHairline(isIncognito = tab.isIncognito, height = 1.dp, alpha = 0.8f)
+            if (!bottomBarMode) {
+                PrismHairline(isIncognito = tab.isIncognito, height = 1.dp, alpha = 0.8f)
+            }
         }
     }
     if (menuExpanded) {
@@ -557,6 +685,8 @@ fun BrowserTopBar(
             onSharePage = onSharePage,
             onToggleReaderMode = onToggleReaderMode,
             onPrintPage = onPrintPage,
+            onAddToReadingList = onAddToReadingList,
+            onOpenFireDialog = onOpenFireDialog,
         )
     }
 }
@@ -564,6 +694,7 @@ fun BrowserTopBar(
 private data class BrowserMenuTileSpec(
     val icon: ImageVector,
     val title: String,
+    val accent: Color,
     val onClick: () -> Unit,
 )
 
@@ -580,8 +711,11 @@ private fun BrowserMenuSheet(
     onSharePage: () -> Unit,
     onToggleReaderMode: () -> Unit,
     onPrintPage: () -> Unit,
+    onAddToReadingList: () -> Unit = {},
+    onOpenFireDialog: () -> Unit = {},
 ) {
     val s = LocalAppStrings.current
+    val u = remember(s.isPersian) { UpgradeStrings(s.isPersian) }
     val reduceMotion = rememberReduceMotion()
     var menuItemsVisible by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { menuItemsVisible = true }
@@ -593,30 +727,34 @@ private fun BrowserMenuSheet(
     }
 
     fun tile(
-        icon: androidx.compose.ui.graphics.vector.ImageVector,
+        icon: ImageVector,
         label: String,
+        accent: Color,
         onClick: () -> Unit,
-    ) = BrowserMenuTileSpec(icon, label) { perform(onClick) }
+    ) = BrowserMenuTileSpec(icon, label, accent) { perform(onClick) }
 
     val tiles =
         buildList {
-            add(tile(Icons.Default.Bookmark, s.menuBookmarks) { onOpenSheet(ActiveSheet.BOOKMARKS) })
-            add(tile(Icons.Default.History, s.menuHistory) { onOpenSheet(ActiveSheet.HISTORY) })
-            add(tile(Icons.Default.Download, s.menuDownloads) { onOpenSheet(ActiveSheet.DOWNLOADS) })
-            add(tile(Icons.Default.Extension, s.extensionsDesc) { onOpenSheet(ActiveSheet.EXTENSIONS) })
-            add(tile(Icons.Default.DeveloperMode, s.menuDevTools) { onOpenSheet(ActiveSheet.DEVTOOLS) })
+            add(tile(Icons.Default.Bookmark, s.menuBookmarks, SalviaTokens.Colors.Blue) { onOpenSheet(ActiveSheet.BOOKMARKS) })
+            add(tile(Icons.Default.History, s.menuHistory, SalviaTokens.Colors.Cyan) { onOpenSheet(ActiveSheet.HISTORY) })
+            add(tile(Icons.Default.Download, s.menuDownloads, ElectricCyan) { onOpenSheet(ActiveSheet.DOWNLOADS) })
+            add(tile(Icons.Default.Key, if (u.isFa) "رمزها" else "Passwords", SalviaTokens.Colors.Green) { onOpenSheet(ActiveSheet.PASSWORDS) })
+            add(tile(Icons.AutoMirrored.Filled.MenuBook, if (u.isFa) "مطالعه" else "Reading", SalviaTokens.Colors.Amber) { onOpenSheet(ActiveSheet.READING_LIST) })
+            add(tile(Icons.Default.Extension, s.extensionsDesc, SalviaTokens.Colors.Violet) { onOpenSheet(ActiveSheet.EXTENSIONS) })
+            add(tile(Icons.Default.DeveloperMode, s.menuDevTools, SalviaTokens.Colors.Green) { onOpenSheet(ActiveSheet.DEVTOOLS) })
             add(
                 tile(
                     if (tab.isDesktopMode) Icons.Default.PhoneAndroid else Icons.Default.Computer,
                     if (tab.isDesktopMode) s.menuMobileView else s.menuDesktopView,
+                    SapphireGlow,
                     onToggleDesktopMode,
                 ),
             )
-            add(tile(Icons.Default.Share, s.menuSharePage, onSharePage))
+            add(tile(Icons.Default.Share, s.menuSharePage, SalviaTokens.Colors.Cyan, onSharePage))
             if (!tab.isStartPage) {
-                add(tile(Icons.Default.Print, s.menuPrintPage, onPrintPage))
+                add(tile(Icons.Default.Print, s.menuPrintPage, NebulaMagenta, onPrintPage))
             }
-            add(tile(Icons.Default.Settings, s.menuSettings) { onOpenSheet(ActiveSheet.SETTINGS) })
+            add(tile(Icons.Default.Settings, s.menuSettings, MaterialTheme.colorScheme.primary) { onOpenSheet(ActiveSheet.SETTINGS) })
         }
 
     ModalBottomSheet(
@@ -736,7 +874,18 @@ private fun BrowserMenuSheet(
                                 title = if (tab.isReaderMode) s.menuExitReaderMode else s.menuReaderMode,
                                 onClick = { perform(onToggleReaderMode) },
                             )
+                            BrowserMenuRow(
+                                icon = Icons.Default.BookmarkAdd,
+                                title = u.readingAddCurrent,
+                                onClick = { perform(onAddToReadingList) },
+                            )
                         }
+                        BrowserMenuRow(
+                            icon = Icons.Default.LocalFireDepartment,
+                            title = u.fireMenuLabel,
+                            tint = MaterialTheme.colorScheme.error,
+                            onClick = { perform(onOpenFireDialog) },
+                        )
                     }
                 }
             }
@@ -749,32 +898,34 @@ private fun BrowserMenuTile(
     tile: BrowserMenuTileSpec,
     modifier: Modifier = Modifier,
 ) {
-    val source =
-        remember {
-            androidx.compose.foundation.interaction
-                .MutableInteractionSource()
-        }
+    val source = remember { MutableInteractionSource() }
     Column(
         modifier =
             modifier
                 .heightIn(min = 88.dp)
                 .clip(SalviaTokens.Shapes.Tile)
-                .background(MaterialTheme.colorScheme.surfaceVariant)
-                .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f), SalviaTokens.Shapes.Tile)
-                .clickable(interactionSource = source, indication = null, role = Role.Button, onClick = tile.onClick)
-                .padding(horizontal = 8.dp, vertical = 10.dp),
+                .background(cosmicCardSurfaceColor(elevated = true))
+                .border(1.dp, cosmicHairlineColor(), SalviaTokens.Shapes.Tile)
+                .pressScale(source, 0.94f)
+                .clickable(
+                    interactionSource = source,
+                    indication = ripple(bounded = true),
+                    role = Role.Button,
+                    onClick = tile.onClick,
+                ).padding(horizontal = 6.dp, vertical = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Box(
             modifier =
                 Modifier
-                    .size(38.dp)
+                    .size(40.dp)
                     .clip(RoundedCornerShape(13.dp))
-                    .background(MaterialTheme.colorScheme.primaryContainer),
+                    .background(tile.accent.copy(alpha = 0.15f))
+                    .border(0.8.dp, tile.accent.copy(alpha = 0.28f), RoundedCornerShape(13.dp)),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(tile.icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+            Icon(tile.icon, contentDescription = null, tint = tile.accent, modifier = Modifier.size(20.dp))
         }
         Text(
             text = tile.title,
@@ -791,6 +942,7 @@ private fun BrowserMenuTile(
 private fun BrowserMenuRow(
     icon: ImageVector,
     title: String,
+    tint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     onClick: () -> Unit,
 ) {
     Row(
@@ -804,11 +956,12 @@ private fun BrowserMenuRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
         Text(
             text = title,
             style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurface,
+            color = if (tint == MaterialTheme.colorScheme.error) tint else MaterialTheme.colorScheme.onSurface,
+            fontWeight = if (tint == MaterialTheme.colorScheme.error) FontWeight.SemiBold else FontWeight.Normal,
             modifier = Modifier.weight(1f),
         )
     }

@@ -67,10 +67,16 @@ import com.salisalvia.salviabrowxer.ui.components.BrowserTopBar
 import com.salisalvia.salviabrowxer.ui.components.CosmicSpaceBackdrop
 import com.salisalvia.salviabrowxer.ui.components.DevToolsSheet
 import com.salisalvia.salviabrowxer.ui.components.DownloadsSheet
+import com.salisalvia.salviabrowxer.ui.components.EncryptedBackupDialog
 import com.salisalvia.salviabrowxer.ui.components.ExtensionsSheet
+import com.salisalvia.salviabrowxer.ui.components.FilterSubscriptionsDialog
+import com.salisalvia.salviabrowxer.ui.components.FireButtonDialog
 import com.salisalvia.salviabrowxer.ui.components.FloatingDownloadBubble
 import com.salisalvia.salviabrowxer.ui.components.HistorySheet
 import com.salisalvia.salviabrowxer.ui.components.MediaDownloaderSheet
+import com.salisalvia.salviabrowxer.ui.components.OnboardingDialog
+import com.salisalvia.salviabrowxer.ui.components.PasswordVaultSheet
+import com.salisalvia.salviabrowxer.ui.components.ReadingListSheet
 import com.salisalvia.salviabrowxer.ui.components.SettingsSheet
 import com.salisalvia.salviabrowxer.ui.components.SiteInfoSheet
 import com.salisalvia.salviabrowxer.ui.components.StartPageScreen
@@ -175,6 +181,20 @@ fun SalviaBrowserApp(viewModel: BrowserViewModel) {
     val customAdRules by viewModel.customAdRules.collectAsStateWithLifecycle()
     val toastMessage by viewModel.statusToast.collectAsStateWithLifecycle()
     val findQuery by viewModel.findInPageQuery.collectAsStateWithLifecycle()
+    val findInPageState by viewModel.findInPageState.collectAsStateWithLifecycle()
+    val tabGroups by viewModel.tabGroups.collectAsStateWithLifecycle()
+    val credentials by viewModel.credentials.collectAsStateWithLifecycle()
+    val readingList by viewModel.readingList.collectAsStateWithLifecycle()
+    val sitePolicies by viewModel.sitePolicies.collectAsStateWithLifecycle()
+    val filterSubscriptions by viewModel.filterSubscriptions.collectAsStateWithLifecycle()
+    val lastClosedTabForUndo by viewModel.lastClosedTabForUndo.collectAsStateWithLifecycle()
+
+    var showFireDialog by remember { mutableStateOf(false) }
+    var showBackupDialog by remember { mutableStateOf(false) }
+    var backupStartInRestore by remember { mutableStateOf(false) }
+    var showFilterSubscriptionsDialog by remember { mutableStateOf(false) }
+    var pendingBackupPassphrase by remember { mutableStateOf("") }
+    var pendingBackupIncludeCreds by remember { mutableStateOf(true) }
 
     val activeTab = tabs.firstOrNull { it.id == activeTabId } ?: tabs.first()
     var hadIncognitoTabs by remember { mutableStateOf(tabs.any { it.isIncognito }) }
@@ -192,10 +212,12 @@ fun SalviaBrowserApp(viewModel: BrowserViewModel) {
 
     val isDarkTheme =
         when (settings.themePreference) {
-            ThemePreference.DARK -> true
+            ThemePreference.DARK, ThemePreference.AMOLED -> true
             ThemePreference.LIGHT -> false
-            ThemePreference.SYSTEM -> isSystemInDarkTheme()
+            ThemePreference.SYSTEM, ThemePreference.MATERIAL_YOU -> isSystemInDarkTheme()
         }
+    val useAmoled = settings.themePreference == ThemePreference.AMOLED
+    val useDynamicColor = settings.themePreference == ThemePreference.MATERIAL_YOU
     val activeExtensionsCount = extensions.count { it.isInstalled && it.isEnabled }
     val isBookmarked = !activeTab.isStartPage && bookmarks.any { it.url == activeTab.url }
     val snackbarHostState = remember { SnackbarHostState() }
@@ -289,6 +311,33 @@ fun SalviaBrowserApp(viewModel: BrowserViewModel) {
         rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             if (uri != null) viewModel.importBookmarksFromSafUri(context.contentResolver, uri)
         }
+    val importPasswordsCsvLauncher =
+        rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri != null) viewModel.importCredentialsFromCsvUri(context.contentResolver, uri)
+        }
+    val exportEncryptedBackupLauncher =
+        rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+            if (uri != null && pendingBackupPassphrase.length >= 8) {
+                viewModel.exportEncryptedBackupToUri(
+                    context.contentResolver,
+                    uri,
+                    pendingBackupPassphrase,
+                    pendingBackupIncludeCreds,
+                )
+            }
+            pendingBackupPassphrase = ""
+        }
+    val importEncryptedBackupLauncher =
+        rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri != null && pendingBackupPassphrase.length >= 8) {
+                viewModel.importEncryptedBackupFromUri(
+                    context.contentResolver,
+                    uri,
+                    pendingBackupPassphrase,
+                )
+            }
+            pendingBackupPassphrase = ""
+        }
 
     // Voice search uses the system recognizer, so the app itself needs no microphone permission.
     val voiceSearchLauncher =
@@ -352,8 +401,76 @@ fun SalviaBrowserApp(viewModel: BrowserViewModel) {
         NavaBrowserTheme(
             darkTheme = isDarkTheme,
             isIncognito = activeTab.isIncognito,
+            useAmoled = useAmoled,
+            useDynamicColor = useDynamicColor,
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
+                val topBarComposable: @Composable () -> Unit = {
+                    BrowserTopBar(
+                        tab = activeTab,
+                        isBookmarked = isBookmarked,
+                        adBlockEnabled = settings.adBlockEnabled,
+                        activeExtensionsCount = activeExtensionsCount,
+                        findInPageActive = activeSheet == ActiveSheet.FIND_IN_PAGE,
+                        findQuery = findQuery,
+                        findInPageState = findInPageState,
+                        usePersianDigits = settings.persianDigitsEnabled,
+                        bottomBarMode = settings.bottomAddressBar,
+                        applyBottomInset = false,
+                        omniboxCandidates = omniboxCandidates,
+                        onNavigate = { viewModel.navigateActiveTab(it) },
+                        onReloadOrStop = { viewModel.reloadOrStop() },
+                        onOpenSheet = { viewModel.openSheet(it) },
+                        onToggleBookmark = { viewModel.toggleBookmarkActiveTab() },
+                        onToggleDesktopMode = { viewModel.toggleDesktopModeForActiveTab() },
+                        onCreateIncognitoTab = { viewModel.createNewTab(isIncognito = true) },
+                        onFindQueryChange = { viewModel.findInPage(it) },
+                        onFindNext = { viewModel.findNext(it) },
+                        onCloseFind = { viewModel.closeSheet() },
+                        onAddToReadingList = { viewModel.addActiveTabToReadingList() },
+                        onOpenFireDialog = { showFireDialog = true },
+                        onSharePage = {
+                            val share =
+                                Intent(Intent.ACTION_SEND)
+                                    .setType("text/plain")
+                                    .putExtra(Intent.EXTRA_SUBJECT, activeTab.title)
+                                    .putExtra(Intent.EXTRA_TEXT, activeTab.url)
+                            runCatching {
+                                context.startActivity(Intent.createChooser(share, appStrings.menuSharePage))
+                            }
+                        },
+                        onToggleReaderMode = { viewModel.toggleReaderMode(isDarkTheme) },
+                        onPrintPage = {
+                            printPage(
+                                host = hostActivity,
+                                context = context,
+                                appStrings = appStrings,
+                                webView = viewModel.getWebView(activeTab.id),
+                                jobName = "SalviaBrowser-${activeTab.id.take(PRINT_JOB_ID_LENGTH)}",
+                            )
+                        },
+                        onVoiceSearch = {
+                            val voiceIntent = viewModel.voiceSearchIntent()
+                            val launched = runCatching { voiceSearchLauncher.launch(voiceIntent) }
+                            if (launched.isFailure) {
+                                viewModel.showToast(appStrings.toastVoiceSearchUnavailable)
+                            }
+                        },
+                    )
+                }
+                val bottomNavComposable: @Composable () -> Unit = {
+                    BrowserBottomBar(
+                        tab = activeTab,
+                        tabCount = tabs.size,
+                        onBack = { viewModel.goBack() },
+                        onForward = { viewModel.goForward() },
+                        onHome = { viewModel.goHomeActiveTab() },
+                        onOpenExtensions = { viewModel.openSheet(ActiveSheet.EXTENSIONS) },
+                        onOpenTabSwitcher = { viewModel.openSheet(ActiveSheet.TABS) },
+                        activeExtensionsCount = activeExtensionsCount,
+                        usePersianDigits = settings.persianDigitsEnabled || appStrings.isPersian,
+                    )
+                }
                 val scaffoldContent: @Composable () -> Unit = {
                     Scaffold(
                         // The starfield backdrop is the browser canvas for every tab, so the
@@ -361,64 +478,19 @@ fun SalviaBrowserApp(viewModel: BrowserViewModel) {
                         containerColor = Color.Transparent,
                         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
                         topBar = {
-                            BrowserTopBar(
-                                tab = activeTab,
-                                isBookmarked = isBookmarked,
-                                adBlockEnabled = settings.adBlockEnabled,
-                                activeExtensionsCount = activeExtensionsCount,
-                                findInPageActive = activeSheet == ActiveSheet.FIND_IN_PAGE,
-                                findQuery = findQuery,
-                                omniboxCandidates = omniboxCandidates,
-                                onNavigate = { viewModel.navigateActiveTab(it) },
-                                onReloadOrStop = { viewModel.reloadOrStop() },
-                                onOpenSheet = { viewModel.openSheet(it) },
-                                onToggleBookmark = { viewModel.toggleBookmarkActiveTab() },
-                                onToggleDesktopMode = { viewModel.toggleDesktopModeForActiveTab() },
-                                onCreateIncognitoTab = { viewModel.createNewTab(isIncognito = true) },
-                                onFindQueryChange = { viewModel.findInPage(it) },
-                                onFindNext = { viewModel.findNext(it) },
-                                onCloseFind = { viewModel.closeSheet() },
-                                onSharePage = {
-                                    val share =
-                                        Intent(Intent.ACTION_SEND)
-                                            .setType("text/plain")
-                                            .putExtra(Intent.EXTRA_SUBJECT, activeTab.title)
-                                            .putExtra(Intent.EXTRA_TEXT, activeTab.url)
-                                    runCatching {
-                                        context.startActivity(Intent.createChooser(share, appStrings.menuSharePage))
-                                    }
-                                },
-                                onToggleReaderMode = { viewModel.toggleReaderMode(isDarkTheme) },
-                                onPrintPage = {
-                                    printPage(
-                                        host = hostActivity,
-                                        context = context,
-                                        appStrings = appStrings,
-                                        webView = viewModel.getWebView(activeTab.id),
-                                        jobName = "SalviaBrowser-${activeTab.id.take(PRINT_JOB_ID_LENGTH)}",
-                                    )
-                                },
-                                onVoiceSearch = {
-                                    val voiceIntent = viewModel.voiceSearchIntent()
-                                    val launched = runCatching { voiceSearchLauncher.launch(voiceIntent) }
-                                    if (launched.isFailure) {
-                                        // Route through the in-app language system, not the
-                                        // system locale a raw string resource would resolve to.
-                                        viewModel.showToast(appStrings.toastVoiceSearchUnavailable)
-                                    }
-                                },
-                            )
+                            if (!settings.bottomAddressBar) {
+                                topBarComposable()
+                            }
                         },
                         bottomBar = {
-                            BrowserBottomBar(
-                                tab = activeTab,
-                                tabCount = tabs.size,
-                                onBack = { viewModel.goBack() },
-                                onForward = { viewModel.goForward() },
-                                onHome = { viewModel.goHomeActiveTab() },
-                                onOpenExtensions = { viewModel.openSheet(ActiveSheet.EXTENSIONS) },
-                                onOpenTabSwitcher = { viewModel.openSheet(ActiveSheet.TABS) },
-                            )
+                            if (settings.bottomAddressBar) {
+                                Column(modifier = Modifier.fillMaxWidth()) {
+                                    topBarComposable()
+                                    bottomNavComposable()
+                                }
+                            } else {
+                                bottomNavComposable()
+                            }
                         },
                     ) { innerPadding ->
                         Box(
@@ -460,6 +532,7 @@ fun SalviaBrowserApp(viewModel: BrowserViewModel) {
                                 hasMedia = activeTab.hasMainMedia,
                                 mediaCount = activeTab.detectedMedia.size,
                                 onClick = { viewModel.openSheet(ActiveSheet.MEDIA_DOWNLOADER) },
+                                usePersianDigits = settings.persianDigitsEnabled || appStrings.isPersian,
                             )
                         }
                     }
@@ -497,6 +570,13 @@ fun SalviaBrowserApp(viewModel: BrowserViewModel) {
                                 onDuplicateTab = { viewModel.duplicateTab(it) },
                                 onCloseOtherTabs = { viewModel.closeOtherTabs(viewModel.activeTabId.value) },
                                 onClearRecentlyClosed = { viewModel.clearRecentlyClosedTabs() },
+                                tabGroups = tabGroups,
+                                onCreateTabGroup = { title, hex, tabId -> viewModel.createTabGroup(title, hex, tabId) },
+                                onAssignTabToGroup = { tabId, groupId -> viewModel.assignTabToGroup(tabId, groupId) },
+                                onDeleteTabGroup = { groupId -> viewModel.deleteTabGroup(groupId) },
+                                undoClosedTab = lastClosedTabForUndo,
+                                onUndoClosedTab = { viewModel.undoLastClosedTab() },
+                                onDismissUndoClosedTab = { viewModel.dismissUndoClosedTab() },
                             )
                         }
 
@@ -549,6 +629,10 @@ fun SalviaBrowserApp(viewModel: BrowserViewModel) {
                                 onRename = { download, name -> viewModel.renameDownload(download, name) },
                                 onClearFinished = { viewModel.clearFinishedDownloads() },
                                 onDismiss = { viewModel.closeSheet() },
+                                backgroundPlaybackEnabled = settings.mediaBackgroundPlayback,
+                                onRecordMediaPosition = { title, uri, mime, pos ->
+                                    viewModel.recordMediaPlaylistPosition(title, uri, mime, pos)
+                                },
                             )
                         }
 
@@ -575,24 +659,68 @@ fun SalviaBrowserApp(viewModel: BrowserViewModel) {
                                 onDeleteItem = { viewModel.deleteHistoryItem(it) },
                                 onClearAll = { viewModel.clearHistory() },
                                 onDismiss = { viewModel.closeSheet() },
+                                useJalaliDates = settings.jalaliDatesEnabled,
+                                usePersianDigits = settings.persianDigitsEnabled,
+                            )
+                        }
+
+                        ActiveSheet.PASSWORDS -> {
+                            val currentHost =
+                                remember(activeTab.url) {
+                                    runCatching { android.net.Uri.parse(activeTab.url).host.orEmpty() }.getOrDefault("")
+                                }
+                            PasswordVaultSheet(
+                                credentials = credentials,
+                                vaultBiometricEnabled = settings.vaultBiometricEnabled,
+                                initialHost = currentHost,
+                                decryptPassword = { viewModel.decryptPassword(it) },
+                                onSaveCredential = { origin, user, pass, note ->
+                                    viewModel.saveCredential(origin, user, pass, note)
+                                },
+                                onDeleteCredential = { viewModel.deleteCredential(it) },
+                                onImportCsv = {
+                                    importPasswordsCsvLauncher.launch(arrayOf("text/csv", "text/comma-separated-values", "text/plain"))
+                                },
+                                onToggleBiometric = { viewModel.setVaultBiometricEnabled(it) },
+                                onShowToast = { viewModel.showToast(it) },
+                                onDismiss = { viewModel.closeSheet() },
+                            )
+                        }
+
+                        ActiveSheet.READING_LIST -> {
+                            ReadingListSheet(
+                                items = readingList,
+                                useJalali = settings.jalaliDatesEnabled,
+                                usePersianDigits = settings.persianDigitsEnabled,
+                                onOpenUrl = { viewModel.navigateActiveTab(it) },
+                                onToggleRead = { id, isRead -> viewModel.toggleReadingListRead(id, isRead) },
+                                onDelete = { viewModel.deleteReadingListItem(it) },
+                                onDismiss = { viewModel.closeSheet() },
                             )
                         }
 
                         ActiveSheet.SITE_INFO -> {
+                            val currentHost =
+                                runCatching {
+                                    android.net.Uri
+                                        .parse(activeTab.url)
+                                        .host
+                                        ?.lowercase()
+                                }.getOrNull().orEmpty()
+                            val policy = sitePolicies.firstOrNull { it.host.equals(currentHost, ignoreCase = true) }
+                            val sslCert = remember(activeTab.id, activeTab.url) { viewModel.getSslCertSummary(activeTab.id) }
                             SiteInfoSheet(
                                 tab = activeTab,
                                 adBlockEnabled = settings.adBlockEnabled,
-                                isSiteWhitelisted =
-                                    viewModel.isHostWhitelisted(
-                                        runCatching {
-                                            android.net.Uri
-                                                .parse(activeTab.url)
-                                                .host
-                                        }.getOrNull(),
-                                    ),
+                                isSiteWhitelisted = viewModel.isHostWhitelisted(currentHost.ifBlank { null }),
                                 onToggleSiteAdBlock = { host -> viewModel.toggleSiteAdBlock(host) },
                                 onToggleDesktopMode = { viewModel.toggleDesktopModeForActiveTab() },
                                 onDismiss = { viewModel.closeSheet() },
+                                sslCert = sslCert,
+                                siteTotalBlocked =
+                                    policy?.let { (it.adsBlockedCount + it.trackersBlockedCount).toInt() }
+                                        ?: activeTab.totalBlockedOnTab,
+                                usePersianDigits = settings.persianDigitsEnabled,
                             )
                         }
 
@@ -625,6 +753,21 @@ fun SalviaBrowserApp(viewModel: BrowserViewModel) {
                                 isDefaultBrowser = isDefaultBrowser,
                                 onClearAllBrowsingData = { viewModel.clearAllBrowsingData() },
                                 onDismiss = { viewModel.closeSheet() },
+                                onToggleBottomAddressBar = { viewModel.setBottomAddressBar(it) },
+                                onToggleHttpsOnly = { viewModel.setHttpsOnlyMode(it) },
+                                onToggleAntiFingerprint = { viewModel.setAntiFingerprintEnabled(it) },
+                                onTogglePersianDigits = { viewModel.setPersianDigitsEnabled(it) },
+                                onToggleJalaliDates = { viewModel.setJalaliDatesEnabled(it) },
+                                onToggleBackgroundMedia = { viewModel.setMediaBackgroundPlayback(it) },
+                                onToggleVaultBiometric = { viewModel.setVaultBiometricEnabled(it) },
+                                onSelectDohProvider = { viewModel.setDohProvider(it) },
+                                onOpenPasswordVault = { viewModel.openSheet(ActiveSheet.PASSWORDS) },
+                                onOpenEncryptedBackup = {
+                                    backupStartInRestore = false
+                                    showBackupDialog = true
+                                },
+                                onOpenFilterSubscriptions = { showFilterSubscriptionsDialog = true },
+                                onReplayOnboarding = { viewModel.setOnboardingCompleted(false) },
                             )
                         }
 
@@ -632,6 +775,67 @@ fun SalviaBrowserApp(viewModel: BrowserViewModel) {
                             Unit
                         }
                     }
+                }
+
+                // First-run Onboarding wizard
+                if (!settings.onboardingCompleted) {
+                    OnboardingDialog(
+                        settings = settings,
+                        onSelectTheme = { viewModel.setThemePreference(it) },
+                        onSelectLanguage = { viewModel.setAppLanguage(it) },
+                        onSelectSearchEngine = { viewModel.setSearchEngine(it) },
+                        onImportPasswordsCsv = {
+                            importPasswordsCsvLauncher.launch(arrayOf("text/csv", "text/comma-separated-values", "text/plain"))
+                        },
+                        onRestoreBackup = {
+                            viewModel.setOnboardingCompleted(true)
+                            backupStartInRestore = true
+                            showBackupDialog = true
+                        },
+                        onComplete = { viewModel.setOnboardingCompleted(true) },
+                    )
+                }
+
+                if (showFireDialog) {
+                    FireButtonDialog(
+                        clearHistory = settings.fireClearHistory,
+                        clearCookies = settings.fireClearCookies,
+                        onToggleClearHistory = { viewModel.setFireClearHistory(it) },
+                        onToggleClearCookies = { viewModel.setFireClearCookies(it) },
+                        onConfirmBurn = {
+                            showFireDialog = false
+                            viewModel.burnFireSession()
+                        },
+                        onDismiss = { showFireDialog = false },
+                    )
+                }
+
+                if (showBackupDialog) {
+                    EncryptedBackupDialog(
+                        startInRestoreMode = backupStartInRestore,
+                        onExport = { passphrase, includeCreds ->
+                            pendingBackupPassphrase = passphrase
+                            pendingBackupIncludeCreds = includeCreds
+                            showBackupDialog = false
+                            exportEncryptedBackupLauncher.launch("salvia-backup.enc.json")
+                        },
+                        onRestore = { passphrase ->
+                            pendingBackupPassphrase = passphrase
+                            showBackupDialog = false
+                            importEncryptedBackupLauncher.launch(arrayOf("application/json", "application/octet-stream", "*/*"))
+                        },
+                        onDismiss = { showBackupDialog = false },
+                    )
+                }
+
+                if (showFilterSubscriptionsDialog) {
+                    FilterSubscriptionsDialog(
+                        subscriptions = filterSubscriptions,
+                        onToggleSubscription = { id, enabled -> viewModel.toggleFilterSubscription(id, enabled) },
+                        onRefreshSubscription = { sub -> viewModel.refreshFilterSubscription(sub) },
+                        onAddCustomRule = { pat, wl -> viewModel.addCustomAdRule(pat, wl) },
+                        onDismiss = { showFilterSubscriptionsDialog = false },
+                    )
                 }
             }
         }

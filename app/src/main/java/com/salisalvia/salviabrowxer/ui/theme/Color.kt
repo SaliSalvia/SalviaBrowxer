@@ -40,3 +40,10 @@ val TextDark = Color(0xFF0A1026)
 val TextDarkSecondary = Color(0xFF475579)
 val TextLight = Color(0xFFF1F5FB)
 val TextLightSecondary = Color(0xFF94A3C8)
+
+// True AMOLED Pure Black Palette
+val AmoledBg = Color(0xFF000000)
+val AmoledSurface = Color(0xFF080A0F)
+val AmoledElevated = Color(0xFF11151F)
+val AmoledOutline = Color(0xFF232B3D)
+

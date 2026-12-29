@@ -1,18 +1,23 @@
 package com.salisalvia.salviabrowxer.ui.components
 
 import android.app.Activity
+import android.app.PictureInPictureParams
 import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
+import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Build
 import android.widget.VideoView
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,19 +29,24 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.Subtitles
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -66,6 +76,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import coil.compose.AsyncImage
 import com.salisalvia.salviabrowxer.engine.DownloadFilePolicy
 import com.salisalvia.salviabrowxer.ui.i18n.LocalAppStrings
+import com.salisalvia.salviabrowxer.ui.i18n.UpgradeStrings
 import com.salisalvia.salviabrowxer.ui.i18n.ViewerStrings
 import com.salisalvia.salviabrowxer.ui.theme.ElectricCyan
 import com.salisalvia.salviabrowxer.ui.theme.EmeraldShield
@@ -93,10 +104,12 @@ fun SalviaMediaViewerDialog(
     onOpenExternal: () -> Unit,
     onPlaybackPosition: (Int) -> Unit = {},
     startPositionMs: Int = 0,
+    backgroundPlaybackEnabled: Boolean = false,
 ) {
     val view = LocalView.current
     val context = LocalContext.current
     val s = LocalAppStrings.current
+    val u = remember(s.isPersian) { UpgradeStrings(s.isPersian) }
     val isImage = DownloadFilePolicy.isImageFile(mimeType, fileName)
     val isAudio = DownloadFilePolicy.isAudioFile(mimeType, fileName)
     val parsed = remember(uri) { runCatching { Uri.parse(uri) }.getOrNull() }
@@ -152,6 +165,7 @@ fun SalviaMediaViewerDialog(
                     uri = parsed,
                     isAudio = isAudio,
                     startPositionMs = startPositionMs,
+                    backgroundPlaybackEnabled = backgroundPlaybackEnabled,
                     onDismiss = onDismiss,
                     onClosed = onPlaybackPosition,
                 )
@@ -175,6 +189,15 @@ fun SalviaMediaViewerDialog(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f).padding(start = 8.dp),
                 )
+                if (!isImage && !isAudio && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && context is Activity) {
+                    IconButton(onClick = {
+                        runCatching {
+                            context.enterPictureInPictureMode(PictureInPictureParams.Builder().build())
+                        }
+                    }) {
+                        Icon(Icons.Default.PictureInPictureAlt, contentDescription = u.mediaPip, tint = Color.White)
+                    }
+                }
                 IconButton(onClick = onOpenExternal) {
                     Icon(
                         Icons.AutoMirrored.Filled.OpenInNew,
@@ -218,12 +241,15 @@ private fun SalviaVideoPlayer(
     uri: Uri,
     isAudio: Boolean,
     startPositionMs: Int,
+    backgroundPlaybackEnabled: Boolean,
     onDismiss: () -> Unit,
     onClosed: (Int) -> Unit,
 ) {
     val context = LocalContext.current
     val s = LocalAppStrings.current
+    val u = remember(s.isPersian) { UpgradeStrings(s.isPersian) }
     var videoView by remember { mutableStateOf<VideoView?>(null) }
+    var mediaPlayerRef by remember { mutableStateOf<MediaPlayer?>(null) }
     var prepared by remember { mutableStateOf(false) }
     var playing by remember { mutableStateOf(false) }
     var durationMs by remember { mutableIntStateOf(0) }
@@ -231,6 +257,23 @@ private fun SalviaVideoPlayer(
     var scrubbing by remember { mutableStateOf(false) }
     var controlsVisible by remember { mutableStateOf(true) }
     var playbackFailed by remember { mutableStateOf(false) }
+    val speedOptions = remember { listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f) }
+    var speedIndex by remember { mutableIntStateOf(2) }
+    var gestureHudText by remember { mutableStateOf<String?>(null) }
+    var subtitleCues by remember { mutableStateOf<List<SubtitleCue>>(emptyList()) }
+    var subtitlesEnabled by remember { mutableStateOf(true) }
+
+    val subtitlePicker =
+        rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { pickedUri ->
+            if (pickedUri != null) {
+                val raw =
+                    runCatching {
+                        context.contentResolver.openInputStream(pickedUri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                    }.getOrNull().orEmpty()
+                subtitleCues = parseSrtOrVtt(raw)
+                subtitlesEnabled = subtitleCues.isNotEmpty()
+            }
+        }
 
     // Media audio focus: requested while the viewer is open, released on close.
     val audioManager = remember { context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager }
@@ -290,13 +333,12 @@ private fun SalviaVideoPlayer(
         }
     }
 
-    // Pause when the app is no longer visible so audio never keeps playing in the
-    // background after pressing Home or switching apps.
+    // Pause when the app is no longer visible unless the user opted into background playback.
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner) {
+    DisposableEffect(lifecycleOwner, backgroundPlaybackEnabled) {
         val observer =
             androidx.lifecycle.LifecycleEventObserver { _, event ->
-                if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP) {
+                if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP && !backgroundPlaybackEnabled) {
                     latestView?.let { v ->
                         if (v.isPlaying) v.pause()
                     }
@@ -306,14 +348,75 @@ private fun SalviaVideoPlayer(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
+    LaunchedEffect(gestureHudText) {
+        if (gestureHudText != null) {
+            delay(1100L)
+            gestureHudText = null
+        }
+    }
+
     Box(
         modifier =
             Modifier
                 .fillMaxSize()
-                .pointerInput(Unit) {
+                .pointerInput(prepared, durationMs) {
                     detectTapGestures(
                         onTap = { controlsVisible = !controlsVisible },
+                        onDoubleTap = { offset ->
+                            val v = latestView ?: return@detectTapGestures
+                            if (!prepared || durationMs <= 0) return@detectTapGestures
+                            when {
+                                offset.x < size.width * 0.35f -> {
+                                    val next = (v.currentPosition - 10_000).coerceAtLeast(0)
+                                    v.seekTo(next)
+                                    positionMs = next
+                                    gestureHudText = "-10s"
+                                }
+
+                                offset.x > size.width * 0.65f -> {
+                                    val next = (v.currentPosition + 10_000).coerceAtMost(durationMs)
+                                    v.seekTo(next)
+                                    positionMs = next
+                                    gestureHudText = "+10s"
+                                }
+
+                                else -> {
+                                    if (v.isPlaying) {
+                                        v.pause()
+                                        playing = false
+                                    } else {
+                                        v.start()
+                                        playing = true
+                                    }
+                                }
+                            }
+                        },
                     )
+                }.pointerInput(Unit) {
+                    detectVerticalDragGestures { change, dragAmount ->
+                        val isLeftHalf = change.position.x < size.width / 2f
+                        if (isLeftHalf) {
+                            val act = context as? Activity ?: return@detectVerticalDragGestures
+                            val attrs = act.window.attributes
+                            val cur = if (attrs.screenBrightness < 0f) 0.5f else attrs.screenBrightness
+                            val next = (cur - dragAmount / 600f).coerceIn(0.05f, 1.0f)
+                            attrs.screenBrightness = next
+                            act.window.attributes = attrs
+                            gestureHudText = "${u.mediaBrightness}: ${(next * 100).toInt()}%"
+                        } else if (audioManager != null) {
+                            val maxVol = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+                            val curVol = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
+                            if (dragAmount < -18f) {
+                                val next = (curVol + 1).coerceAtMost(maxVol)
+                                audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, next, 0)
+                                gestureHudText = "${u.mediaVolume}: ${(next * 100 / maxVol)}%"
+                            } else if (dragAmount > 18f) {
+                                val next = (curVol - 1).coerceAtLeast(0)
+                                audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, next, 0)
+                                gestureHudText = "${u.mediaVolume}: ${(next * 100 / maxVol)}%"
+                            }
+                        }
+                    }
                 },
     ) {
         AndroidView(
@@ -321,6 +424,7 @@ private fun SalviaVideoPlayer(
                 VideoView(ctx).apply {
                     setVideoURI(uri)
                     setOnPreparedListener { player ->
+                        mediaPlayerRef = player
                         durationMs = player.duration
                         if (startPositionMs > 0 && startPositionMs < player.duration) {
                             seekTo(startPositionMs)
@@ -385,6 +489,38 @@ private fun SalviaVideoPlayer(
             }
         }
 
+        // Active subtitle cue overlay
+        if (subtitlesEnabled && subtitleCues.isNotEmpty()) {
+            val activeText = subtitleCues.firstOrNull { positionMs in it.startMs..it.endMs }?.text
+            if (!activeText.isNullOrBlank()) {
+                Text(
+                    text = activeText,
+                    color = Color.White,
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier =
+                        Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = if (controlsVisible) 104.dp else 28.dp, start = 20.dp, end = 20.dp)
+                            .background(Color(0xB3000000), shape = RoundedCornerShape(8.dp))
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                )
+            }
+        }
+
+        // Transient gesture HUD pill (seek / brightness / volume)
+        gestureHudText?.let { hud ->
+            Text(
+                text = hud,
+                color = Color.White,
+                style = MaterialTheme.typography.titleMedium,
+                modifier =
+                    Modifier
+                        .align(Alignment.Center)
+                        .background(Color(0xAA000000), shape = RoundedCornerShape(14.dp))
+                        .padding(horizontal = 18.dp, vertical = 10.dp),
+            )
+        }
+
         if (controlsVisible) {
             Column(
                 modifier =
@@ -417,7 +553,7 @@ private fun SalviaVideoPlayer(
                 )
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     IconButton(
@@ -445,18 +581,92 @@ private fun SalviaVideoPlayer(
                         color = Color(0xCCFFFFFF),
                     )
                     Spacer(modifier = Modifier.weight(1f))
-                    if (durationMs > 0) {
-                        Text(
-                            text = ViewerStrings.playbackPosition(s.isPersian),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color(0x80FFFFFF),
-                        )
+                    // Playback speed cycle button (0.5x..2.0x)
+                    TextButton(
+                        onClick = {
+                            val nextIdx = (speedIndex + 1) % speedOptions.size
+                            speedIndex = nextIdx
+                            val speed = speedOptions[nextIdx]
+                            runCatching {
+                                mediaPlayerRef?.let { mp ->
+                                    mp.playbackParams = mp.playbackParams.setSpeed(speed)
+                                }
+                            }
+                            gestureHudText = "${u.mediaSpeed}: ${speed}x"
+                        },
+                        enabled = prepared,
+                    ) {
+                        Icon(Icons.Default.Speed, contentDescription = u.mediaSpeed, tint = ElectricCyan, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("${speedOptions[speedIndex]}x", color = Color.White, style = MaterialTheme.typography.labelSmall)
+                    }
+                    if (!isAudio) {
+                        IconButton(
+                            onClick = {
+                                if (subtitleCues.isEmpty()) {
+                                    subtitlePicker.launch(arrayOf("*/*"))
+                                } else {
+                                    subtitlesEnabled = !subtitlesEnabled
+                                }
+                            },
+                        ) {
+                            Icon(
+                                Icons.Default.Subtitles,
+                                contentDescription = u.mediaSubtitles,
+                                tint = if (subtitlesEnabled && subtitleCues.isNotEmpty()) EmeraldShield else Color.White,
+                            )
+                        }
                     }
                 }
             }
         }
     }
 }
+
+private data class SubtitleCue(
+    val startMs: Int,
+    val endMs: Int,
+    val text: String,
+)
+
+private fun parseSrtOrVtt(raw: String): List<SubtitleCue> {
+    if (raw.isBlank()) return emptyList()
+    val cues = mutableListOf<SubtitleCue>()
+    val blocks = raw.replace("\r\n", "\n").split("\n\n")
+    val timeRegex = Regex("""(\d{1,2}:)?(\d{2}):(\d{2})[.,](\d{3})\s*-->\s*(\d{1,2}:)?(\d{2}):(\d{2})[.,](\d{3})""")
+    for (block in blocks) {
+        val lines = block.lines().map { it.trim() }.filter { it.isNotEmpty() }
+        val timeLineIdx = lines.indexOfFirst { it.contains("-->") }
+        if (timeLineIdx < 0) continue
+        val m = timeRegex.find(lines[timeLineIdx]) ?: continue
+        val start =
+            toMs(
+                m.groupValues[1].trimEnd(':').toIntOrNull() ?: 0,
+                m.groupValues[2].toIntOrNull() ?: 0,
+                m.groupValues[3].toIntOrNull() ?: 0,
+                m.groupValues[4].toIntOrNull() ?: 0,
+            )
+        val end =
+            toMs(
+                m.groupValues[5].trimEnd(':').toIntOrNull() ?: 0,
+                m.groupValues[6].toIntOrNull() ?: 0,
+                m.groupValues[7].toIntOrNull() ?: 0,
+                m.groupValues[8].toIntOrNull() ?: 0,
+            )
+        val text = lines.drop(timeLineIdx + 1).joinToString("\n").replace(Regex("<[^>]+>"), "")
+        if (text.isNotBlank() && end > start) {
+            cues.add(SubtitleCue(start, end, text))
+        }
+    }
+    return cues
+}
+
+private fun toMs(
+    h: Int,
+    m: Int,
+    s: Int,
+    ms: Int,
+): Int = (((h * 60) + m) * 60 + s) * 1000 + ms
 
 /** Pinch-zoom and pan image surface; a double tap resets the transform. */
 @Composable

@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
@@ -34,6 +33,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -42,9 +42,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
@@ -71,13 +76,19 @@ fun SalviaIconButton(
     size: Int = 44,
 ) {
     val source = remember { MutableInteractionSource() }
+    val bgColor = cosmicCardSurfaceColor(elevated = true)
+    val borderColor = cosmicHairlineColor()
     Box(
         modifier =
             modifier
                 .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
                 .clip(CircleShape)
                 .pressScale(source, 0.92f)
-                .clickable(interactionSource = source, indication = null, onClick = onClick),
+                .clickable(
+                    interactionSource = source,
+                    indication = ripple(bounded = true, radius = 24.dp),
+                    onClick = onClick,
+                ),
         contentAlignment = Alignment.Center,
     ) {
         Box(
@@ -85,8 +96,8 @@ fun SalviaIconButton(
                 Modifier
                     .size(size.dp)
                     .clip(CircleShape)
-                    .background(SalviaTokens.Colors.Surface2)
-                    .border(1.dp, SalviaTokens.Colors.Hairline, CircleShape),
+                    .background(bgColor)
+                    .border(1.dp, borderColor, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
             Icon(icon, contentDescription = contentDescription, tint = tint, modifier = Modifier.size(20.dp))
@@ -103,15 +114,20 @@ fun SalviaTile(
     modifier: Modifier = Modifier,
 ) {
     val source = remember { MutableInteractionSource() }
+    val bgColor = cosmicCardSurfaceColor()
+    val borderColor = cosmicHairlineColor()
     Column(
         modifier =
             modifier
                 .clip(SalviaTokens.Shapes.Tile)
-                .background(SalviaTokens.Colors.Surface1)
-                .border(1.dp, SalviaTokens.Colors.HairlineSoft, SalviaTokens.Shapes.Tile)
+                .background(bgColor)
+                .border(1.dp, borderColor, SalviaTokens.Shapes.Tile)
                 .pressScale(source)
-                .clickable(interactionSource = source, indication = null, onClick = onClick)
-                .padding(12.dp),
+                .clickable(
+                    interactionSource = source,
+                    indication = ripple(bounded = true),
+                    onClick = onClick,
+                ).padding(12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -138,22 +154,29 @@ fun SalviaChip(
 ) {
     val source = remember { MutableInteractionSource() }
     val accent = MaterialTheme.colorScheme.primary
+    val unselectedBg = cosmicCardSurfaceColor(elevated = true)
+    val unselectedBorder = cosmicHairlineColor()
     Box(
         modifier =
             modifier
                 .heightIn(min = 48.dp)
+                .clip(SalviaTokens.Shapes.Chip)
                 .pressScale(source)
-                .clickable(interactionSource = source, indication = null, onClick = onClick),
+                .clickable(
+                    interactionSource = source,
+                    indication = ripple(bounded = true),
+                    onClick = onClick,
+                ),
         contentAlignment = Alignment.Center,
     ) {
         Box(
             modifier =
                 Modifier
                     .clip(SalviaTokens.Shapes.Chip)
-                    .background(if (selected) SalviaTokens.tint18(accent) else SalviaTokens.Colors.Surface3)
+                    .background(if (selected) accent.copy(alpha = 0.18f) else unselectedBg)
                     .border(
                         1.dp,
-                        if (selected) accent.copy(alpha = 0.58f) else SalviaTokens.Colors.HairlineSoft,
+                        if (selected) accent.copy(alpha = 0.62f) else unselectedBorder,
                         SalviaTokens.Shapes.Chip,
                     ).padding(horizontal = 12.dp, vertical = 7.dp),
             contentAlignment = Alignment.Center,
@@ -171,12 +194,13 @@ fun SalviaChip(
 @Composable
 fun SalviaCard(
     modifier: Modifier = Modifier,
+    isIncognito: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     Surface(
-        modifier = modifier.border(1.dp, SalviaTokens.Colors.HairlineSoft, SalviaTokens.Shapes.Card),
+        modifier = modifier.border(1.dp, cosmicHairlineColor(isIncognito), SalviaTokens.Shapes.Card),
         shape = SalviaTokens.Shapes.Card,
-        color = SalviaTokens.Colors.Surface1,
+        color = cosmicCardSurfaceColor(isIncognito),
         content = content,
     )
 }
@@ -186,13 +210,31 @@ fun SalviaFloatingBar(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.25f
+    val borderBrush =
+        if (isDark) {
+            Brush.linearGradient(
+                listOf(
+                    MaterialTheme.colorScheme.tertiary.copy(alpha = 0.30f),
+                    Color.White.copy(alpha = 0.10f),
+                    MaterialTheme.colorScheme.secondary.copy(alpha = 0.28f),
+                ),
+            )
+        } else {
+            Brush.linearGradient(
+                listOf(
+                    MaterialTheme.colorScheme.outline.copy(alpha = 0.45f),
+                    MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
+                ),
+            )
+        }
     Row(
         modifier =
             modifier
                 .height(64.dp)
                 .clip(SalviaTokens.Shapes.Pill)
-                .background(SalviaTokens.Colors.Surface2.copy(alpha = 0.96f))
-                .border(1.dp, Color.White.copy(alpha = 0.09f), SalviaTokens.Shapes.Pill)
+                .background(cosmicCardSurfaceColor(elevated = true).copy(alpha = if (isDark) 0.94f else 0.98f))
+                .border(1.dp, borderBrush, SalviaTokens.Shapes.Pill)
                 .padding(horizontal = 8.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceEvenly,
@@ -211,6 +253,12 @@ fun SalviaSwitch(
     val haptics = rememberSalviaHaptics()
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.25f
+    val offTrackColor = if (isDark) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
+    val onGradient =
+        Brush.horizontalGradient(
+            listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.secondary),
+        )
     val position by animateFloatAsState(
         targetValue = if (checked) 1f else 0f,
         animationSpec = if (reduceMotion) tween(SalviaMotion.Duration.Micro) else SalviaMotion.playful(),
@@ -244,16 +292,14 @@ fun SalviaSwitch(
                 Modifier
                     .size(width = 48.dp, height = 28.dp)
                     .drawBehind {
-                        val trackRadius =
-                            androidx.compose.ui.geometry
-                                .CornerRadius(size.height / 2f)
+                        val trackRadius = CornerRadius(size.height / 2f)
                         drawRoundRect(
-                            color = SalviaTokens.Colors.Surface3,
+                            color = offTrackColor,
                             cornerRadius = trackRadius,
                         )
                         if (trackAlpha > 0f) {
                             drawRoundRect(
-                                brush = SalviaTokens.BrandGradient,
+                                brush = onGradient,
                                 cornerRadius = trackRadius,
                                 alpha = trackAlpha,
                             )
@@ -268,16 +314,12 @@ fun SalviaSwitch(
                         drawRoundRect(
                             color = Color.White,
                             topLeft =
-                                androidx.compose.ui.geometry.Offset(
+                                Offset(
                                     x = centerX - thumbWidth / 2f,
                                     y = (size.height - thumbHeight) / 2f,
                                 ),
-                            size =
-                                androidx.compose.ui.geometry
-                                    .Size(thumbWidth, thumbHeight),
-                            cornerRadius =
-                                androidx.compose.ui.geometry
-                                    .CornerRadius(thumbHeight / 2f),
+                            size = Size(thumbWidth, thumbHeight),
+                            cornerRadius = CornerRadius(thumbHeight / 2f),
                         )
                     },
         )
@@ -290,9 +332,9 @@ fun SalviaSheetDragHandle(modifier: Modifier = Modifier) {
         modifier =
             modifier
                 .padding(vertical = 12.dp)
-                .size(width = 40.dp, height = 4.dp)
+                .size(width = 42.dp, height = 4.dp)
                 .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.22f)),
+                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.24f)),
     )
 }
 
@@ -315,7 +357,7 @@ fun SalviaSheetHeader(
             }
         }
         SalviaIconButton(
-            icon = androidx.compose.material.icons.Icons.Default.Close,
+            icon = Icons.Default.Close,
             contentDescription = strings.closeDesc,
             onClick = onClose,
         )
@@ -326,20 +368,16 @@ fun SalviaSheetHeader(
 fun SalviaProgressTrack(
     progress: Float,
     modifier: Modifier = Modifier,
-    trackColor: Color = Color.White.copy(alpha = 0.08f),
-    progressColor: Color = SalviaTokens.Colors.Blue,
+    trackColor: Color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f),
+    progressColor: Color = MaterialTheme.colorScheme.primary,
 ) {
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     Canvas(modifier = modifier.height(6.dp).fillMaxWidth()) {
         val stroke = size.height
         drawLine(
             color = trackColor,
-            start =
-                androidx.compose.ui.geometry
-                    .Offset(0f, stroke / 2f),
-            end =
-                androidx.compose.ui.geometry
-                    .Offset(size.width, stroke / 2f),
+            start = Offset(0f, stroke / 2f),
+            end = Offset(size.width, stroke / 2f),
             strokeWidth = stroke,
             cap = StrokeCap.Round,
         )
@@ -349,12 +387,8 @@ fun SalviaProgressTrack(
             val endX = if (isRtl) size.width - filledWidth else filledWidth
             drawLine(
                 color = progressColor,
-                start =
-                    androidx.compose.ui.geometry
-                        .Offset(startX, stroke / 2f),
-                end =
-                    androidx.compose.ui.geometry
-                        .Offset(endX, stroke / 2f),
+                start = Offset(startX, stroke / 2f),
+                end = Offset(endX, stroke / 2f),
                 strokeWidth = stroke,
                 cap = StrokeCap.Round,
             )
@@ -375,6 +409,10 @@ fun SalviaSegmented(
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val safeIndex = selectedIndex.coerceIn(0, (labels.size - 1).coerceAtLeast(0))
     val haptics = rememberSalviaHaptics()
+    val containerBg = cosmicCardSurfaceColor()
+    val containerBorder = cosmicHairlineColor()
+    val indicatorFill = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.90f)
+    val indicatorStroke = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
     val indicatorPosition by animateFloatAsState(
         targetValue = safeIndex.toFloat(),
         animationSpec = if (reduceMotion) tween(SalviaMotion.Duration.Micro) else SalviaMotion.move(SalviaMotion.Duration.SegmentSlide),
@@ -386,8 +424,8 @@ fun SalviaSegmented(
             modifier
                 .selectableGroup()
                 .clip(RoundedCornerShape(20.dp))
-                .background(SalviaTokens.Colors.Surface1)
-                .border(1.dp, SalviaTokens.Colors.HairlineSoft, RoundedCornerShape(20.dp))
+                .background(containerBg)
+                .border(1.dp, containerBorder, RoundedCornerShape(20.dp))
                 .padding(4.dp)
                 .drawBehind {
                     if (labels.isNotEmpty()) {
@@ -400,23 +438,17 @@ fun SalviaSegmented(
                             } else {
                                 logicalIndex * (segmentWidth + gap)
                             }
-                        val topLeft =
-                            androidx.compose.ui.geometry
-                                .Offset(left, 0f)
-                        val indicatorSize =
-                            androidx.compose.ui.geometry
-                                .Size(segmentWidth, size.height)
-                        val radius =
-                            androidx.compose.ui.geometry
-                                .CornerRadius(16.dp.toPx())
+                        val topLeft = Offset(left, 0f)
+                        val indicatorSize = Size(segmentWidth, size.height)
+                        val radius = CornerRadius(16.dp.toPx())
                         drawRoundRect(
-                            color = SalviaTokens.Colors.Surface3,
+                            color = indicatorFill,
                             topLeft = topLeft,
                             size = indicatorSize,
                             cornerRadius = radius,
                         )
                         drawRoundRect(
-                            color = SalviaTokens.Colors.Blue.copy(alpha = 0.45f),
+                            color = indicatorStroke,
                             topLeft = topLeft,
                             size = indicatorSize,
                             cornerRadius = radius,
@@ -441,7 +473,7 @@ fun SalviaSegmented(
                             selected = selected,
                             role = Role.RadioButton,
                             interactionSource = source,
-                            indication = null,
+                            indication = ripple(bounded = true),
                         ) {
                             if (index != safeIndex) haptics.tick()
                             onSelect(index)
@@ -560,9 +592,7 @@ private fun SalviaKitPreviewContent(layoutDirection: LayoutDirection) {
                                 fontWeight = FontWeight.SemiBold,
                             )
                             Text(
-                                if (layoutDirection ==
-                                    LayoutDirection.Rtl
-                                ) {
+                                if (layoutDirection == LayoutDirection.Rtl) {
                                     "محافظت این صفحه فعال است"
                                 } else {
                                     "Protection is active for this page"

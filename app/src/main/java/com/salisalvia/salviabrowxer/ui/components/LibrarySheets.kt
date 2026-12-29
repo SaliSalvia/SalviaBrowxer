@@ -87,6 +87,7 @@ import com.salisalvia.salviabrowxer.data.local.AdBlockRuleEntity
 import com.salisalvia.salviabrowxer.data.local.AppLanguage
 import com.salisalvia.salviabrowxer.data.local.BookmarkEntity
 import com.salisalvia.salviabrowxer.data.local.BrowserSettings
+import com.salisalvia.salviabrowxer.data.local.DohProvider
 import com.salisalvia.salviabrowxer.data.local.DownloadEntity
 import com.salisalvia.salviabrowxer.data.local.HistoryEntity
 import com.salisalvia.salviabrowxer.data.local.SearchEngine
@@ -97,8 +98,11 @@ import com.salisalvia.salviabrowxer.engine.BookmarkSearch
 import com.salisalvia.salviabrowxer.engine.DownloadListFilter
 import com.salisalvia.salviabrowxer.engine.DownloadStatusFilter
 import com.salisalvia.salviabrowxer.engine.HistoryGrouping
+import com.salisalvia.salviabrowxer.engine.LocaleFormatting
 import com.salisalvia.salviabrowxer.ui.BrowserTab
+import com.salisalvia.salviabrowxer.ui.SslCertSummary
 import com.salisalvia.salviabrowxer.ui.i18n.LocalAppStrings
+import com.salisalvia.salviabrowxer.ui.i18n.UpgradeStrings
 import com.salisalvia.salviabrowxer.ui.i18n.ViewerStrings
 import com.salisalvia.salviabrowxer.ui.theme.ElectricCyan
 import com.salisalvia.salviabrowxer.ui.theme.EmeraldShield
@@ -117,6 +121,8 @@ fun DownloadsSheet(
     onRename: (DownloadEntity, String) -> Unit,
     onClearFinished: () -> Unit,
     onDismiss: () -> Unit,
+    backgroundPlaybackEnabled: Boolean = false,
+    onRecordMediaPosition: (title: String, uri: String, mimeType: String, positionMs: Long) -> Unit = { _, _, _, _ -> },
 ) {
     BackHandler(onBack = onDismiss)
     val s = LocalAppStrings.current
@@ -427,8 +433,12 @@ fun DownloadsSheet(
             fileName = target.fileName,
             mimeType = target.mimeType,
             onDismiss = { viewerTarget = null },
-            onPlaybackPosition = { position -> playbackPositions[target.id] = position },
+            onPlaybackPosition = { position ->
+                playbackPositions[target.id] = position
+                onRecordMediaPosition(target.fileName, target.localUri, target.mimeType, position.toLong())
+            },
             startPositionMs = playbackPositions[target.id] ?: 0,
+            backgroundPlaybackEnabled = backgroundPlaybackEnabled,
             onDelete = {
                 onDelete(target)
                 viewerTarget = null
@@ -787,6 +797,8 @@ fun HistorySheet(
     onDeleteItem: (Long) -> Unit,
     onClearAll: () -> Unit,
     onDismiss: () -> Unit,
+    useJalaliDates: Boolean = true,
+    usePersianDigits: Boolean = false,
 ) {
     BackHandler(onBack = onDismiss)
     val s = LocalAppStrings.current
@@ -855,7 +867,12 @@ fun HistorySheet(
                                     when {
                                         section.isToday -> s.historyTodayLabel
                                         section.isYesterday -> s.historyYesterdayLabel
-                                        else -> section.dateLabel
+                                        else ->
+                                            LocaleFormatting.formatDate(
+                                                section.dayStartMillis,
+                                                useJalali = useJalaliDates,
+                                                usePersianDigits = usePersianDigits,
+                                            )
                                     },
                                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                                 color = ElectricCyan,
@@ -914,9 +931,13 @@ fun SiteInfoSheet(
     onToggleSiteAdBlock: (String) -> Unit,
     onToggleDesktopMode: () -> Unit,
     onDismiss: () -> Unit,
+    sslCert: SslCertSummary? = null,
+    siteTotalBlocked: Int = 0,
+    usePersianDigits: Boolean = false,
 ) {
     BackHandler(onBack = onDismiss)
     val s = LocalAppStrings.current
+    val u = remember(s.isPersian) { UpgradeStrings(s.isPersian) }
     val host = remember(tab.url) { runCatching { Uri.parse(tab.url).host.orEmpty() }.getOrDefault("") }
     val shieldActiveForSite = adBlockEnabled && !isSiteWhitelisted
 
@@ -1052,6 +1073,55 @@ fun SiteInfoSheet(
                 }
             }
 
+            if (sslCert != null && !tab.isStartPage) {
+                Surface(
+                    shape = SalviaTokens.Shapes.Tile,
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    border = androidx.compose.foundation.BorderStroke(1.dp, SalviaTokens.Colors.HairlineSoft),
+                    modifier = Modifier.fillMaxWidth().testTag("site_ssl_cert_card"),
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Text(u.sslCertSection, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = EmeraldShield)
+                        if (sslCert.issuedTo.isNotBlank()) {
+                            Text("${u.sslIssuedTo}: ${sslCert.issuedTo}", style = MaterialTheme.typography.bodySmall)
+                        }
+                        if (sslCert.issuedBy.isNotBlank()) {
+                            Text("${u.sslIssuedBy}: ${sslCert.issuedBy}", style = MaterialTheme.typography.bodySmall)
+                        }
+                        if (sslCert.validFrom.isNotBlank() || sslCert.validTo.isNotBlank()) {
+                            Text(
+                                "${u.sslValidRange}: ${sslCert.validFrom} → ${sslCert.validTo}",
+                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (siteTotalBlocked > 0 && !tab.isStartPage) {
+                Text(
+                    text = "${u.siteBlockedLabel}: ${LocaleFormatting.formatNumber(siteTotalBlocked, usePersianDigits)}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = ElectricCyan,
+                )
+            }
+
+            if (!tab.isStartPage && host.isNotBlank() && shieldActiveForSite) {
+                OutlinedButton(
+                    onClick = {
+                        onToggleSiteAdBlock(host)
+                        onDismiss()
+                    },
+                    modifier = Modifier.fillMaxWidth().height(48.dp).testTag("site_broken_pause_button"),
+                ) {
+                    Text(u.siteBrokenPause)
+                }
+            }
+
             OutlinedButton(
                 onClick = {
                     onToggleDesktopMode()
@@ -1096,12 +1166,33 @@ fun SettingsSheet(
     isDefaultBrowser: Boolean,
     onClearAllBrowsingData: () -> Unit,
     onDismiss: () -> Unit,
+    onToggleBottomAddressBar: (Boolean) -> Unit = {},
+    onToggleHttpsOnly: (Boolean) -> Unit = {},
+    onToggleAntiFingerprint: (Boolean) -> Unit = {},
+    onTogglePersianDigits: (Boolean) -> Unit = {},
+    onToggleJalaliDates: (Boolean) -> Unit = {},
+    onToggleBackgroundMedia: (Boolean) -> Unit = {},
+    onToggleVaultBiometric: (Boolean) -> Unit = {},
+    onSelectDohProvider: (DohProvider) -> Unit = {},
+    onOpenPasswordVault: () -> Unit = {},
+    onOpenEncryptedBackup: () -> Unit = {},
+    onOpenFilterSubscriptions: () -> Unit = {},
+    onReplayOnboarding: () -> Unit = {},
 ) {
     BackHandler(onBack = onDismiss)
     val s = LocalAppStrings.current
+    val u = remember(s.isPersian) { UpgradeStrings(s.isPersian) }
+    var searchQuery by remember { mutableStateOf("") }
+    var showNetworkCallsDialog by remember { mutableStateOf(false) }
     var newRuleText by remember { mutableStateOf("") }
     var newRuleIsWhitelist by remember { mutableStateOf(false) }
     var showClearAllConfirm by remember { mutableStateOf(false) }
+
+    fun matches(vararg keywords: String): Boolean {
+        val q = searchQuery.trim().lowercase()
+        if (q.isEmpty()) return true
+        return keywords.any { it.lowercase().contains(q) }
+    }
 
     FullSheetScaffold(
         title = s.settingsTitle,
@@ -1116,6 +1207,98 @@ fun SettingsSheet(
                     .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                placeholder = { Text(u.settingsSearchHint) },
+                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                trailingIcon = {
+                    if (searchQuery.isNotEmpty()) {
+                        IconButton(onClick = { searchQuery = "" }) {
+                            Icon(Icons.Default.Close, contentDescription = s.clearUrlDesc)
+                        }
+                    }
+                },
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth().testTag("settings_search_input"),
+            )
+
+            // World-Class Upgrades Section (searchable)
+            if (matches(
+                    u.sectionUpgradesTitle,
+                    u.vaultTitle,
+                    u.backupTitle,
+                    u.filtersTitle,
+                    u.settingBottomBar,
+                    u.settingHttpsOnly,
+                    u.settingAntiFp,
+                    u.settingPersianDigits,
+                    u.settingJalaliDates,
+                    u.settingBgMedia,
+                    u.settingDoh,
+                    u.onboardReplay,
+                    u.networkCallsTitle,
+                    "password",
+                    "vault",
+                    "backup",
+                    "filter",
+                    "dns",
+                    "doh",
+                    "amoled",
+                    "jalali",
+                )
+            ) {
+                SectionTitle(u.sectionUpgradesTitle)
+                OutlinedButton(
+                    onClick = onOpenPasswordVault,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth().height(48.dp).testTag("settings_open_vault_button"),
+                ) { Text(u.vaultTitle) }
+                OutlinedButton(
+                    onClick = onOpenEncryptedBackup,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth().height(48.dp).testTag("settings_open_backup_button"),
+                ) { Text(u.backupTitle) }
+                OutlinedButton(
+                    onClick = onOpenFilterSubscriptions,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth().height(48.dp).testTag("settings_open_filters_button"),
+                ) { Text(u.filtersTitle) }
+                SettingsSwitchRow(u.settingBottomBar, if (u.isFa) "قرارگیری نوار آدرس برای استفاده یک‌دستی" else "Move address bar for one-handed reach", settings.bottomAddressBar, onToggleBottomAddressBar)
+                SettingsSwitchRow(u.settingHttpsOnly, if (u.isFa) "مسدودسازی بازگشت بی‌صدا به HTTP ناامن" else "Block silent fallback to unencrypted HTTP", settings.httpsOnlyMode, onToggleHttpsOnly)
+                SettingsSwitchRow(u.settingAntiFp, if (u.isFa) "افزودن نویز کنترل‌شده به Canvas/Audio و نرمال‌سازی navigator" else "Per-session Canvas/Audio farbling & navigator normalization", settings.antiFingerprintEnabled, onToggleAntiFingerprint)
+                SettingsSwitchRow(u.vaultBiometricToggle, if (u.isFa) "درخواست رمز دستگاه پیش از نمایش خزانه" else "Require device lock before opening vault", settings.vaultBiometricEnabled, onToggleVaultBiometric)
+                SettingsSwitchRow(u.settingBgMedia, if (u.isFa) "ادامه پخش صدا/ویدیو پس از خروج از صفحه" else "Keep audio/video playing when app stops", settings.mediaBackgroundPlayback, onToggleBackgroundMedia)
+                SettingsSwitchRow(u.settingPersianDigits, if (u.isFa) "نمایش اعداد ۰ تا ۹ به‌صورت فارسی" else "Render counters and dates with Persian digits", settings.persianDigitsEnabled, onTogglePersianDigits)
+                SettingsSwitchRow(u.settingJalaliDates, if (u.isFa) "نمایش تاریخ شمسی در تاریخچه و فهرست مطالعه" else "Use Jalali calendar in history & reading list", settings.jalaliDatesEnabled, onToggleJalaliDates)
+                Text(u.settingDoh, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                DohProvider.entries.forEach { provider ->
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { onSelectDohProvider(provider) }
+                                .padding(vertical = 2.dp),
+                    ) {
+                        RadioButton(selected = settings.dohProvider == provider, onClick = { onSelectDohProvider(provider) })
+                        Text(provider.label, style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    OutlinedButton(
+                        onClick = onReplayOnboarding,
+                        modifier = Modifier.weight(1f).height(48.dp).testTag("settings_replay_onboarding"),
+                    ) { Text(u.onboardReplay, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                    OutlinedButton(
+                        onClick = { showNetworkCallsDialog = true },
+                        modifier = Modifier.weight(1f).height(48.dp).testTag("settings_network_calls_button"),
+                    ) { Text(u.networkCallsTitle, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                }
+                HorizontalDivider()
+            }
             SectionTitle(s.settingsLanguageSection)
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1361,6 +1544,17 @@ fun SettingsSheet(
                     onClick = { showClearAllConfirm = false },
                     modifier = Modifier.testTag("clear_all_browsing_data_cancel"),
                 ) { Text(s.dialogCancel) }
+            },
+        )
+    }
+
+    if (showNetworkCallsDialog) {
+        AlertDialog(
+            onDismissRequest = { showNetworkCallsDialog = false },
+            title = { Text(u.networkCallsTitle) },
+            text = { Text(u.networkCallsBody) },
+            confirmButton = {
+                TextButton(onClick = { showNetworkCallsDialog = false }) { Text(u.close) }
             },
         )
     }

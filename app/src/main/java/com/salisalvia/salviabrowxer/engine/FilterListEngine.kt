@@ -21,7 +21,11 @@ import java.util.concurrent.ConcurrentHashMap
  */
 class FilterListEngine private constructor(
     private val blockRules: List<CompiledRule>,
+    private val blockDomainIndex: Map<String, List<CompiledRule>>,
+    private val genericBlockRules: List<CompiledRule>,
     private val exceptionRules: List<CompiledRule>,
+    private val exceptionDomainIndex: Map<String, List<CompiledRule>>,
+    private val genericExceptionRules: List<CompiledRule>,
     val cosmeticSelectors: List<String>,
     val scopedCosmeticRules: List<CosmeticRule>,
     val ruleCount: Int,
@@ -54,25 +58,50 @@ class FilterListEngine private constructor(
      * Tests whether a URL should be blocked.
      * @param url The full URL to test
      * @param pageHost The host of the page that initiated the request (for third-party checks)
+     * @param resourceType Optional normalized resource type (e.g. "script", "image", "xmlhttprequest")
      * @return true if the URL matches a block rule and no exception rule
      */
     fun shouldBlock(
         url: String,
         pageHost: String? = null,
+        resourceType: String? = null,
     ): Boolean {
         val uri = runCatching { Uri.parse(url) }.getOrNull() ?: return false
         val host = uri.host?.lowercase() ?: return false
+        val normalizedType = resourceType?.lowercase()?.trim()?.takeIf { it.isNotEmpty() }
 
-        // Check exception rules first
-        for (rule in exceptionRules) {
-            if (matchesRule(rule, url, host, pageHost)) return false
+        // Check exception rules first (domain-indexed candidates + generic rules)
+        if (matchesIndexedRules(exceptionDomainIndex, genericExceptionRules, url, host, pageHost, normalizedType)) {
+            return false
         }
 
-        // Check block rules
-        for (rule in blockRules) {
-            if (matchesRule(rule, url, host, pageHost)) return true
-        }
+        // Check block rules (domain-indexed candidates + generic rules)
+        return matchesIndexedRules(blockDomainIndex, genericBlockRules, url, host, pageHost, normalizedType)
+    }
 
+    private fun matchesIndexedRules(
+        domainIndex: Map<String, List<CompiledRule>>,
+        genericRules: List<CompiledRule>,
+        url: String,
+        host: String,
+        pageHost: String?,
+        resourceType: String?,
+    ): Boolean {
+        var current = host
+        while (current.isNotEmpty()) {
+            val candidates = domainIndex[current]
+            if (candidates != null) {
+                for (rule in candidates) {
+                    if (matchesRule(rule, url, host, pageHost, resourceType)) return true
+                }
+            }
+            val dotIndex = current.indexOf('.')
+            if (dotIndex < 0) break
+            current = current.substring(dotIndex + 1)
+        }
+        for (rule in genericRules) {
+            if (matchesRule(rule, url, host, pageHost, resourceType)) return true
+        }
         return false
     }
 
@@ -118,7 +147,37 @@ class FilterListEngine private constructor(
         url: String,
         host: String,
         pageHost: String?,
-    ): Boolean = inDomainScope(rule, pageHost) && matchesUrlPattern(rule, url, host)
+        resourceType: String?,
+    ): Boolean {
+        if (!inDomainScope(rule, pageHost)) return false
+        if (rule.isThirdParty && !isThirdPartyRequest(host, pageHost)) return false
+        if (rule.resourceTypes.isNotEmpty() && !matchesResourceType(rule.resourceTypes, resourceType)) return false
+        return matchesUrlPattern(rule, url, host)
+    }
+
+    private fun isThirdPartyRequest(
+        requestHost: String,
+        pageHost: String?,
+    ): Boolean {
+        val page = pageHost?.lowercase()?.trimEnd('.')?.removePrefix("www.") ?: return false
+        if (page.isEmpty()) return false
+        return !matchesDomain(requestHost.removePrefix("www."), page)
+    }
+
+    private fun matchesResourceType(
+        ruleTypes: Set<String>,
+        actualType: String?,
+    ): Boolean {
+        if (actualType == null) return false
+        return ruleTypes.any { ruleType ->
+            when (ruleType) {
+                "xhr" -> actualType == "xmlhttprequest" || actualType == "xhr"
+                "img" -> actualType == "image" || actualType == "img"
+                "css" -> actualType == "stylesheet" || actualType == "css"
+                else -> actualType == ruleType || actualType.startsWith(ruleType)
+            }
+        }
+    }
 
     /** `$domain=` / `$domain=~x` restrictions apply to the page that loaded the request. */
     private fun inDomainScope(
@@ -260,14 +319,35 @@ class FilterListEngine private constructor(
                 if (isException) exceptionRules.add(compiled) else blockRules.add(compiled)
             }
 
-            fun build(): FilterListEngine =
-                FilterListEngine(
+            fun build(): FilterListEngine {
+                val (blockIndex, blockGeneric) = partitionByDomain(blockRules)
+                val (excIndex, excGeneric) = partitionByDomain(exceptionRules)
+                return FilterListEngine(
                     blockRules = blockRules,
+                    blockDomainIndex = blockIndex,
+                    genericBlockRules = blockGeneric,
                     exceptionRules = exceptionRules,
+                    exceptionDomainIndex = excIndex,
+                    genericExceptionRules = excGeneric,
                     cosmeticSelectors = cosmeticSelectors,
                     scopedCosmeticRules = scopedCosmeticRules,
                     ruleCount = totalRules,
                 )
+            }
+
+            private fun partitionByDomain(rules: List<CompiledRule>): Pair<Map<String, List<CompiledRule>>, List<CompiledRule>> {
+                val indexed = HashMap<String, MutableList<CompiledRule>>()
+                val generic = mutableListOf<CompiledRule>()
+                for (rule in rules) {
+                    val anchor = rule.domainAnchor
+                    if (rule.type == RuleType.DOMAIN_ANCHOR && !anchor.isNullOrBlank()) {
+                        indexed.getOrPut(anchor) { mutableListOf() }.add(rule)
+                    } else {
+                        generic.add(rule)
+                    }
+                }
+                return indexed to generic
+            }
         }
 
         private fun parseOptions(ruleText: String): Pair<String, String> {
@@ -391,9 +471,17 @@ class FilterListEngine private constructor(
             return parse(sb.toString())
         }
 
+        private const val MAX_CACHE_ENTRIES = 8
+
         /**
          * Returns a cached engine for the given filter text, or parses and caches it.
+         * Uses SHA-256 instead of hashCode() to avoid collisions across large filter lists.
          */
-        fun cached(filterText: String): FilterListEngine = cache.getOrPut(filterText.hashCode().toString()) { parse(filterText) }
+        fun cached(filterText: String): FilterListEngine {
+            val key = FilterSubscriptionsCatalog.sha256Hex(filterText)
+            cache[key]?.let { return it }
+            if (cache.size >= MAX_CACHE_ENTRIES) cache.clear()
+            return cache.getOrPut(key) { parse(filterText) }
+        }
     }
 }

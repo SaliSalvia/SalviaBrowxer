@@ -14,12 +14,14 @@
 | 2 | Replay هدر درخواست مدیا (assisted/legacy) | `engine/MediaRequestHeaderExecution.kt` | بعد از redirect پاسخ probe | بله (همان کلید بند ۱؛ مسیر فقط با کاندید شناخته‌شده فعال می‌شود) |
 | 3 | دانلود مدیا (HTTP Range، تا ۴ پارت) | `engine/MediaDownloadManager.kt` (`OkHttpClient` خط ۶۱) | کاربر دکمه دانلود را می‌زند | خودِ عمل کاربر است (user-initiated) |
 | 4 | ترافیک صفحات | WebView (خود مرورگر) | پیمایش کاربر | ماهیت مرورگر؛ خارج از این فهرست |
+| 5 | به‌روزرسانی اشتراک فهرست فیلتر (EasyList / EasyPrivacy / PersianBlocker) | `ui/BrowserViewModel.kt` (`refreshFilterSubscription`) | **فقط با کلیک صریح کاربر در دیالوگ فیلترها** | **بله — پیش‌فرض خاموش، هرگز بی‌صدا در ناشناس اجرا نمی‌شود** |
+| 6 | انتخاب ارائه‌دهنده DNS رمزنگاری‌شده (DoH) | `data/local/PreferencesRepository.kt` (`DohProvider`) | انتخاب کاربر در تنظیمات | **بله — پیش‌فرض `OFF`** |
 
 ## موارد تأییدنشده / غایب (با جست‌وجو تأیید شد)
 
 - Analytics / telemetry / crash upload: **وجود ندارد**.
 - Update check (GitHub releases یا هر سرور دیگر): **وجود ندارد**.
-- DoH (DNS over HTTPS) برای ترافیک خود اپ: **پیاده‌سازی نشده**.
+- حساب ابری اجباری / ارسال رمزها به سرور: **وجود ندارد** (خزانه رمز و بکاپ AES-256-GCM صددرصد محلی هستند).
 - Search suggestions از سرور موتور جست‌وجو: **در کد اپ درخواستی یافت نشد**.
 
 ## ریسک‌های باز
