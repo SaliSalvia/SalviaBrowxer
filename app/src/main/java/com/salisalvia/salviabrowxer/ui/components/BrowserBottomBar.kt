@@ -237,31 +237,36 @@ fun BrowserBottomBar(
                     modifier = Modifier.weight(1f),
                     contentAlignment = Alignment.Center,
                 ) {
-                    IconButton(
-                        onClick = onOpenExtensions,
-                        modifier = Modifier.size(48.dp).testTag("nav_extensions_button"),
+                    Box(
+                        modifier = Modifier.size(48.dp),
+                        contentAlignment = Alignment.Center,
                     ) {
-                        Icon(
-                            Icons.Default.Extension,
-                            contentDescription = s.navExtensionsDesc,
-                            tint =
-                                if (activeExtensionsCount > 0) {
-                                    pillAccent
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                        )
-                    }
-                    if (activeExtensionsCount > 0) {
-                        Box(
-                            modifier =
-                                Modifier
-                                    .align(Alignment.TopEnd)
-                                    .padding(top = 8.dp, end = 12.dp)
-                                    .size(7.dp)
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.secondary),
-                        )
+                        IconButton(
+                            onClick = onOpenExtensions,
+                            modifier = Modifier.size(48.dp).testTag("nav_extensions_button"),
+                        ) {
+                            Icon(
+                                Icons.Default.Extension,
+                                contentDescription = s.navExtensionsDesc,
+                                tint =
+                                    if (activeExtensionsCount > 0) {
+                                        pillAccent
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                            )
+                        }
+                        if (activeExtensionsCount > 0) {
+                            Box(
+                                modifier =
+                                    Modifier
+                                        .align(Alignment.TopEnd)
+                                        .padding(top = 9.dp, end = 9.dp)
+                                        .size(7.dp)
+                                        .clip(CircleShape)
+                                        .background(MaterialTheme.colorScheme.secondary),
+                            )
+                        }
                     }
                 }
             }

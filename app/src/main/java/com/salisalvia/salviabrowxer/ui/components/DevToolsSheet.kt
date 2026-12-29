@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -31,7 +32,6 @@ import androidx.compose.material.icons.filled.DeveloperMode
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -103,19 +103,27 @@ fun DevToolsSheet(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Row(
+                    modifier = Modifier.weight(1f),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Icon(Icons.Default.DeveloperMode, contentDescription = null, tint = ElectricCyan)
-                    Column {
-                        Text(s.devToolsTitle, style = MaterialTheme.typography.titleMedium)
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = tab.url.ifBlank { s.startPageSubUrl },
-                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            s.devToolsTitle,
+                            style = MaterialTheme.typography.titleMedium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
+                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                            Text(
+                                text = tab.url.ifBlank { s.startPageSubUrl },
+                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
                 }
                 IconButton(
@@ -208,7 +216,7 @@ private fun ConsolePane(
                 Icon(Icons.Default.DeleteOutline, contentDescription = s.clearConsoleDesc)
             }
         }
-        HorizontalDivider()
+        PrismHairline(alpha = 0.45f)
 
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
             LazyColumn(
@@ -235,7 +243,7 @@ private fun ConsolePane(
                         }
                     Surface(
                         shape = RoundedCornerShape(8.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                        color = cosmicCardSurfaceColor(elevated = false),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Column(modifier = Modifier.padding(8.dp)) {
@@ -274,7 +282,8 @@ private fun ConsolePane(
                 modifier =
                     Modifier
                         .fillMaxWidth()
-                        .background(MaterialTheme.colorScheme.surface)
+                        .background(cosmicCardSurfaceColor(elevated = true))
+                        .imePadding()
                         .padding(10.dp),
             ) {
                 OutlinedTextField(
@@ -291,8 +300,10 @@ private fun ConsolePane(
                     keyboardActions =
                         KeyboardActions(
                             onSend = {
-                                onEvaluateJs(jsInput)
-                                jsInput = ""
+                                if (jsInput.isNotBlank()) {
+                                    onEvaluateJs(jsInput)
+                                    jsInput = ""
+                                }
                             },
                         ),
                     modifier =
@@ -302,12 +313,19 @@ private fun ConsolePane(
                 )
                 IconButton(
                     onClick = {
-                        onEvaluateJs(jsInput)
-                        jsInput = ""
+                        if (jsInput.isNotBlank()) {
+                            onEvaluateJs(jsInput)
+                            jsInput = ""
+                        }
                     },
+                    enabled = jsInput.isNotBlank(),
                     modifier = Modifier.testTag("devtools_js_run_button"),
                 ) {
-                    Icon(Icons.AutoMirrored.Filled.Send, contentDescription = s.runJsDesc, tint = ElectricCyan)
+                    Icon(
+                        Icons.AutoMirrored.Filled.Send,
+                        contentDescription = s.runJsDesc,
+                        tint = if (jsInput.isNotBlank()) ElectricCyan else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                    )
                 }
             }
         }
@@ -361,7 +379,7 @@ private fun NetworkPane(
                 Icon(Icons.Default.DeleteOutline, contentDescription = s.clearNetworkDesc)
             }
         }
-        HorizontalDivider()
+        PrismHairline(alpha = 0.45f)
 
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
             LazyColumn(
@@ -372,7 +390,7 @@ private fun NetworkPane(
                 items(filtered, key = { it.id }) { req ->
                     Surface(
                         shape = RoundedCornerShape(10.dp),
-                        color = if (req.isBlocked) RoseDanger.copy(alpha = 0.12f) else MaterialTheme.colorScheme.surfaceVariant,
+                        color = if (req.isBlocked) RoseDanger.copy(alpha = 0.14f) else cosmicCardSurfaceColor(elevated = false),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -474,7 +492,7 @@ private fun DomPane(
                 }
             }
         }
-        HorizontalDivider()
+        PrismHairline(alpha = 0.45f)
 
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
             Column(
@@ -493,7 +511,7 @@ private fun DomPane(
                     )
                     Surface(
                         shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        color = cosmicCardSurfaceColor(elevated = false),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -554,7 +572,7 @@ private fun StoragePane(
                 Icon(Icons.Default.Refresh, contentDescription = s.refreshStorageDesc)
             }
         }
-        HorizontalDivider()
+        PrismHairline(alpha = 0.45f)
 
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
             Column(

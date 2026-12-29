@@ -89,7 +89,7 @@ fun MediaDownloaderSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface,
+        containerColor = cosmicCardSurfaceColor(elevated = true),
         shape = SalviaTokens.Shapes.Sheet,
         scrimColor = SalviaTokens.Colors.Scrim,
         dragHandle = { SalviaSheetDragHandle() },
@@ -156,8 +156,11 @@ fun MediaDownloaderSheet(
             if (detectedMedia.isEmpty()) {
                 Surface(
                     shape = RoundedCornerShape(18.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant,
-                    modifier = Modifier.fillMaxWidth(),
+                    color = cosmicCardSurfaceColor(elevated = false),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .border(1.dp, cosmicHairlineColor(), RoundedCornerShape(18.dp)),
                 ) {
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -236,7 +239,7 @@ private fun DetectedMediaCard(
             if (detectionFlashVisible && !reduceMotion) {
                 SalviaTokens.Colors.Blue.copy(alpha = 0.18f)
             } else {
-                MaterialTheme.colorScheme.surfaceVariant
+                cosmicCardSurfaceColor(elevated = false)
             },
         animationSpec = tween(if (reduceMotion) SalviaMotion.Duration.Micro else SalviaMotion.Duration.Short),
         label = "media_detection_flash",
@@ -308,7 +311,7 @@ private fun DetectedMediaCard(
                         Modifier
                             .size(width = 88.dp, height = 58.dp)
                             .clip(RoundedCornerShape(12.dp))
-                            .background(MaterialTheme.colorScheme.surface),
+                            .background(cosmicCardSurfaceColor(elevated = true)),
                     contentAlignment = Alignment.Center,
                 ) {
                     if (media.thumbnailUrl.isNotBlank()) {
@@ -385,7 +388,7 @@ private fun DetectedMediaCard(
                                         SalviaTokens.Colors.Blue,
                                     )
                                 } else {
-                                    MaterialTheme.colorScheme.surface
+                                    cosmicCardSurfaceColor(elevated = true)
                                 },
                             animationSpec = tween(if (reduceMotion) SalviaMotion.Duration.Micro else SalviaMotion.Duration.Quality),
                             label = "media_quality_surface_${quality.id}",

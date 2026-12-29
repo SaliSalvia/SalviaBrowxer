@@ -3,16 +3,21 @@ package com.salisalvia.salviabrowxer.ui.components
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -194,7 +199,7 @@ fun CosmicSpaceBackdrop(
                     }
                 },
     ) {
-        if (drawCosmicGlow && showEmblemWatermark) {
+        if (drawCosmicGlow) {
             Image(
                 painter = painterResource(id = R.drawable.bg_cosmic_space),
                 contentDescription = null,
@@ -202,23 +207,133 @@ fun CosmicSpaceBackdrop(
                 modifier =
                     Modifier
                         .fillMaxSize()
-                        .alpha(if (isIncognito) 0.12f else 0.18f),
+                        .alpha(
+                            when {
+                                isIncognito && showEmblemWatermark -> 0.22f
+                                isIncognito -> 0.14f
+                                showEmblemWatermark -> 0.30f
+                                else -> 0.20f
+                            },
+                        ),
             )
-            Image(
-                painter = painterResource(id = R.drawable.salvia_prism_rings_alpha),
-                contentDescription = null,
-                contentScale = ContentScale.Fit,
+            // Soft radial vignette so text and frosted cards stay razor-sharp over the nebula
+            Box(
                 modifier =
                     Modifier
-                        .align(Alignment.TopEnd)
-                        .offset(x = 90.dp, y = (-50).dp)
-                        .widthIn(max = 360.dp)
-                        .fillMaxWidth(0.78f)
-                        .aspectRatio(1f)
-                        .alpha(if (isIncognito) 0.16f else 0.20f),
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(
+                                    background.copy(alpha = if (showEmblemWatermark) 0.28f else 0.44f),
+                                    background.copy(alpha = if (showEmblemWatermark) 0.18f else 0.38f),
+                                    background.copy(alpha = if (showEmblemWatermark) 0.36f else 0.54f),
+                                ),
+                            ),
+                        ),
             )
+            if (showEmblemWatermark) {
+                Image(
+                    painter = painterResource(id = R.drawable.salvia_prism_rings_alpha),
+                    contentDescription = null,
+                    contentScale = ContentScale.Fit,
+                    modifier =
+                        Modifier
+                            .align(Alignment.TopEnd)
+                            .offset(x = 90.dp, y = (-50).dp)
+                            .widthIn(max = 360.dp)
+                            .fillMaxWidth(0.78f)
+                            .aspectRatio(1f)
+                            .alpha(if (isIncognito) 0.16f else 0.20f),
+                )
+            }
         }
         content()
+    }
+}
+
+/**
+ * Pure transparent SalviaBrowxer circular emblem paired seamlessly next to the
+ * crystalline handwritten SalviaBrowxer signature wordmark.
+ */
+@Composable
+fun SalviaBrandLockup(
+    emblemSize: Dp = 46.dp,
+    wordmarkHeight: Dp = 32.dp,
+    isIncognito: Boolean = false,
+    subtitle: String? = null,
+    modifier: Modifier = Modifier,
+) {
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.25f
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Box(
+            modifier = Modifier.height(emblemSize).aspectRatio(1f),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (isDark) {
+                Box(
+                    modifier =
+                        Modifier
+                            .fillMaxSize()
+                            .drawBehind {
+                                drawCircle(
+                                    brush =
+                                        Brush.radialGradient(
+                                            listOf(
+                                                (if (isIncognito) StealthViolet else ElectricCyan).copy(alpha = 0.34f),
+                                                Color.Transparent,
+                                            ),
+                                        ),
+                                    radius = size.maxDimension * 0.65f,
+                                )
+                            },
+                )
+            }
+            Image(
+                painter = painterResource(id = R.drawable.salvia_emblem_transparent),
+                contentDescription = "SalviaBrowxer",
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+        Column(
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            val wordmarkContent: @Composable () -> Unit = {
+                Image(
+                    painter = painterResource(id = R.drawable.salvia_signature_wordmark),
+                    contentDescription = "SalviaBrowxer",
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.height(wordmarkHeight),
+                )
+            }
+            if (isDark) {
+                wordmarkContent()
+            } else {
+                // Keep the crystalline starlight wordmark gleaming sharply in Light theme
+                Box(
+                    modifier =
+                        Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Color(0xFF0A122C).copy(alpha = 0.90f))
+                            .border(0.8.dp, ElectricCyan.copy(alpha = 0.30f), RoundedCornerShape(10.dp))
+                            .padding(horizontal = 8.dp, vertical = 3.dp),
+                ) {
+                    wordmarkContent()
+                }
+            }
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (isIncognito) StealthViolet else MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                )
+            }
+        }
     }
 }
 

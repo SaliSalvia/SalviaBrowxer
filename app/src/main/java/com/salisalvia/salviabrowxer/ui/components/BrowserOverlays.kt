@@ -147,12 +147,14 @@ fun PageContextMenuDialog(
         shape = SalviaTokens.Shapes.Card,
         containerColor = cosmicCardSurfaceColor(isIncognito = isIncognito, elevated = true),
         title = {
-            Text(
-                text = link ?: image.orEmpty(),
-                style = MaterialTheme.typography.bodyMedium.copy(fontFamily = JetBrainsMonoFontFamily),
-                maxLines = 3,
-                overflow = TextOverflow.Ellipsis,
-            )
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                Text(
+                    text = link ?: image.orEmpty(),
+                    style = MaterialTheme.typography.bodyMedium.copy(fontFamily = JetBrainsMonoFontFamily),
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         },
         text = {
             Column(modifier = Modifier.fillMaxWidth()) {

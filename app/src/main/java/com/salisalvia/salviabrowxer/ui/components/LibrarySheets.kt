@@ -3,6 +3,7 @@ package com.salisalvia.salviabrowxer.ui.components
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -30,6 +32,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.CheckCircle
@@ -40,8 +43,10 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.FileUpload
+import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
@@ -51,13 +56,13 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -69,7 +74,9 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -78,10 +85,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.salisalvia.salviabrowxer.data.local.AdBlockRuleEntity
 import com.salisalvia.salviabrowxer.data.local.AppLanguage
@@ -516,7 +527,7 @@ private fun DownloadsToolbar(
                     label = { Text(label) },
                     modifier =
                         Modifier
-                            .height(40.dp)
+                            .minimumInteractiveComponentSize()
                             .testTag("downloads_filter_${entry.name.lowercase()}"),
                 )
             }
@@ -534,6 +545,8 @@ private fun RenameDownloadDialog(
     var draft by remember(currentName) { mutableStateOf(currentName) }
     AlertDialog(
         onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(24.dp),
+        containerColor = cosmicCardSurfaceColor(elevated = true),
         title = { Text(s.renameDownloadTitle) },
         text = {
             OutlinedTextField(
@@ -660,7 +673,8 @@ fun BookmarksSheet(
                             text = s.bookmarksNoMatchTitle,
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(top = 24.dp),
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 24.dp),
                         )
                     } else {
                         EmptyStateBox(
@@ -712,21 +726,29 @@ fun BookmarksSheet(
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                         )
-                                        Text(
-                                            text =
-                                                if (bm.isFolder) {
+                                        if (bm.isFolder) {
+                                            Text(
+                                                text =
                                                     String.format(
                                                         s.bookmarksFolderItemsFormat,
                                                         BookmarkFolders.bookmarkCount(bookmarks, bm.id),
-                                                    )
-                                                } else {
-                                                    bm.url
-                                                },
-                                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily),
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
+                                                    ),
+                                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily),
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        } else {
+                                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                                Text(
+                                                    text = bm.url,
+                                                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily),
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                            }
+                                        }
                                     }
                                     if (bm.isFolder) {
                                         Text(
@@ -754,6 +776,8 @@ fun BookmarksSheet(
         var pinned by remember { mutableStateOf(true) }
         AlertDialog(
             onDismissRequest = { showAddDialog = false },
+            shape = RoundedCornerShape(24.dp),
+            containerColor = cosmicCardSurfaceColor(elevated = true),
             title = { Text(s.newBookmarkDialogTitle) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -901,13 +925,15 @@ fun HistorySheet(
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                         )
-                                        Text(
-                                            item.url,
-                                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily),
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
+                                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                            Text(
+                                                item.url,
+                                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily),
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
                                     }
                                     IconButton(onClick = { onDeleteItem(item.id) }) {
                                         Icon(Icons.Default.Close, contentDescription = s.deleteButton)
@@ -943,7 +969,7 @@ fun SiteInfoSheet(
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surface,
+        containerColor = cosmicCardSurfaceColor(isIncognito = tab.isIncognito, elevated = true),
         shape = SalviaTokens.Shapes.Sheet,
         scrimColor = SalviaTokens.Colors.Scrim,
         dragHandle = { SalviaSheetDragHandle() },
@@ -991,8 +1017,8 @@ fun SiteInfoSheet(
 
             Surface(
                 shape = SalviaTokens.Shapes.Card,
-                color = MaterialTheme.colorScheme.surfaceVariant,
-                border = androidx.compose.foundation.BorderStroke(1.dp, SalviaTokens.Colors.HairlineSoft),
+                color = cosmicCardSurfaceColor(isIncognito = tab.isIncognito, elevated = false),
+                border = BorderStroke(1.dp, cosmicHairlineColor(tab.isIncognito)),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Row(
@@ -1028,8 +1054,8 @@ fun SiteInfoSheet(
             if (!tab.isStartPage && host.isNotBlank()) {
                 Surface(
                     shape = SalviaTokens.Shapes.Tile,
-                    color = MaterialTheme.colorScheme.surfaceVariant,
-                    border = androidx.compose.foundation.BorderStroke(1.dp, SalviaTokens.Colors.HairlineSoft),
+                    color = cosmicCardSurfaceColor(isIncognito = tab.isIncognito, elevated = false),
+                    border = BorderStroke(1.dp, cosmicHairlineColor(tab.isIncognito)),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Row(
@@ -1076,8 +1102,8 @@ fun SiteInfoSheet(
             if (sslCert != null && !tab.isStartPage) {
                 Surface(
                     shape = SalviaTokens.Shapes.Tile,
-                    color = MaterialTheme.colorScheme.surfaceVariant,
-                    border = androidx.compose.foundation.BorderStroke(1.dp, SalviaTokens.Colors.HairlineSoft),
+                    color = cosmicCardSurfaceColor(isIncognito = tab.isIncognito, elevated = false),
+                    border = BorderStroke(1.dp, cosmicHairlineColor(tab.isIncognito)),
                     modifier = Modifier.fillMaxWidth().testTag("site_ssl_cert_card"),
                 ) {
                     Column(
@@ -1092,11 +1118,13 @@ fun SiteInfoSheet(
                             Text("${u.sslIssuedBy}: ${sslCert.issuedBy}", style = MaterialTheme.typography.bodySmall)
                         }
                         if (sslCert.validFrom.isNotBlank() || sslCert.validTo.isNotBlank()) {
-                            Text(
-                                "${u.sslValidRange}: ${sslCert.validFrom} → ${sslCert.validTo}",
-                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                Text(
+                                    "${u.sslValidRange}: ${sslCert.validFrom} → ${sslCert.validTo}",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
                         }
                     }
                 }
@@ -1204,6 +1232,7 @@ fun SettingsSheet(
                 Modifier
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
+                    .imePadding()
                     .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
@@ -1224,8 +1253,8 @@ fun SettingsSheet(
                 modifier = Modifier.fillMaxWidth().testTag("settings_search_input"),
             )
 
-            // World-Class Upgrades Section (searchable)
-            if (matches(
+            val showUpgrades =
+                matches(
                     u.sectionUpgradesTitle,
                     u.vaultTitle,
                     u.backupTitle,
@@ -1233,6 +1262,7 @@ fun SettingsSheet(
                     u.settingBottomBar,
                     u.settingHttpsOnly,
                     u.settingAntiFp,
+                    u.vaultBiometricToggle,
                     u.settingPersianDigits,
                     u.settingJalaliDates,
                     u.settingBgMedia,
@@ -1245,26 +1275,160 @@ fun SettingsSheet(
                     "filter",
                     "dns",
                     "doh",
-                    "amoled",
                     "jalali",
+                    "persian",
+                    "bottom",
+                    "biometric",
                 )
-            ) {
+            val showLanguage =
+                matches(
+                    s.settingsLanguageSection,
+                    "language",
+                    "english",
+                    "persian",
+                    "farsi",
+                    "زبان",
+                    "فارسی",
+                )
+            val showPrivacy =
+                matches(
+                    s.settingsPrivacySection,
+                    s.settingAdBlockTitle,
+                    s.settingTrackerTitle,
+                    s.settingHttpsTitle,
+                    s.settingIncognitoCookieTitle,
+                    s.settingDntTitle,
+                    s.settingCookieBannerTitle,
+                    s.settingMediaDetectionTitle,
+                    s.settingJsTitle,
+                    s.settingPullToRefreshTitle,
+                    "privacy",
+                    "adblock",
+                    "tracker",
+                    "cookie",
+                    "javascript",
+                    "media",
+                    "https",
+                )
+            val showIncognito =
+                matches(
+                    s.settingsIncognitoSection,
+                    s.settingSecureScreenTitle,
+                    s.settingHideRecentsTitle,
+                    "incognito",
+                    "private",
+                    "screenshot",
+                    "recents",
+                    "ناشناس",
+                )
+            val showSearchEngine =
+                matches(
+                    s.settingsSearchEngineSection,
+                    "search",
+                    "engine",
+                    "google",
+                    "duckduckgo",
+                    "bing",
+                    "brave",
+                    "جستجو",
+                )
+            val showStartup =
+                matches(
+                    s.settingsStartupSection,
+                    settings.homepageUrl,
+                    "startup",
+                    "home",
+                    "homepage",
+                    "شروع",
+                    "خانه",
+                )
+            val showTheme =
+                matches(
+                    s.settingsThemeSection,
+                    "theme",
+                    "dark",
+                    "light",
+                    "amoled",
+                    "material",
+                    "zoom",
+                    "font",
+                    "تم",
+                    "تاریک",
+                    "روشن",
+                )
+            val showCustomRules =
+                matches(
+                    s.settingsCustomRulesSection,
+                    s.customRuleHint,
+                    "rule",
+                    "filter",
+                    "whitelist",
+                    "block",
+                    "قانون",
+                )
+            val showDefaultBrowser =
+                matches(
+                    s.settingsDefaultBrowserTitle,
+                    s.settingsDefaultBrowserSub,
+                    "default",
+                    "browser",
+                    "پیش‌فرض",
+                )
+            val showClearAll =
+                matches(
+                    s.clearAllDataButton,
+                    "clear",
+                    "delete",
+                    "wipe",
+                    "cache",
+                    "history",
+                    "پاک",
+                    "حذف",
+                )
+            val anyMatched =
+                showUpgrades || showLanguage || showPrivacy || showIncognito ||
+                    showSearchEngine || showStartup || showTheme || showCustomRules ||
+                    showDefaultBrowser || showClearAll
+
+            if (!anyMatched && searchQuery.isNotBlank()) {
+                Text(
+                    text = if (s.isPersian) "تنظیمی مطابق جستجوی شما پیدا نشد." else "No settings match your search.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 32.dp),
+                )
+            }
+
+            if (showUpgrades) {
                 SectionTitle(u.sectionUpgradesTitle)
                 OutlinedButton(
                     onClick = onOpenPasswordVault,
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth().height(48.dp).testTag("settings_open_vault_button"),
-                ) { Text(u.vaultTitle) }
+                ) {
+                    Icon(Icons.Default.Key, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(u.vaultTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
                 OutlinedButton(
                     onClick = onOpenEncryptedBackup,
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth().height(48.dp).testTag("settings_open_backup_button"),
-                ) { Text(u.backupTitle) }
+                ) {
+                    Icon(Icons.Default.Backup, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(u.backupTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
                 OutlinedButton(
                     onClick = onOpenFilterSubscriptions,
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth().height(48.dp).testTag("settings_open_filters_button"),
-                ) { Text(u.filtersTitle) }
+                ) {
+                    Icon(Icons.Default.FilterList, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(u.filtersTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
                 SettingsSwitchRow(u.settingBottomBar, if (u.isFa) "قرارگیری نوار آدرس برای استفاده یک‌دستی" else "Move address bar for one-handed reach", settings.bottomAddressBar, onToggleBottomAddressBar)
                 SettingsSwitchRow(u.settingHttpsOnly, if (u.isFa) "مسدودسازی بازگشت بی‌صدا به HTTP ناامن" else "Block silent fallback to unencrypted HTTP", settings.httpsOnlyMode, onToggleHttpsOnly)
                 SettingsSwitchRow(u.settingAntiFp, if (u.isFa) "افزودن نویز کنترل‌شده به Canvas/Audio و نرمال‌سازی navigator" else "Per-session Canvas/Audio farbling & navigator normalization", settings.antiFingerprintEnabled, onToggleAntiFingerprint)
@@ -1291,235 +1455,284 @@ fun SettingsSheet(
                     OutlinedButton(
                         onClick = onReplayOnboarding,
                         modifier = Modifier.weight(1f).height(48.dp).testTag("settings_replay_onboarding"),
-                    ) { Text(u.onboardReplay, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                    ) {
+                        Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(u.onboardReplay, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
                     OutlinedButton(
                         onClick = { showNetworkCallsDialog = true },
                         modifier = Modifier.weight(1f).height(48.dp).testTag("settings_network_calls_button"),
-                    ) { Text(u.networkCallsTitle, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                    ) {
+                        Icon(Icons.Default.Visibility, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(u.networkCallsTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
                 }
-                HorizontalDivider()
+                PrismHairline(height = 1.dp, alpha = 0.35f)
             }
-            SectionTitle(s.settingsLanguageSection)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                AppLanguage.entries.forEach { lang ->
-                    val selected = settings.appLanguage == lang
-                    if (selected) {
-                        Button(
-                            onClick = { onSelectLanguage(lang) },
-                            shape = RoundedCornerShape(14.dp),
-                            modifier =
-                                Modifier
-                                    .weight(1f)
-                                    .height(48.dp)
-                                    .testTag("language_option_${lang.code}"),
-                        ) {
-                            Text(lang.nativeLabel, fontWeight = FontWeight.Bold)
-                        }
-                    } else {
-                        OutlinedButton(
-                            onClick = { onSelectLanguage(lang) },
-                            shape = RoundedCornerShape(14.dp),
-                            modifier =
-                                Modifier
-                                    .weight(1f)
-                                    .height(48.dp)
-                                    .testTag("language_option_${lang.code}"),
-                        ) {
-                            Text(lang.nativeLabel)
+
+            if (showLanguage) {
+                SectionTitle(s.settingsLanguageSection)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    AppLanguage.entries.forEach { lang ->
+                        val selected = settings.appLanguage == lang
+                        if (selected) {
+                            Button(
+                                onClick = { onSelectLanguage(lang) },
+                                shape = RoundedCornerShape(14.dp),
+                                modifier =
+                                    Modifier
+                                        .weight(1f)
+                                        .height(48.dp)
+                                        .testTag("language_option_${lang.code}"),
+                            ) {
+                                Text(lang.nativeLabel, fontWeight = FontWeight.Bold)
+                            }
+                        } else {
+                            OutlinedButton(
+                                onClick = { onSelectLanguage(lang) },
+                                shape = RoundedCornerShape(14.dp),
+                                modifier =
+                                    Modifier
+                                        .weight(1f)
+                                        .height(48.dp)
+                                        .testTag("language_option_${lang.code}"),
+                            ) {
+                                Text(lang.nativeLabel)
+                            }
                         }
                     }
                 }
+                PrismHairline(height = 1.dp, alpha = 0.35f)
             }
 
-            HorizontalDivider()
-            SectionTitle(s.settingsPrivacySection)
-            SettingsSwitchRow(s.settingAdBlockTitle, s.settingAdBlockSub, settings.adBlockEnabled, onToggleAdBlock)
-            SettingsSwitchRow(s.settingTrackerTitle, s.settingTrackerSub, settings.trackerBlockEnabled, onToggleTrackerBlock)
-            SettingsSwitchRow(s.settingHttpsTitle, s.settingHttpsSub, settings.httpsUpgradeEnabled, onToggleHttpsUpgrade)
-            SettingsSwitchRow(
-                s.settingIncognitoCookieTitle,
-                s.settingIncognitoCookieSub,
-                settings.blockThirdPartyCookiesIncognito,
-                onToggleIncognito3pCookies,
-            )
-            SettingsSwitchRow(s.settingDntTitle, s.settingDntSub, settings.doNotTrackEnabled, onToggleDoNotTrack)
-            SettingsSwitchRow(
-                s.settingCookieBannerTitle,
-                s.settingCookieBannerSub,
-                settings.cookieBannerAutoReject,
-                onToggleCookieBanner,
-            )
-            SettingsSwitchRow(
-                s.settingMediaDetectionTitle,
-                s.settingMediaDetectionSub,
-                settings.mediaDetectionEnabled,
-                onToggleMediaDetection,
-            )
-            SettingsSwitchRow(s.settingJsTitle, s.settingJsSub, settings.javaScriptEnabled, onToggleJavaScript)
-            SettingsSwitchRow(s.settingPullToRefreshTitle, s.settingPullToRefreshSub, settings.pullToRefreshEnabled, onTogglePullToRefresh)
-
-            HorizontalDivider()
-            SectionTitle(s.settingsIncognitoSection)
-            SettingsSwitchRow(
-                s.settingSecureScreenTitle,
-                s.settingSecureScreenSub,
-                settings.incognitoSecureScreen,
-                onToggleIncognitoSecureScreen,
-            )
-            SettingsSwitchRow(
-                s.settingHideRecentsTitle,
-                s.settingHideRecentsSub,
-                settings.incognitoHideFromRecents,
-                onToggleIncognitoHideFromRecents,
-            )
-
-            HorizontalDivider()
-            SectionTitle(s.settingsSearchEngineSection)
-            SearchEngine.entries.forEach { engine ->
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .clickable { onSelectSearchEngine(engine) }
-                            .padding(vertical = 4.dp),
-                ) {
-                    RadioButton(selected = settings.searchEngine == engine, onClick = { onSelectSearchEngine(engine) })
-                    Text(s.searchEngineLabel(engine), style = MaterialTheme.typography.bodyMedium)
-                }
-            }
-
-            HorizontalDivider()
-            SectionTitle(s.settingsStartupSection)
-            StartupBehavior.entries.forEach { behavior ->
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .clickable { onSelectStartupBehavior(behavior) }
-                            .padding(vertical = 4.dp),
-                ) {
-                    RadioButton(
-                        selected = settings.startupBehavior == behavior,
-                        onClick = { onSelectStartupBehavior(behavior) },
-                    )
-                    Text(s.startupLabel(behavior), style = MaterialTheme.typography.bodyMedium)
-                }
-            }
-            HomepageEditor(currentUrl = settings.homepageUrl, onSave = onSaveHomepage)
-
-            HorizontalDivider()
-            SectionTitle(s.settingsThemeSection)
-            ThemePreference.entries.forEach { theme ->
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .clickable { onSelectTheme(theme) }
-                            .padding(vertical = 4.dp),
-                ) {
-                    RadioButton(
-                        selected = settings.themePreference == theme,
-                        onClick = { onSelectTheme(theme) },
-                    )
-                    Text(s.themeLabel(theme), style = MaterialTheme.typography.bodyMedium)
-                }
-            }
-            TextZoomSetting(percent = settings.textZoomPercent, onPercentChange = onSetTextZoomPercent)
-
-            HorizontalDivider()
-            SectionTitle(s.settingsCustomRulesSection)
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
-                    value = newRuleText,
-                    onValueChange = { newRuleText = it },
-                    label = { Text(s.customRuleHint) },
-                    singleLine = true,
-                    modifier = Modifier.weight(1f).testTag("custom_adrule_input"),
+            if (showPrivacy) {
+                SectionTitle(s.settingsPrivacySection)
+                SettingsSwitchRow(s.settingAdBlockTitle, s.settingAdBlockSub, settings.adBlockEnabled, onToggleAdBlock)
+                SettingsSwitchRow(s.settingTrackerTitle, s.settingTrackerSub, settings.trackerBlockEnabled, onToggleTrackerBlock)
+                SettingsSwitchRow(s.settingHttpsTitle, s.settingHttpsSub, settings.httpsUpgradeEnabled, onToggleHttpsUpgrade)
+                SettingsSwitchRow(
+                    s.settingIncognitoCookieTitle,
+                    s.settingIncognitoCookieSub,
+                    settings.blockThirdPartyCookiesIncognito,
+                    onToggleIncognito3pCookies,
                 )
-                Button(
-                    onClick = {
-                        onAddAdRule(newRuleText, newRuleIsWhitelist)
-                        newRuleText = ""
-                    },
-                    enabled = newRuleText.isNotBlank(),
-                    modifier = Modifier.height(48.dp).testTag("add_adrule_button"),
-                ) {
-                    Text(s.addButton)
+                SettingsSwitchRow(s.settingDntTitle, s.settingDntSub, settings.doNotTrackEnabled, onToggleDoNotTrack)
+                SettingsSwitchRow(
+                    s.settingCookieBannerTitle,
+                    s.settingCookieBannerSub,
+                    settings.cookieBannerAutoReject,
+                    onToggleCookieBanner,
+                )
+                SettingsSwitchRow(
+                    s.settingMediaDetectionTitle,
+                    s.settingMediaDetectionSub,
+                    settings.mediaDetectionEnabled,
+                    onToggleMediaDetection,
+                )
+                SettingsSwitchRow(s.settingJsTitle, s.settingJsSub, settings.javaScriptEnabled, onToggleJavaScript)
+                SettingsSwitchRow(s.settingPullToRefreshTitle, s.settingPullToRefreshSub, settings.pullToRefreshEnabled, onTogglePullToRefresh)
+                PrismHairline(height = 1.dp, alpha = 0.35f)
+            }
+
+            if (showIncognito) {
+                SectionTitle(s.settingsIncognitoSection)
+                SettingsSwitchRow(
+                    s.settingSecureScreenTitle,
+                    s.settingSecureScreenSub,
+                    settings.incognitoSecureScreen,
+                    onToggleIncognitoSecureScreen,
+                )
+                SettingsSwitchRow(
+                    s.settingHideRecentsTitle,
+                    s.settingHideRecentsSub,
+                    settings.incognitoHideFromRecents,
+                    onToggleIncognitoHideFromRecents,
+                )
+                PrismHairline(height = 1.dp, alpha = 0.35f)
+            }
+
+            if (showSearchEngine) {
+                SectionTitle(s.settingsSearchEngineSection)
+                SearchEngine.entries.forEach { engine ->
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { onSelectSearchEngine(engine) }
+                                .padding(vertical = 4.dp),
+                    ) {
+                        RadioButton(selected = settings.searchEngine == engine, onClick = { onSelectSearchEngine(engine) })
+                        Text(s.searchEngineLabel(engine), style = MaterialTheme.typography.bodyMedium)
+                    }
                 }
+                PrismHairline(height = 1.dp, alpha = 0.35f)
             }
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(s.whitelistModeLabel, style = MaterialTheme.typography.bodySmall)
-                SalviaSwitch(checked = newRuleIsWhitelist, onCheckedChange = { newRuleIsWhitelist = it })
+
+            if (showStartup) {
+                SectionTitle(s.settingsStartupSection)
+                StartupBehavior.entries.forEach { behavior ->
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { onSelectStartupBehavior(behavior) }
+                                .padding(vertical = 4.dp),
+                    ) {
+                        RadioButton(
+                            selected = settings.startupBehavior == behavior,
+                            onClick = { onSelectStartupBehavior(behavior) },
+                        )
+                        Text(s.startupLabel(behavior), style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+                HomepageEditor(currentUrl = settings.homepageUrl, onSave = onSaveHomepage)
+                PrismHairline(height = 1.dp, alpha = 0.35f)
             }
-            customAdRules.forEach { rule ->
+
+            if (showTheme) {
+                SectionTitle(s.settingsThemeSection)
+                ThemePreference.entries.forEach { theme ->
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { onSelectTheme(theme) }
+                                .padding(vertical = 4.dp),
+                    ) {
+                        RadioButton(
+                            selected = settings.themePreference == theme,
+                            onClick = { onSelectTheme(theme) },
+                        )
+                        Text(s.themeLabel(theme), style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+                TextZoomSetting(percent = settings.textZoomPercent, onPercentChange = onSetTextZoomPercent)
+                PrismHairline(height = 1.dp, alpha = 0.35f)
+            }
+
+            if (showCustomRules) {
+                SectionTitle(s.settingsCustomRulesSection)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = newRuleText,
+                        onValueChange = { newRuleText = it },
+                        label = { Text(s.customRuleHint) },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f).testTag("custom_adrule_input"),
+                    )
+                    Button(
+                        onClick = {
+                            onAddAdRule(newRuleText, newRuleIsWhitelist)
+                            newRuleText = ""
+                        },
+                        enabled = newRuleText.isNotBlank(),
+                        modifier = Modifier.height(48.dp).testTag("add_adrule_button"),
+                    ) {
+                        Text(s.addButton)
+                    }
+                }
                 Row(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(MaterialTheme.colorScheme.surfaceVariant)
-                            .padding(horizontal = 12.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
-                    val ruleTag = if (rule.isWhitelist) s.ruleWhitelistTag else s.ruleBlockTag
-                    Text(
-                        text = "$ruleTag · ${rule.pattern}",
-                        style = MaterialTheme.typography.labelMedium.copy(fontFamily = JetBrainsMonoFontFamily),
-                    )
-                    IconButton(onClick = { onDeleteAdRule(rule.id) }) {
-                        Icon(Icons.Default.Delete, contentDescription = s.deleteRuleDesc)
+                    Text(s.whitelistModeLabel, style = MaterialTheme.typography.bodySmall)
+                    SalviaSwitch(checked = newRuleIsWhitelist, onCheckedChange = { newRuleIsWhitelist = it })
+                }
+                customAdRules.forEach { rule ->
+                    Row(
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(cosmicCardSurfaceColor(elevated = false))
+                                .border(0.8.dp, cosmicHairlineColor(), RoundedCornerShape(10.dp))
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        val ruleTag = if (rule.isWhitelist) s.ruleWhitelistTag else s.ruleBlockTag
+                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                            Text(
+                                text = "$ruleTag · ${rule.pattern}",
+                                style = MaterialTheme.typography.labelMedium.copy(fontFamily = JetBrainsMonoFontFamily),
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                        IconButton(onClick = { onDeleteAdRule(rule.id) }) {
+                            Icon(Icons.Default.Delete, contentDescription = s.deleteRuleDesc)
+                        }
                     }
+                }
+                PrismHairline(height = 1.dp, alpha = 0.35f)
+            }
+
+            if (showDefaultBrowser) {
+                SectionTitle(s.settingsDefaultBrowserTitle)
+                Text(
+                    s.settingsDefaultBrowserSub,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                OutlinedButton(
+                    onClick = onRequestDefaultBrowser,
+                    enabled = !isDefaultBrowser,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth().height(48.dp).testTag("set_default_browser_button"),
+                ) {
+                    Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(if (isDefaultBrowser) s.settingsDefaultBrowserActive else s.settingsDefaultBrowserButton)
+                }
+                PrismHairline(height = 1.dp, alpha = 0.35f)
+            }
+
+            if (showClearAll) {
+                Button(
+                    // Destructive and irreversible: always ask before wiping cookies, history and
+                    // cache instead of clearing everything on a single accidental tap.
+                    onClick = { showClearAllConfirm = true },
+                    colors = ButtonDefaults.buttonColors(containerColor = RoseDanger),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("clear_all_browsing_data_button"),
+                ) {
+                    Icon(Icons.Default.DeleteSweep, contentDescription = null)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(s.clearAllDataButton)
                 }
             }
 
-            HorizontalDivider()
-            SectionTitle(s.settingsDefaultBrowserTitle)
-            Text(
-                s.settingsDefaultBrowserSub,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            OutlinedButton(
-                onClick = onRequestDefaultBrowser,
-                enabled = !isDefaultBrowser,
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.fillMaxWidth().height(48.dp).testTag("set_default_browser_button"),
-            ) {
-                Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null)
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(if (isDefaultBrowser) s.settingsDefaultBrowserActive else s.settingsDefaultBrowserButton)
-            }
-
-            HorizontalDivider()
-            Button(
-                // Destructive and irreversible: always ask before wiping cookies, history and
-                // cache instead of clearing everything on a single accidental tap.
-                onClick = { showClearAllConfirm = true },
-                colors = ButtonDefaults.buttonColors(containerColor = RoseDanger),
-                shape = RoundedCornerShape(14.dp),
+            Spacer(modifier = Modifier.height(6.dp))
+            Box(
                 modifier =
                     Modifier
                         .fillMaxWidth()
-                        .height(48.dp)
-                        .testTag("clear_all_browsing_data_button"),
+                        .then(glassCardModifier(cornerRadius = 18.dp, isActive = false))
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                contentAlignment = Alignment.Center,
             ) {
-                Icon(Icons.Default.DeleteSweep, contentDescription = null)
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(s.clearAllDataButton)
+                SalviaBrandLockup(
+                    emblemSize = 48.dp,
+                    wordmarkHeight = 30.dp,
+                    subtitle = if (s.isPersian) "نسخه ۲.۵.۱ • بدون تلمتری" else "v2.5.1 • Zero Telemetry",
+                )
             }
         }
     }
@@ -1527,6 +1740,8 @@ fun SettingsSheet(
     if (showClearAllConfirm) {
         AlertDialog(
             onDismissRequest = { showClearAllConfirm = false },
+            shape = RoundedCornerShape(24.dp),
+            containerColor = cosmicCardSurfaceColor(elevated = true),
             title = { Text(s.clearAllDataConfirmTitle) },
             text = { Text(s.clearAllDataConfirmBody) },
             confirmButton = {
@@ -1551,6 +1766,8 @@ fun SettingsSheet(
     if (showNetworkCallsDialog) {
         AlertDialog(
             onDismissRequest = { showNetworkCallsDialog = false },
+            shape = RoundedCornerShape(24.dp),
+            containerColor = cosmicCardSurfaceColor(elevated = true),
             title = { Text(u.networkCallsTitle) },
             text = { Text(u.networkCallsBody) },
             confirmButton = {
@@ -1569,56 +1786,58 @@ private fun FullSheetScaffold(
     content: @Composable () -> Unit,
 ) {
     val s = LocalAppStrings.current
-    Surface(
-        modifier = Modifier.fillMaxSize(),
-        color = MaterialTheme.colorScheme.surface,
-    ) {
-        Column(
-            modifier =
-                Modifier
-                    .fillMaxSize()
-                    .statusBarsPadding()
-                    .navigationBarsPadding(),
+    CosmicSpaceBackdrop {
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = Color.Transparent,
         ) {
-            Row(
+            Column(
                 modifier =
                     Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+                        .fillMaxSize()
+                        .statusBarsPadding()
+                        .navigationBarsPadding(),
             ) {
                 Row(
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Box(
-                        modifier =
-                            Modifier
-                                .size(40.dp)
-                                .clip(SalviaTokens.Shapes.Chip)
-                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f))
-                                .border(1.dp, SalviaTokens.Colors.HairlineSoft, SalviaTokens.Shapes.Chip),
-                        contentAlignment = Alignment.Center,
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        Box(
+                            modifier =
+                                Modifier
+                                    .size(40.dp)
+                                    .clip(SalviaTokens.Shapes.Chip)
+                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f))
+                                    .border(1.dp, cosmicHairlineColor(), SalviaTokens.Shapes.Chip),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        }
+                        Text(
+                            title,
+                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
                     }
-                    Text(
-                        title,
-                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    trailingAction()
-                    IconButton(onClick = onDismiss) {
-                        Icon(Icons.Default.Close, contentDescription = s.closeDesc)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        trailingAction()
+                        IconButton(onClick = onDismiss) {
+                            Icon(Icons.Default.Close, contentDescription = s.closeDesc)
+                        }
                     }
                 }
-            }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.22f))
-            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                content()
+                PrismHairline(height = 1.dp, alpha = 0.50f)
+                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                    content()
+                }
             }
         }
     }

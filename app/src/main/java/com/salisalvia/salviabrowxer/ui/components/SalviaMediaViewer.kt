@@ -26,6 +26,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -48,6 +50,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -64,8 +67,10 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
@@ -322,13 +327,20 @@ private fun SalviaVideoPlayer(
         }
     }
 
-    // Report the last position and release the platform player when the viewer closes.
+    // Report the last position, restore window brightness, and release the platform player when the viewer closes.
+    val originalBrightness = remember { (context as? Activity)?.window?.attributes?.screenBrightness }
     val latestPosition by rememberUpdatedState(positionMs)
     val latestView by rememberUpdatedState(videoView)
     val closeCallback by rememberUpdatedState(onClosed)
     DisposableEffect(Unit) {
         onDispose {
             latestView?.stopPlayback()
+            val act = context as? Activity
+            if (act != null && originalBrightness != null) {
+                val attrs = act.window.attributes
+                attrs.screenBrightness = originalBrightness
+                act.window.attributes = attrs
+            }
             closeCallback(latestPosition)
         }
     }
@@ -340,7 +352,10 @@ private fun SalviaVideoPlayer(
             androidx.lifecycle.LifecycleEventObserver { _, event ->
                 if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP && !backgroundPlaybackEnabled) {
                     latestView?.let { v ->
-                        if (v.isPlaying) v.pause()
+                        if (v.isPlaying) {
+                            v.pause()
+                            playing = false
+                        }
                     }
                 }
             }
@@ -527,7 +542,8 @@ private fun SalviaVideoPlayer(
                     Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
-                        .background(Color(0x88000000))
+                        .background(Color(0x99000000))
+                        .navigationBarsPadding()
                         .padding(horizontal = 12.dp, vertical = 6.dp),
             ) {
                 Slider(
@@ -549,7 +565,7 @@ private fun SalviaVideoPlayer(
                     modifier =
                         Modifier
                             .fillMaxWidth()
-                            .height(28.dp),
+                            .heightIn(min = 48.dp),
                 )
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -575,11 +591,13 @@ private fun SalviaVideoPlayer(
                             tint = if (playing) EmeraldShield else Color.White,
                         )
                     }
-                    Text(
-                        text = "${formatPlaybackTime(positionMs)} / ${formatPlaybackTime(durationMs)}",
-                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily),
-                        color = Color(0xCCFFFFFF),
-                    )
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                        Text(
+                            text = "${formatPlaybackTime(positionMs)} / ${formatPlaybackTime(durationMs)}",
+                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily),
+                            color = Color(0xCCFFFFFF),
+                        )
+                    }
                     Spacer(modifier = Modifier.weight(1f))
                     // Playback speed cycle button (0.5x..2.0x)
                     TextButton(

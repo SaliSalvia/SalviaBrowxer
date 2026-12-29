@@ -6,6 +6,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -48,6 +50,7 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -57,9 +60,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.salisalvia.salviabrowxer.data.local.ExtensionEntity
 import com.salisalvia.salviabrowxer.ui.i18n.LocalAppStrings
@@ -104,6 +109,7 @@ fun ExtensionsSheet(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Row(
+                    modifier = Modifier.weight(1f),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
@@ -112,15 +118,19 @@ fun ExtensionsSheet(
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.primary,
                     )
-                    Column {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = s.extensionsTitle,
                             style = MaterialTheme.typography.titleLarge,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                         Text(
                             text = s.extensionsSubtitle,
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
@@ -207,6 +217,8 @@ fun ExtensionsSheet(
     inspectingExtension?.let { ext ->
         AlertDialog(
             onDismissRequest = { inspectingExtension = null },
+            shape = RoundedCornerShape(24.dp),
+            containerColor = cosmicCardSurfaceColor(elevated = true),
             title = { Text(s.extensionName(ext)) },
             text = {
                 Column(
@@ -214,22 +226,28 @@ fun ExtensionsSheet(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Text(String.format(s.versionLabelFormat, ext.version, ext.author), style = MaterialTheme.typography.labelMedium)
-                    Text(
-                        String.format(s.matchPatternLabelFormat, ext.matchPattern),
-                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily),
-                    )
-                    Text(
-                        String.format(s.runAtLabelFormat, ext.runAt),
-                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily),
-                    )
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                        Text(
+                            String.format(s.matchPatternLabelFormat, ext.matchPattern),
+                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily),
+                        )
+                        Text(
+                            String.format(s.runAtLabelFormat, ext.runAt),
+                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily),
+                        )
+                    }
                     Text(String.format(s.permissionsLabelFormat, ext.permissions), style = MaterialTheme.typography.labelSmall)
                     if (ext.cssCode.isNotBlank()) {
                         Text("CSS:", style = MaterialTheme.typography.labelMedium)
-                        Text(ext.cssCode, style = MaterialTheme.typography.bodySmall.copy(fontFamily = JetBrainsMonoFontFamily))
+                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                            Text(ext.cssCode, style = MaterialTheme.typography.bodySmall.copy(fontFamily = JetBrainsMonoFontFamily))
+                        }
                     }
                     if (ext.jsCode.isNotBlank()) {
                         Text("JavaScript:", style = MaterialTheme.typography.labelMedium)
-                        Text(ext.jsCode, style = MaterialTheme.typography.bodySmall.copy(fontFamily = JetBrainsMonoFontFamily))
+                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                            Text(ext.jsCode, style = MaterialTheme.typography.bodySmall.copy(fontFamily = JetBrainsMonoFontFamily))
+                        }
                     }
                 }
             },
@@ -244,22 +262,28 @@ fun ExtensionsSheet(
     permissionsExtension?.let { ext ->
         AlertDialog(
             onDismissRequest = { permissionsExtension = null },
+            shape = RoundedCornerShape(24.dp),
+            containerColor = cosmicCardSurfaceColor(elevated = true),
             title = { Text(u.extPermissionsTitle) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(s.extensionName(ext), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                    Text(
-                        String.format(s.matchPatternLabelFormat, ext.matchPattern),
-                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily),
-                    )
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                        Text(
+                            String.format(s.matchPatternLabelFormat, ext.matchPattern),
+                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily),
+                        )
+                    }
                     Text(
                         String.format(s.permissionsLabelFormat, ext.permissions.ifBlank { "none" }),
                         style = MaterialTheme.typography.bodySmall,
                     )
-                    Text(
-                        String.format(s.runAtLabelFormat, ext.runAt),
-                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily),
-                    )
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                        Text(
+                            String.format(s.runAtLabelFormat, ext.runAt),
+                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily),
+                        )
+                    }
                 }
             },
             confirmButton = {
@@ -271,6 +295,8 @@ fun ExtensionsSheet(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ExtensionCard(
     extension: ExtensionEntity,
@@ -366,36 +392,45 @@ private fun ExtensionCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+            Surface(
+                shape = RoundedCornerShape(8.dp),
+                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
             ) {
-                Text(
-                    text = String.format(s.patternShortFormat, extension.matchPattern),
-                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily),
-                    color = MaterialTheme.colorScheme.primary,
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    TextButton(onClick = onInspectPermissions, modifier = Modifier.testTag("ext_permissions_${extension.id}")) {
-                        Text(u.extPermissionsButton)
-                    }
-                    TextButton(onClick = onInspect) {
-                        Text(s.viewCodeButton)
-                    }
-                    if (extension.isInstalled) {
-                        if (extension.isBuiltIn) {
-                            TextButton(onClick = { onInstallToggle(false) }) {
-                                Text(s.uninstallButton, color = MaterialTheme.colorScheme.error)
-                            }
-                        } else {
-                            IconButton(onClick = onDeleteCustom) {
-                                Icon(
-                                    imageVector = Icons.Default.Delete,
-                                    contentDescription = s.deleteExtensionDesc,
-                                    tint = MaterialTheme.colorScheme.error,
-                                )
-                            }
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                    Text(
+                        text = String.format(s.patternShortFormat, extension.matchPattern),
+                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily),
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                    )
+                }
+            }
+
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                TextButton(onClick = onInspectPermissions, modifier = Modifier.testTag("ext_permissions_${extension.id}")) {
+                    Text(u.extPermissionsButton, maxLines = 1)
+                }
+                TextButton(onClick = onInspect) {
+                    Text(s.viewCodeButton, maxLines = 1)
+                }
+                if (extension.isInstalled) {
+                    if (extension.isBuiltIn) {
+                        TextButton(onClick = { onInstallToggle(false) }) {
+                            Text(s.uninstallButton, color = MaterialTheme.colorScheme.error, maxLines = 1)
+                        }
+                    } else {
+                        IconButton(onClick = onDeleteCustom) {
+                            Icon(
+                                imageVector = Icons.Default.Delete,
+                                contentDescription = s.deleteExtensionDesc,
+                                tint = MaterialTheme.colorScheme.error,
+                            )
                         }
                     }
                 }
@@ -419,6 +454,8 @@ private fun CreateExtensionDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(24.dp),
+        containerColor = cosmicCardSurfaceColor(elevated = true),
         title = { Text(s.createExtDialogTitle) },
         text = {
             Column(

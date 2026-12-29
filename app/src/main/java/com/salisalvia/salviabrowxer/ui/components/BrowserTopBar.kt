@@ -486,9 +486,14 @@ fun BrowserTopBar(
                             Modifier
                                 .fillMaxWidth()
                                 .padding(top = 6.dp)
+                                .heightIn(min = 48.dp)
                                 .clip(RoundedCornerShape(12.dp))
                                 .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f))
-                                .clickable {
+                                .border(
+                                    width = 1.dp,
+                                    color = cosmicHairlineColor(tab.isIncognito),
+                                    shape = RoundedCornerShape(12.dp),
+                                ).clickable {
                                     urlInput = TextFieldValue(clip)
                                     focusManager.clearFocus()
                                     onNavigate(clip)
@@ -508,13 +513,15 @@ fun BrowserTopBar(
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer,
                             )
-                            Text(
-                                text = clip,
-                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                Text(
+                                    text = clip,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
                         }
                     }
                 }
@@ -552,6 +559,7 @@ fun BrowserTopBar(
                                 modifier =
                                     Modifier
                                         .fillMaxWidth()
+                                        .heightIn(min = 48.dp)
                                         .clickable {
                                             urlInput = TextFieldValue(suggestion.url)
                                             focusManager.clearFocus()
@@ -571,16 +579,18 @@ fun BrowserTopBar(
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
-                                    Text(
-                                        text = suggestion.url,
-                                        style =
-                                            MaterialTheme.typography.labelSmall.copy(
-                                                fontFamily = JetBrainsMonoFontFamily,
-                                            ),
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
+                                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                        Text(
+                                            text = suggestion.url,
+                                            style =
+                                                MaterialTheme.typography.labelSmall.copy(
+                                                    fontFamily = JetBrainsMonoFontFamily,
+                                                ),
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -596,8 +606,12 @@ fun BrowserTopBar(
                                 .fillMaxWidth()
                                 .padding(top = 6.dp)
                                 .clip(RoundedCornerShape(14.dp))
-                                .background(MaterialTheme.colorScheme.surfaceVariant)
-                                .padding(horizontal = 10.dp, vertical = 4.dp),
+                                .background(cosmicCardSurfaceColor(isIncognito = tab.isIncognito, elevated = true))
+                                .border(
+                                    width = 1.dp,
+                                    color = cosmicHairlineColor(tab.isIncognito),
+                                    shape = RoundedCornerShape(14.dp),
+                                ).padding(horizontal = 10.dp, vertical = 4.dp),
                     ) {
                         Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(18.dp))
                         BasicTextField(
@@ -760,7 +774,7 @@ private fun BrowserMenuSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface,
+        containerColor = cosmicCardSurfaceColor(isIncognito = tab.isIncognito, elevated = true),
         shape = SalviaTokens.Shapes.Sheet,
         scrimColor = SalviaTokens.Colors.Scrim,
         dragHandle = { SalviaSheetDragHandle() },
@@ -775,16 +789,12 @@ private fun BrowserMenuSheet(
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = s.browserMenuDesc,
-                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Text(
-                        text = "SalviaBrowxer",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                Box(modifier = Modifier.weight(1f)) {
+                    SalviaBrandLockup(
+                        emblemSize = 42.dp,
+                        wordmarkHeight = 26.dp,
+                        isIncognito = tab.isIncognito,
+                        subtitle = s.browserMenuDesc,
                     )
                 }
                 SalviaIconButton(

@@ -183,14 +183,6 @@ fun FloatingDownloadBubble(
                             )
                         }
                     }.alpha(if (hasMedia || isDragging) 1f else 0.78f)
-                    .shadow(
-                        elevation = if (hasMedia || isDragging) 16.dp else 6.dp,
-                        shape = CircleShape,
-                        ambientColor = if (hasMedia) SapphireGlow else CosmicViolet,
-                        spotColor = if (hasMedia) ElectricCyan else SapphireBlue,
-                    ).clip(CircleShape)
-                    .background(orbFill)
-                    .border(width = if (hasMedia) 2.4.dp else 1.4.dp, brush = borderBrush, shape = CircleShape)
                     .pointerInput(maxX, maxY) {
                         detectDragGesturesAfterLongPress(
                             onDragStart = {
@@ -238,26 +230,40 @@ fun FloatingDownloadBubble(
                                 }
                             },
                         )
-                    }.clickable(onClick = onClick)
-                    .testTag("media_downloader_button"),
+                    }.testTag("media_downloader_button"),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(
-                imageVector = Icons.Default.Download,
-                contentDescription = s.downloadBubbleDesc,
-                tint = if (hasMedia) StarlightWhite else ChromeSilver.copy(alpha = 0.8f),
-                modifier = Modifier.size(26.dp),
-            )
+            Box(
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .shadow(
+                            elevation = if (hasMedia || isDragging) 16.dp else 6.dp,
+                            shape = CircleShape,
+                            ambientColor = if (hasMedia) SapphireGlow else CosmicViolet,
+                            spotColor = if (hasMedia) ElectricCyan else SapphireBlue,
+                        ).clip(CircleShape)
+                        .background(orbFill)
+                        .border(width = if (hasMedia) 2.4.dp else 1.4.dp, brush = borderBrush, shape = CircleShape)
+                        .clickable(onClick = onClick),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Download,
+                    contentDescription = s.downloadBubbleDesc,
+                    tint = if (hasMedia) StarlightWhite else ChromeSilver.copy(alpha = 0.8f),
+                    modifier = Modifier.size(26.dp),
+                )
+            }
 
             if (hasMedia && mediaCount > 0) {
                 Box(
                     modifier =
                         Modifier
                             .align(Alignment.TopEnd)
-                            .padding(5.dp)
                             .clip(CircleShape)
                             .background(ElectricCyan)
-                            .border(0.8.dp, StarlightWhite.copy(alpha = 0.7f), CircleShape)
+                            .border(1.dp, StarlightWhite.copy(alpha = 0.85f), CircleShape)
                             .padding(horizontal = 5.dp, vertical = 1.dp),
                 ) {
                     Text(

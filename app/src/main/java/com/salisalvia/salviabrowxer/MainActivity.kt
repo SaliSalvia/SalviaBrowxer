@@ -468,7 +468,7 @@ fun SalviaBrowserApp(viewModel: BrowserViewModel) {
                         onOpenExtensions = { viewModel.openSheet(ActiveSheet.EXTENSIONS) },
                         onOpenTabSwitcher = { viewModel.openSheet(ActiveSheet.TABS) },
                         activeExtensionsCount = activeExtensionsCount,
-                        usePersianDigits = settings.persianDigitsEnabled || appStrings.isPersian,
+                        usePersianDigits = settings.persianDigitsEnabled,
                     )
                 }
                 val scaffoldContent: @Composable () -> Unit = {
@@ -532,7 +532,7 @@ fun SalviaBrowserApp(viewModel: BrowserViewModel) {
                                 hasMedia = activeTab.hasMainMedia,
                                 mediaCount = activeTab.detectedMedia.size,
                                 onClick = { viewModel.openSheet(ActiveSheet.MEDIA_DOWNLOADER) },
-                                usePersianDigits = settings.persianDigitsEnabled || appStrings.isPersian,
+                                usePersianDigits = settings.persianDigitsEnabled,
                             )
                         }
                     }

@@ -56,6 +56,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -79,6 +80,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
@@ -86,6 +88,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.salisalvia.salviabrowxer.R
@@ -131,7 +134,7 @@ fun StartPageScreen(
     val secondaryText = MaterialTheme.colorScheme.onSurfaceVariant
     val panelColor = cosmicCardSurfaceColor(isIncognito = isIncognito)
     val searchSurface = cosmicCardSurfaceColor(isIncognito = isIncognito, elevated = true)
-    val usePersianDigits = settings.persianDigitsEnabled || s.isPersian
+    val usePersianDigits = settings.persianDigitsEnabled
 
     var searchText by rememberSaveable { mutableStateOf("") }
     var searchFocused by remember { mutableStateOf(false) }
@@ -234,69 +237,22 @@ fun StartPageScreen(
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Box(
-                            modifier = Modifier.size(54.dp),
-                            contentAlignment = Alignment.Center,
+                            modifier =
+                                Modifier
+                                    .weight(1f)
+                                    .graphicsLayer {
+                                        scaleX = logoScale.value
+                                        scaleY = logoScale.value
+                                    },
                         ) {
-                            if (isDark) {
-                                Image(
-                                    painter = painterResource(R.drawable.salvia_prism_rings_alpha),
-                                    contentDescription = null,
-                                    contentScale = ContentScale.Fit,
-                                    modifier =
-                                        Modifier
-                                            .fillMaxSize()
-                                            .alpha(if (isIncognito) 0.52f else 0.44f),
-                                )
-                            }
-                            Box(
-                                modifier =
-                                    Modifier
-                                        .size(44.dp)
-                                        .graphicsLayer {
-                                            scaleX = logoScale.value
-                                            scaleY = logoScale.value
-                                        }.shadow(
-                                            elevation = if (isDark) 14.dp else 6.dp,
-                                            shape = SalviaTokens.Shapes.Chip,
-                                            ambientColor = (if (isIncognito) StealthViolet else CosmicViolet).copy(alpha = 0.38f),
-                                            spotColor = (if (isIncognito) NebulaMagenta else ElectricCyan).copy(alpha = 0.30f),
-                                        ).clip(SalviaTokens.Shapes.Chip)
-                                        .background(
-                                            Brush.linearGradient(
-                                                if (isIncognito) {
-                                                    listOf(StealthViolet, NebulaMagenta)
-                                                } else {
-                                                    listOf(SapphireBlue, CosmicViolet)
-                                                },
-                                            ),
-                                        ).border(
-                                            1.dp,
-                                            Color.White.copy(alpha = 0.24f),
-                                            SalviaTokens.Shapes.Chip,
-                                        ).padding(6.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Image(
-                                    painter = painterResource(R.drawable.ic_salvia_emblem_1795066312153),
-                                    contentDescription = null,
-                                    contentScale = ContentScale.Fit,
-                                    modifier = Modifier.fillMaxSize(),
-                                )
-                            }
-                        }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Salvia",
-                                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold, letterSpacing = 0.3.sp),
-                                color = primaryText,
-                            )
-                            Text(
-                                text = if (isIncognito) s.incognitoStartTitle else s.startBrandSubtitle,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (isIncognito) StealthViolet else secondaryText,
+                            SalviaBrandLockup(
+                                emblemSize = 54.dp,
+                                wordmarkHeight = 36.dp,
+                                isIncognito = isIncognito,
+                                subtitle = if (isIncognito) s.incognitoStartTitle else s.startBrandSubtitle,
                             )
                         }
                         StartHeaderAction(
@@ -346,6 +302,7 @@ fun StartPageScreen(
                                 border = BorderStroke(1.dp, protectionColor.copy(alpha = 0.34f)),
                                 modifier =
                                     Modifier
+                                        .minimumInteractiveComponentSize()
                                         .clip(CircleShape)
                                         .clickable { onOpenSheet(ActiveSheet.SETTINGS) },
                             ) {
@@ -375,6 +332,7 @@ fun StartPageScreen(
                                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.30f)),
                                     modifier =
                                         Modifier
+                                            .minimumInteractiveComponentSize()
                                             .clip(CircleShape)
                                             .clickable { onOpenSheet(ActiveSheet.EXTENSIONS) },
                                 ) {
@@ -441,13 +399,15 @@ fun StartPageScreen(
                                         fontWeight = FontWeight.SemiBold,
                                         color = primaryText,
                                     )
-                                    Text(
-                                        text = clip,
-                                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily),
-                                        color = secondaryText,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
+                                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                        Text(
+                                            text = clip,
+                                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily),
+                                            color = secondaryText,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
                                 }
                             }
                         }

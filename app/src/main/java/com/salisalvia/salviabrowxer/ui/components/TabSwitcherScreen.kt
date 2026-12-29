@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -31,6 +32,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
@@ -57,6 +60,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -77,7 +81,9 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -407,8 +413,10 @@ fun TabSwitcherScreen(
                             modifier =
                                 Modifier
                                     .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .clip(RoundedCornerShape(10.dp))
                                     .clickable { onReopenRecentlyClosed(closed) }
-                                    .padding(vertical = 4.dp),
+                                    .padding(horizontal = 6.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Icon(
@@ -542,6 +550,8 @@ fun TabSwitcherScreen(
         var colorHex by remember { mutableStateOf(palette.first()) }
         AlertDialog(
             onDismissRequest = { showNewGroupDialog = false },
+            shape = RoundedCornerShape(24.dp),
+            containerColor = cosmicCardSurfaceColor(elevated = true),
             title = { Text(u.tabGroupCreate) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -598,9 +608,14 @@ fun TabSwitcherScreen(
     tabPendingGroupId?.let { targetTabId ->
         AlertDialog(
             onDismissRequest = { tabPendingGroupId = null },
+            shape = RoundedCornerShape(24.dp),
+            containerColor = cosmicCardSurfaceColor(elevated = true),
             title = { Text(u.tabGroupAssign) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
                     TextButton(
                         onClick = {
                             onAssignTabToGroup(targetTabId, null)
@@ -880,64 +895,15 @@ private fun TabGridCard(
                 }
             }
 
-            Text(
-                text = if (tab.isStartPage) s.startPageSubUrl else tab.url,
-                style = MaterialTheme.typography.bodySmall.copy(fontFamily = JetBrainsMonoFontFamily),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-
-            Row(
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(
-                        onClick = onTogglePin,
-                        modifier =
-                            Modifier
-                                .sizeIn(minWidth = 40.dp, minHeight = 40.dp)
-                                .testTag("pin_tab_${tab.id}"),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.PushPin,
-                            contentDescription = if (tab.isPinned) s.tabUnpinDesc else s.tabPinDesc,
-                            tint = if (tab.isPinned) ElectricCyan else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(16.dp),
-                        )
-                    }
-                    IconButton(
-                        onClick = onDuplicate,
-                        modifier =
-                            Modifier
-                                .sizeIn(minWidth = 40.dp, minHeight = 40.dp)
-                                .testTag("duplicate_tab_${tab.id}"),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.ContentCopy,
-                            contentDescription = s.tabDuplicateDesc,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(16.dp),
-                        )
-                    }
-                    if (!tab.isIncognito) {
-                        IconButton(
-                            onClick = onAssignGroup,
-                            modifier =
-                                Modifier
-                                    .sizeIn(minWidth = 40.dp, minHeight = 40.dp)
-                                    .testTag("group_tab_${tab.id}"),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Folder,
-                                contentDescription = "Group",
-                                tint = groupColor ?: MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(16.dp),
-                            )
-                        }
-                    }
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                    Text(
+                        text = if (tab.isStartPage) s.startPageSubUrl else tab.url,
+                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = JetBrainsMonoFontFamily),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
 
                 if (tab.totalBlockedOnTab > 0) {
@@ -955,6 +921,8 @@ private fun TabGridCard(
                             text = String.format(s.blockedCountFormat, tab.totalBlockedOnTab),
                             style = MaterialTheme.typography.labelSmall,
                             color = EmeraldShield,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 } else if (isActive) {
@@ -962,13 +930,67 @@ private fun TabGridCard(
                         text = s.tabActiveLabel,
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                         color = if (tab.isIncognito) StealthViolet else ElectricCyan,
+                        maxLines = 1,
                     )
                 } else if (tab.isHibernated) {
                     Text(
                         text = s.tabHibernatedLabel,
                         style = MaterialTheme.typography.labelSmall,
                         color = ChromeSilver.copy(alpha = 0.7f),
+                        maxLines = 1,
                     )
+                }
+            }
+
+            val uCard = remember(s.isPersian) { UpgradeStrings(s.isPersian) }
+            Row(
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                IconButton(
+                    onClick = onTogglePin,
+                    modifier =
+                        Modifier
+                            .sizeIn(minWidth = 44.dp, minHeight = 44.dp)
+                            .testTag("pin_tab_${tab.id}"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.PushPin,
+                        contentDescription = if (tab.isPinned) s.tabUnpinDesc else s.tabPinDesc,
+                        tint = if (tab.isPinned) ElectricCyan else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+                IconButton(
+                    onClick = onDuplicate,
+                    modifier =
+                        Modifier
+                            .sizeIn(minWidth = 44.dp, minHeight = 44.dp)
+                            .testTag("duplicate_tab_${tab.id}"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.ContentCopy,
+                        contentDescription = s.tabDuplicateDesc,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+                if (!tab.isIncognito) {
+                    IconButton(
+                        onClick = onAssignGroup,
+                        modifier =
+                            Modifier
+                                .sizeIn(minWidth = 44.dp, minHeight = 44.dp)
+                                .testTag("group_tab_${tab.id}"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Folder,
+                            contentDescription = uCard.tabGroupAssign,
+                            tint = groupColor ?: MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
                 }
             }
             }

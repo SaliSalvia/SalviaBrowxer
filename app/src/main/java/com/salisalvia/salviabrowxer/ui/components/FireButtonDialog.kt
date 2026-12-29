@@ -1,8 +1,11 @@
 package com.salisalvia.salviabrowxer.ui.components
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -19,6 +22,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -39,7 +43,8 @@ fun FireButtonDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(24.dp),
+        containerColor = cosmicCardSurfaceColor(elevated = true),
         icon = {
             Icon(
                 imageVector = Icons.Default.LocalFireDepartment,
@@ -52,11 +57,27 @@ fun FireButtonDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(u.fireBody, style = MaterialTheme.typography.bodyMedium)
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { onToggleClearHistory(!clearHistory) },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     Checkbox(checked = clearHistory, onCheckedChange = onToggleClearHistory)
                     Text(u.fireClearHistory, style = MaterialTheme.typography.bodySmall)
                 }
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { onToggleClearCookies(!clearCookies) },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     Checkbox(checked = clearCookies, onCheckedChange = onToggleClearCookies)
                     Text(u.fireClearCookies, style = MaterialTheme.typography.bodySmall)
                 }

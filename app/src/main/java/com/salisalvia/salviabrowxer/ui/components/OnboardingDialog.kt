@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
@@ -44,6 +45,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -81,28 +83,48 @@ fun OnboardingDialog(
         shape = RoundedCornerShape(26.dp),
         containerColor = cosmicCardSurfaceColor(elevated = true),
         icon = {
-            Box(modifier = Modifier.size(68.dp), contentAlignment = Alignment.Center) {
-                Image(
-                    painter = painterResource(id = R.drawable.salvia_prism_rings_alpha),
-                    contentDescription = null,
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier.fillMaxSize().alpha(0.60f),
-                )
-                Box(
-                    modifier =
-                        Modifier
-                            .size(44.dp)
-                            .clip(SalviaTokens.Shapes.Chip)
-                            .background(Brush.linearGradient(listOf(SapphireBlue, CosmicViolet)))
-                            .border(1.dp, Color.White.copy(alpha = 0.25f), SalviaTokens.Shapes.Chip),
-                    contentAlignment = Alignment.Center,
-                ) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Box(modifier = Modifier.size(84.dp), contentAlignment = Alignment.Center) {
                     Image(
-                        painter = painterResource(id = R.drawable.ic_salvia_emblem_1795066312153),
+                        painter = painterResource(id = R.drawable.salvia_prism_rings_alpha),
                         contentDescription = null,
                         contentScale = ContentScale.Fit,
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier.fillMaxSize().alpha(0.55f),
                     )
+                    Image(
+                        painter = painterResource(id = R.drawable.salvia_emblem_transparent),
+                        contentDescription = "SalviaBrowxer",
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.size(72.dp),
+                    )
+                }
+                val isDark = MaterialTheme.colorScheme.background.luminance() < 0.25f
+                if (isDark) {
+                    Image(
+                        painter = painterResource(id = R.drawable.salvia_signature_wordmark),
+                        contentDescription = "SalviaBrowxer",
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.height(30.dp),
+                    )
+                } else {
+                    Box(
+                        modifier =
+                            Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(Color(0xFF0A122C).copy(alpha = 0.90f))
+                                .border(0.8.dp, ElectricCyan.copy(alpha = 0.30f), RoundedCornerShape(10.dp))
+                                .padding(horizontal = 10.dp, vertical = 4.dp),
+                    ) {
+                        Image(
+                            painter = painterResource(id = R.drawable.salvia_signature_wordmark),
+                            contentDescription = "SalviaBrowxer",
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.height(28.dp),
+                        )
+                    }
                 }
             }
         },
