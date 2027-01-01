@@ -872,7 +872,8 @@ class BrowserViewModel(
         tabId: String,
         url: String,
     ) {
-        android.util.Log.w("SalviaSafeBrowsing", "Blocked ${url.take(200)} in tab $tabId")
+        val safeHost = runCatching { Uri.parse(url).host.orEmpty() }.getOrDefault("").ifBlank { "unknown" }
+        android.util.Log.w("SalviaSafeBrowsing", "Blocked navigation to host=$safeHost")
         _statusToast.value = s().toastSafeBrowsingBlocked
     }
 

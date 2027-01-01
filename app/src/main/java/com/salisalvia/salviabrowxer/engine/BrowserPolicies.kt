@@ -221,15 +221,19 @@ object BrowserScripts {
                         Array.prototype.slice.call(n.attributes).forEach(function(a) {
                             var nm = a.name.toLowerCase();
                             if (/^on/.test(nm)) { n.removeAttribute(a.name); return; }
-                            if ((nm === 'href' || nm === 'src' || nm === 'xlink:href' || nm === 'action' || nm === 'formaction') &&
+                            if ((nm === 'href' || nm === 'src' || nm === 'xlink:href' || nm === 'action' || nm === 'formaction' || nm === 'poster' || nm === 'background') &&
                                 /^\s*(javascript|vbscript|data):/i.test(a.value || '')) {
+                                n.removeAttribute(a.name);
+                                return;
+                            }
+                            if (nm === 'srcset' && /(javascript|vbscript|data):/i.test(a.value || '')) {
                                 n.removeAttribute(a.name);
                             }
                         });
                     });
                     var dir = /[\u0590-\u08FF]/.test(title + (clone.innerText || '').slice(0, 400)) ? 'rtl' : 'ltr';
                     window.__salviaReaderOriginal = document.documentElement.innerHTML;
-                    var safeTitle = title.replace(/[&<>]/g, function(c) { return {'&':'&amp;','<':'&lt;','>':'&gt;'}[c]; });
+                    var safeTitle = title.replace(/[&<>"']/g, function(c) { return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; });
                     document.documentElement.innerHTML =
                         '<head><meta name="viewport" content="width=device-width, initial-scale=1"><title>' + safeTitle + '</title>' +
                         '<style>body{margin:0;background:$bg;color:$fg;font:19px/1.7 Georgia,"Noto Naskh Arabic",serif;}' +
