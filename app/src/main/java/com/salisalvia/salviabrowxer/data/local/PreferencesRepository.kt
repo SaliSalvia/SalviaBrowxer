@@ -95,6 +95,7 @@ data class BrowserSettings(
     val fireClearHistory: Boolean = true,
     val fireClearCookies: Boolean = true,
     val dohProvider: DohProvider = DohProvider.OFF,
+    val passkeysEnabled: Boolean = true,
 )
 
 class PreferencesRepository(
@@ -133,6 +134,7 @@ class PreferencesRepository(
         val FIRE_CLEAR_HISTORY = booleanPreferencesKey("fire_clear_history")
         val FIRE_CLEAR_COOKIES = booleanPreferencesKey("fire_clear_cookies")
         val DOH_PROVIDER = stringPreferencesKey("doh_provider")
+        val PASSKEYS_ENABLED = booleanPreferencesKey("passkeys_enabled")
     }
 
     // A corrupt or unreadable preferences file must not kill the stream: fall back to
@@ -196,6 +198,7 @@ class PreferencesRepository(
                     prefs[Keys.DOH_PROVIDER]?.let { name ->
                         DohProvider.entries.firstOrNull { it.name == name }
                     } ?: DohProvider.OFF,
+                passkeysEnabled = prefs[Keys.PASSKEYS_ENABLED] ?: true,
             )
         }
 
@@ -320,5 +323,9 @@ class PreferencesRepository(
 
     suspend fun setDohProvider(provider: DohProvider) {
         context.browserDataStore.edit { it[Keys.DOH_PROVIDER] = provider.name }
+    }
+
+    suspend fun setPasskeysEnabled(enabled: Boolean) {
+        context.browserDataStore.edit { it[Keys.PASSKEYS_ENABLED] = enabled }
     }
 }

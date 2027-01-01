@@ -34,8 +34,8 @@ android {
         applicationId = "com.salisalvia.salviabrowxer"
         minSdk = 24
         targetSdk = 36
-        versionCode = 14
-        versionName = "2.5.1"
+        versionCode = 15
+        versionName = "2.6.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -129,6 +129,8 @@ dependencies {
     implementation(platform(libs.androidx.compose.bom))
     // implementation(libs.accompanist.permissions)
     implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.credentials)
+    implementation(libs.androidx.credentials.play.services)
     implementation(libs.androidx.webkit)
     implementation(libs.androidx.swiperefreshlayout)
     implementation(libs.androidx.work.runtime.ktx)

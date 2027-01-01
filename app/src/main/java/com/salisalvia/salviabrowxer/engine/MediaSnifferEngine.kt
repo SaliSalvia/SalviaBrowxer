@@ -8,6 +8,7 @@ import com.salisalvia.salviabrowxer.ui.MediaCaptureStatus
 import com.salisalvia.salviabrowxer.ui.MediaDetectionSource
 import com.salisalvia.salviabrowxer.ui.MediaQualityOption
 import com.salisalvia.salviabrowxer.ui.MediaSourceUrlPolicy
+import com.salisalvia.salviabrowxer.ui.VisibleMediaSelection
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -51,6 +52,7 @@ class MediaSnifferEngine {
         private const val SCORE_PLAYING_BONUS = 120
         private const val WATCHED_MIN_SECONDS = 30.0
         private const val SCORE_WATCHED_BONUS = 20
+        internal const val VIEWPORT_VISIBLE_THRESHOLD = 0.25
 
         // / Shared with [DirectDownloadRequestPolicy] so a hand-off is classified by exactly
         // / the same container list as network/DOM detection.
@@ -244,6 +246,9 @@ class MediaSnifferEngine {
             val isHls = lower.contains(".m3u8") || hintedType.contains("mpegurl")
             val isDash = lower.contains(".mpd") || hintedType.contains("dash+xml")
             val isAudio = audioExtensions.any { lower.contains(it) } || hintedType.startsWith("audio/")
+            val allowAudio = MediaPlatformDetector.isAudioDetectionAllowed(pageUrl, normalizedUrl)
+            // Strict audio allowlist: standalone audio is auto-detected ONLY on SoundCloud, Spotify, and Suno.
+            if (isAudio && !isHls && !isDash && !allowAudio) return@withContext null
             val cleanTitle = sanitizeTitle(pageTitle, normalizedUrl)
             val platform = MediaPlatformDetector.detect(pageUrl, normalizedUrl)
             val cookies = cookieHeader ?: runCatching { CookieManager.getInstance().getCookie(normalizedUrl) }.getOrNull().orEmpty()
@@ -417,9 +422,19 @@ class MediaSnifferEngine {
             // Page cookies only travel to manifests on the page's own site; third-party CDN
             // manifests are fetched without cookies.
             val expanded = expandPlatformManifests(extraction, pageUrl, userAgent, cookies, requestHeadersByOrigin)
+            val allowAudio = MediaPlatformDetector.isAudioDetectionAllowed(pageUrl, extraction.primaryUrl)
+            if (extraction.isAudioOnly && !allowAudio) return@withContext null
             val mergedQualities =
                 (expanded + extraction.qualities)
                     .distinctBy { it.url + "|" + it.manifestRepresentationId + "|" + it.label }
+                    .let { all ->
+                        if (extraction.isAudioOnly) {
+                            all
+                        } else {
+                            all.filterNot { isStandaloneAudioQuality(it) }
+                        }
+                    }
+            if (mergedQualities.isEmpty()) return@withContext null
             val platform = MediaPlatformDetector.detect(pageUrl, extraction.primaryUrl)
             DetectedMedia(
                 id = normalizeMediaKey(extraction.primaryUrl),
@@ -539,12 +554,16 @@ class MediaSnifferEngine {
             val domArea = obj.optLong("area", 0L)
             val isVisible = obj.optBoolean("visible", false)
             val isAudio = obj.optBoolean("isAudio", false)
+            val isImage = obj.optBoolean("isImage", false)
             val isAdClass = obj.optBoolean("isAdElement", false)
             val isPlaying = obj.optBoolean("isPlaying", false)
             val playedSeconds = obj.optDouble("playedSeconds", 0.0)
             val isMuted = obj.optBoolean("isMuted", false)
             val intersectionRatio = obj.optDouble("intersectionRatio", 0.0)
             val viewportCenterOffset = obj.optLong("viewportCenterOffsetPx", 0L)
+            val carouselGroupId = obj.optString("carouselGroupId", "").trim()
+            val isActiveSlide = obj.optBoolean("isActiveSlide", true)
+            val slideIndex = obj.optInt("slideIndex", 0)
             val poster = obj.optString("poster", "")
             val titleHint = obj.optString("title", "").ifBlank { pageTitle }
             val declaredSource =
@@ -562,8 +581,9 @@ class MediaSnifferEngine {
                 }
 
             if (isAdClass) continue
-            if (!isAudio && !isLive && duration > 0.0 && duration < MIN_VIDEO_DURATION_SECONDS) continue
-            if (!isAudio && domArea in 1L..14400L && !isVisible) continue
+            if (isAudio && !MediaPlatformDetector.isAudioDetectionAllowed(pageUrl, src)) continue
+            if (!isAudio && !isImage && !isLive && duration > 0.0 && duration < MIN_VIDEO_DURATION_SECONDS) continue
+            if (!isAudio && !isImage && domArea in 1L..14400L && !isVisible) continue
 
             val qualityList = mutableListOf<MediaQualityOption>()
             if (!isLive) {
@@ -584,17 +604,25 @@ class MediaSnifferEngine {
                         val isDash = sUrl.lowercase().contains(".mpd")
                         val format =
                             when {
+                                isImage -> inferImageFormat(sUrl)
                                 isHls -> "HLS"
                                 isDash -> "DASH"
                                 else -> inferFormat(sUrl, "")
                             }
+                        val mime =
+                            when {
+                                isImage -> imageMimeTypeForFormat(format)
+                                isAudio -> audioMimeTypeForUrl(sUrl)
+                                else -> "video/mp4"
+                            }
                         qualityList.add(
                             MediaQualityOption(
-                                label = "$sLabel ($format)",
+                                label = if (isImage) "$sLabel ($format)" else "$sLabel ($format)",
                                 resolutionHeight = res,
+                                resolutionWidth = width,
                                 url = sUrl,
                                 format = format,
-                                mimeType = if (isAudio) audioMimeTypeForUrl(sUrl) else "video/mp4",
+                                mimeType = mime,
                                 isHls = isHls,
                                 isDash = isDash,
                             ),
@@ -607,6 +635,7 @@ class MediaSnifferEngine {
                     val isDash = src.lowercase().contains(".mpd")
                     val format =
                         when {
+                            isImage -> inferImageFormat(src)
                             isHls -> "HLS"
                             isDash -> "DASH"
                             else -> inferFormat(src, "")
@@ -614,19 +643,27 @@ class MediaSnifferEngine {
                     val resolvedHeight = if (height > 0) height else inferHeightFromUrl(src)
                     val qualityLabel =
                         when {
+                            isImage -> if (resolvedHeight >= 1080) "${resolvedHeight}p Photo ($format)" else "Original Photo ($format)"
                             isAudio -> "Audio ($format)"
                             resolvedHeight >= 1080 -> "1080p Full HD ($format)"
                             resolvedHeight >= 720 -> "720p HD ($format)"
                             resolvedHeight > 0 -> "${resolvedHeight}p ($format)"
                             else -> "Original ($format)"
                         }
+                    val mime =
+                        when {
+                            isImage -> imageMimeTypeForFormat(format)
+                            isAudio -> audioMimeTypeForUrl(src)
+                            else -> "video/mp4"
+                        }
                     qualityList.add(
                         MediaQualityOption(
                             label = qualityLabel,
                             resolutionHeight = resolvedHeight,
+                            resolutionWidth = width,
                             url = src,
                             format = format,
-                            mimeType = if (isAudio) audioMimeTypeForUrl(src) else "video/mp4",
+                            mimeType = mime,
                             isHls = isHls,
                             isDash = isDash,
                         ),
@@ -678,6 +715,10 @@ class MediaSnifferEngine {
                     isMuted = isMuted,
                     viewportIntersectionRatio = intersectionRatio,
                     viewportCenterOffsetPx = viewportCenterOffset,
+                    carouselGroupId = carouselGroupId,
+                    isActiveSlide = isActiveSlide,
+                    isImage = isImage,
+                    slideIndex = slideIndex,
                     isAudioOnly = isAudio,
                     qualities = qualityList.distinctBy { it.url }.sortedByDescending { it.resolutionHeight },
                     detectionSource = detectionSource,
@@ -724,24 +765,44 @@ class MediaSnifferEngine {
             } else {
                 current
             }
+        val incomingIsLiveDom =
+            incoming.detectionSource == MediaDetectionSource.HTML5_ELEMENT ||
+                incoming.detectionSource == MediaDetectionSource.MSE_REFERENCE ||
+                incoming.isImage
         return current.copy(
-            title = if (incoming.title.length > current.title.length) incoming.title else current.title,
+            title =
+                when {
+                    incomingIsLiveDom && incoming.title.isNotBlank() && !incoming.title.equals("Video", true) ->
+                        incoming.title
+                    incoming.title.length > current.title.length -> incoming.title
+                    else -> current.title
+                },
             thumbnailUrl = current.thumbnailUrl.ifBlank { incoming.thumbnailUrl },
             durationSeconds = maxOf(current.durationSeconds, incoming.durationSeconds),
             width = maxOf(current.width, incoming.width),
             height = maxOf(current.height, incoming.height),
-            domAreaPx = maxOf(current.domAreaPx, incoming.domAreaPx),
-            isPlaying = current.isPlaying || incoming.isPlaying,
+            domAreaPx = if (incomingIsLiveDom && incoming.domAreaPx > 0L) incoming.domAreaPx else maxOf(current.domAreaPx, incoming.domAreaPx),
+            // Live DOM scans reflect what is ACTUALLY playing & visible right now; never latch
+            // true or old viewport ratios forever once the user scrolls past a video in a feed.
+            isPlaying = if (incomingIsLiveDom) incoming.isPlaying else (current.isPlaying || incoming.isPlaying),
             playedSeconds = maxOf(current.playedSeconds, incoming.playedSeconds),
-            isMuted = if (incoming.isPlaying) incoming.isMuted else current.isMuted,
+            isMuted = if (incomingIsLiveDom) incoming.isMuted else if (incoming.isPlaying) incoming.isMuted else current.isMuted,
             viewportIntersectionRatio =
-                maxOf(current.viewportIntersectionRatio, incoming.viewportIntersectionRatio),
+                if (incomingIsLiveDom) {
+                    incoming.viewportIntersectionRatio
+                } else {
+                    maxOf(current.viewportIntersectionRatio, incoming.viewportIntersectionRatio)
+                },
             viewportCenterOffsetPx =
-                if (incoming.isPlaying) {
+                if (incomingIsLiveDom || incoming.isPlaying) {
                     incoming.viewportCenterOffsetPx
                 } else {
                     current.viewportCenterOffsetPx
                 },
+            carouselGroupId = if (incomingIsLiveDom) incoming.carouselGroupId else current.carouselGroupId.ifBlank { incoming.carouselGroupId },
+            isActiveSlide = if (incomingIsLiveDom) incoming.isActiveSlide else current.isActiveSlide,
+            isImage = current.isImage || incoming.isImage,
+            slideIndex = if (incomingIsLiveDom) incoming.slideIndex else current.slideIndex,
             priorityScore = maxOf(current.priorityScore, incoming.priorityScore),
             qualities = mergedQualities(current, incoming),
             detectionSource = strongerEvidence.detectionSource,
@@ -793,11 +854,12 @@ class MediaSnifferEngine {
         body: String,
         isDash: Boolean,
     ): DetectedMedia? {
+        val allowAudio = MediaPlatformDetector.isAudioDetectionAllowed(pageUrl, url)
         val parsed =
             if (isDash) {
-                parseDashManifestBody(body, url)
+                parseDashManifestBody(body, url, allowAudioOnly = allowAudio)
             } else {
-                parseHlsManifestBody(body, url)
+                parseHlsManifestBody(body, url, allowAudioOnly = allowAudio)
             }
         val qualities =
             if (parsed.isNotEmpty()) {
@@ -859,7 +921,7 @@ class MediaSnifferEngine {
                     if (!resp.isSuccessful) return@runCatching emptyList()
                     resp.body?.let(::readBodyCapped).orEmpty()
                 }
-            parseHlsManifestBody(body, masterUrl)
+            parseHlsManifestBody(body, masterUrl, allowAudioOnly = MediaPlatformDetector.isAudioDetectionAllowed(referer, masterUrl))
         }.getOrDefault(emptyList())
     }
 
@@ -871,6 +933,7 @@ class MediaSnifferEngine {
     private fun parseHlsManifestBody(
         body: String,
         masterUrl: String,
+        allowAudioOnly: Boolean = false,
     ): List<MediaQualityOption> =
         runCatching {
             if (!body.contains("#EXT-X-STREAM-INF")) return@runCatching emptyList()
@@ -933,18 +996,20 @@ class MediaSnifferEngine {
                     .sortedByDescending { if (it.resolutionHeight > 0) it.resolutionHeight.toLong() else it.bandwidthBps }
                     .toMutableList()
 
-            val firstAudio = audioGroups.values.firstOrNull()
-            if (!firstAudio.isNullOrBlank()) {
-                sorted.add(
-                    MediaQualityOption(
-                        label = "Audio Only (M4A)",
-                        resolutionHeight = 0,
-                        url = firstAudio,
-                        format = "M4A",
-                        mimeType = "audio/mp4",
-                        isHls = true,
-                    ),
-                )
+            if (allowAudioOnly) {
+                val firstAudio = audioGroups.values.firstOrNull()
+                if (!firstAudio.isNullOrBlank()) {
+                    sorted.add(
+                        MediaQualityOption(
+                            label = "Audio Only (M4A)",
+                            resolutionHeight = 0,
+                            url = firstAudio,
+                            format = "M4A",
+                            mimeType = "audio/mp4",
+                            isHls = true,
+                        ),
+                    )
+                }
             }
             sorted
         }.getOrDefault(emptyList())
@@ -973,7 +1038,7 @@ class MediaSnifferEngine {
                     if (!resp.isSuccessful) return@runCatching emptyList()
                     resp.body?.let(::readBodyCapped).orEmpty()
                 }
-            parseDashManifestBody(xml, mpdUrl)
+            parseDashManifestBody(xml, mpdUrl, allowAudioOnly = MediaPlatformDetector.isAudioDetectionAllowed(referer, mpdUrl))
         }.getOrDefault(emptyList())
     }
 
@@ -981,6 +1046,7 @@ class MediaSnifferEngine {
     private fun parseDashManifestBody(
         xml: String,
         mpdUrl: String,
+        allowAudioOnly: Boolean = false,
     ): List<MediaQualityOption> =
         runCatching {
             if (!xml.contains("<MPD", ignoreCase = true)) return@runCatching emptyList()
@@ -1027,20 +1093,24 @@ class MediaSnifferEngine {
                             manifestAudioRepresentationId = audio?.id.orEmpty(),
                         )
                     } +
-                        listOfNotNull(
-                            audio?.let { rep ->
-                                MediaQualityOption(
-                                    label = "Audio Only (DASH)",
-                                    resolutionHeight = 0,
-                                    url = mpdUrl,
-                                    format = "DASH",
-                                    mimeType = "audio/mp4",
-                                    bandwidthBps = rep.bandwidth,
-                                    isDash = true,
-                                    manifestRepresentationId = rep.id,
-                                )
-                            },
-                        )
+                        if (allowAudioOnly) {
+                            listOfNotNull(
+                                audio?.let { rep ->
+                                    MediaQualityOption(
+                                        label = "Audio Only (DASH)",
+                                        resolutionHeight = 0,
+                                        url = mpdUrl,
+                                        format = "DASH",
+                                        mimeType = "audio/mp4",
+                                        bandwidthBps = rep.bandwidth,
+                                        isDash = true,
+                                        manifestRepresentationId = rep.id,
+                                    )
+                                },
+                            )
+                        } else {
+                            emptyList()
+                        }
                 }
             }
 
@@ -1139,7 +1209,7 @@ class MediaSnifferEngine {
                         )
                     }.toMutableList()
 
-            if (bestAudioUrl.isNotBlank()) {
+            if (allowAudioOnly && bestAudioUrl.isNotBlank()) {
                 results.add(
                     MediaQualityOption(
                         label = "Audio Only (M4A)",
@@ -1315,6 +1385,169 @@ class MediaSnifferEngine {
     private fun inferHeightFromUrl(url: String): Int {
         val match = Regex("(2160|1440|1080|720|480|360|240)p?").find(url.lowercase())
         return match?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 0
+    }
+
+    private fun inferImageFormat(url: String): String {
+        val clean = url.substringBefore('?').substringBefore('#').lowercase()
+        return when {
+            clean.endsWith(".png") -> "PNG"
+            clean.endsWith(".webp") -> "WEBP"
+            clean.endsWith(".gif") -> "GIF"
+            else -> "JPG"
+        }
+    }
+
+    private fun imageMimeTypeForFormat(format: String): String =
+        when (format.uppercase()) {
+            "PNG" -> "image/png"
+            "WEBP" -> "image/webp"
+            "GIF" -> "image/gif"
+            else -> "image/jpeg"
+        }
+
+    fun isStandaloneAudioQuality(quality: MediaQualityOption): Boolean =
+        quality.mimeType.startsWith("audio/", ignoreCase = true) ||
+            (quality.resolutionHeight == 0 && quality.label.contains("audio only", ignoreCase = true))
+
+    /**
+     * Reconciles a live DOM viewport snapshot into [existing]:
+     * - Updates DOM items with their EXACT current `isPlaying`, `viewportIntersectionRatio`,
+     *   and carousel slide state.
+     * - Any previously seen DOM item that scrolled offscreen (missing from [incomingDomItems])
+     *   is reset to `isPlaying = false`, `viewportIntersectionRatio = 0.0`, `isActiveSlide = false`.
+     * - Filters out standalone audio outside SoundCloud, Spotify, and Suno.
+     */
+    fun reconcileDomViewportSnapshot(
+        existing: List<DetectedMedia>,
+        incomingDomItems: List<DetectedMedia>,
+        pageUrl: String,
+    ): List<DetectedMedia> {
+        val incomingIds = incomingDomItems.map { it.id }.toSet()
+        val resetExisting =
+            existing
+                .filterNot { it.isAudioOnly && !MediaPlatformDetector.isAudioDetectionAllowed(pageUrl, it.primaryUrl) }
+                .map { item ->
+                    val isDomTracked =
+                        item.detectionSource == MediaDetectionSource.HTML5_ELEMENT ||
+                            item.detectionSource == MediaDetectionSource.MSE_REFERENCE ||
+                            item.isImage
+                    if (isDomTracked && item.id !in incomingIds) {
+                        item.copy(
+                            isPlaying = false,
+                            viewportIntersectionRatio = 0.0,
+                            isActiveSlide = false,
+                            carouselGroupId = "",
+                        )
+                    } else {
+                        item
+                    }
+                }
+        var merged = resetExisting
+        for (incoming in incomingDomItems) {
+            merged = mergeAndPrioritize(merged, incoming)
+        }
+        return prioritizeMedia(merged)
+    }
+
+    /**
+     * InShot-style selection for the floating download sheet:
+     * - Strips standalone audio on all sites except SoundCloud, Spotify, and Suno.
+     * - Strips separate "Audio Only" quality rows from video items.
+     * - On social feeds (X, Reddit, Instagram, etc.), strictly keeps only media currently
+     *   inside the viewport or actively playing, so scrolled-past videos disappear immediately.
+     * - Returns ONLY the single primary video/slide to display, plus [VisibleMediaSelection.carouselItems]
+     *   (> 1 item) exclusively to power the "Download All" button for multi-media posts.
+     */
+    fun selectVisibleMediaForSheet(
+        items: List<DetectedMedia>,
+        pageUrl: String,
+    ): VisibleMediaSelection {
+        val allowAudio = MediaPlatformDetector.isAudioDetectionAllowed(pageUrl, "")
+        val sanitized =
+            items
+                .filter { item ->
+                    !item.isAudioOnly || MediaPlatformDetector.isAudioDetectionAllowed(pageUrl, item.primaryUrl)
+                }.map { item ->
+                    if (item.isAudioOnly) {
+                        item
+                    } else {
+                        val videoOnlyQualities = item.qualities.filterNot(::isStandaloneAudioQuality)
+                        item.copy(qualities = videoOnlyQualities)
+                    }
+                }
+        if (sanitized.isEmpty()) return VisibleMediaSelection()
+
+        val isFeed = MediaPlatformDetector.isSocialFeedHost(pageUrl)
+        val hasDomSignals =
+            sanitized.any {
+                it.detectionSource == MediaDetectionSource.HTML5_ELEMENT ||
+                    it.detectionSource == MediaDetectionSource.MSE_REFERENCE ||
+                    it.isImage
+            }
+
+        val viewportCandidates =
+            if (isFeed && hasDomSignals) {
+                sanitized.filter { it.isPlaying || it.viewportIntersectionRatio >= VIEWPORT_VISIBLE_THRESHOLD }
+            } else if (isFeed) {
+                // Direct post pages (before DOM attaches) may only have a verified extractor hit.
+                sanitized.filter { it.detectionSource == MediaDetectionSource.PLATFORM_EXTRACTOR || it.isDownloadable }
+            } else {
+                sanitized
+            }
+
+        if (viewportCandidates.isEmpty()) {
+            return VisibleMediaSelection()
+        }
+
+        val ranked = prioritizeMedia(viewportCandidates)
+        val downloadable = ranked.filter { it.isDownloadable }
+        val pool = if (downloadable.isNotEmpty()) downloadable else ranked
+
+        // Check for an active multi-media carousel post first (X / Instagram / Reddit).
+        val activeCarouselGroup =
+            pool
+                .filter { it.carouselGroupId.isNotBlank() && it.isActiveSlide }
+                .maxByOrNull {
+                    (if (it.isPlaying) 2.0 else 0.0) + it.viewportIntersectionRatio - (it.viewportCenterOffsetPx / 10_000.0)
+                }?.carouselGroupId
+
+        if (!activeCarouselGroup.isNullOrBlank()) {
+            val groupItems =
+                sanitized
+                    .filter { it.carouselGroupId == activeCarouselGroup && it.isDownloadable }
+                    .sortedBy { it.slideIndex }
+            if (groupItems.size > 1) {
+                val activeSlide =
+                    groupItems.firstOrNull { it.isActiveSlide }
+                        ?: groupItems.maxByOrNull { it.viewportIntersectionRatio }
+                        ?: groupItems.first()
+                return VisibleMediaSelection(
+                    primary = activeSlide,
+                    carouselItems = groupItems,
+                )
+            }
+        }
+
+        // Single-item rule: prioritize non-audio video on regular sites, audio ONLY on the 3 allowed platforms.
+        val primary =
+            pool
+                .filterNot { !allowAudio && it.isAudioOnly }
+                .let { filtered ->
+                    if (isFeed && hasDomSignals) {
+                        filtered.sortedWith(
+                            compareByDescending<DetectedMedia> { it.isPlaying && !it.isMuted }
+                                .thenByDescending { it.isPlaying }
+                                .thenByDescending { it.isActiveSlide }
+                                .thenByDescending { it.viewportIntersectionRatio }
+                                .thenBy { it.viewportCenterOffsetPx }
+                                .thenByDescending { it.priorityScore },
+                        )
+                    } else {
+                        filtered
+                    }
+                }.firstOrNull()
+
+        return VisibleMediaSelection(primary = primary, carouselItems = emptyList())
     }
 
     private fun isHttpMediaUrl(value: String): Boolean = MediaSourceUrlPolicy.isVerifiedHttpUrl(value)

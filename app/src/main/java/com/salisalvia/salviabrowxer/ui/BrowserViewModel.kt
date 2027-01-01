@@ -51,6 +51,12 @@ import com.salisalvia.salviabrowxer.engine.MediaRequestHeaderPolicy
 import com.salisalvia.salviabrowxer.engine.MediaRequestHeaderStore
 import com.salisalvia.salviabrowxer.engine.MediaSnifferEngine
 import com.salisalvia.salviabrowxer.engine.MseNetworkAttributionPolicy
+import com.salisalvia.salviabrowxer.engine.IncognitoPasskeyGrant
+import com.salisalvia.salviabrowxer.engine.PasskeyCapabilitySnapshot
+import com.salisalvia.salviabrowxer.engine.PasskeyPolicy
+import com.salisalvia.salviabrowxer.engine.PasskeyPromptRequest
+import com.salisalvia.salviabrowxer.engine.PasskeySessionConsentStore
+import com.salisalvia.salviabrowxer.engine.PasskeyTabSnapshot
 import com.salisalvia.salviabrowxer.engine.SearchEngineRegistry
 import com.salisalvia.salviabrowxer.engine.SitePermissionStore
 import com.salisalvia.salviabrowxer.engine.StartupRestorePolicy
@@ -101,6 +107,7 @@ class BrowserViewModel(
     private val webViews = ConcurrentHashMap<String, WebView>()
     private val bridgeGuard = BridgeGuard()
     private val httpsUpgradePolicy = HttpsUpgradePolicy()
+    private val passkeyConsentStore = PasskeySessionConsentStore()
     private val antiFpSessionSeed = java.security.SecureRandom().nextInt()
     private val savedTabStates = ConcurrentHashMap<String, Bundle>()
     private val tabMruOrder = ArrayDeque<String>()
@@ -144,6 +151,17 @@ class BrowserViewModel(
 
     private val _findInPageQuery = MutableStateFlow("")
     val findInPageQuery: StateFlow<String> = _findInPageQuery.asStateFlow()
+
+    val passkeyCapabilities: PasskeyCapabilitySnapshot = PasskeyPolicy.probeCapabilities(application)
+
+    private val _passkeyPromptRequest = MutableStateFlow<PasskeyPromptRequest?>(null)
+    val passkeyPromptRequest: StateFlow<PasskeyPromptRequest?> = _passkeyPromptRequest.asStateFlow()
+
+    private val _incognitoPasskeyGrants = MutableStateFlow<List<IncognitoPasskeyGrant>>(emptyList())
+    val incognitoPasskeyGrants: StateFlow<List<IncognitoPasskeyGrant>> = _incognitoPasskeyGrants.asStateFlow()
+
+    private val _passkeyRevision = MutableStateFlow(0)
+    val passkeyRevision: StateFlow<Int> = _passkeyRevision.asStateFlow()
 
     val settings: StateFlow<BrowserSettings> =
         prefsRepository.settingsFlow
@@ -459,6 +477,20 @@ class BrowserViewModel(
             syncDevToolsBuffers(_activeTabId.value)
             refreshDomInspection()
         }
+        if (sheet == ActiveSheet.MEDIA_DOWNLOADER) {
+            // Force a zero-latency viewport rescan so the sheet always reflects
+            // the exact video or carousel slide visible right this instant.
+            val tabId = _activeTabId.value
+            val tab = _tabs.value.firstOrNull { it.id == tabId }
+            if (tab != null && !tab.isStartPage &&
+                MediaDetectionPolicy.shouldDetect(settings.value.mediaDetectionEnabled, tab.isIncognito)
+            ) {
+                webViews[tabId]?.evaluateJavascript(
+                    "if(typeof window.__salviaScanMediaNow==='function'){window.__salviaScanMediaNow();}",
+                    null,
+                )
+            }
+        }
     }
 
     fun closeSheet() {
@@ -581,6 +613,11 @@ class BrowserViewModel(
         devToolsLogStore.forgetTab(tabId)
         mediaRequestHeaderStore.clearTab(tabId)
         bridgeGuard.forgetTab(tabId)
+        passkeyConsentStore.clearTab(tabId)
+        if (_passkeyPromptRequest.value?.tabId == tabId) {
+            _passkeyPromptRequest.value = null
+        }
+        publishPasskeyState()
         synchronized(tabMruOrder) { tabMruOrder.remove(tabId) }
         pendingProbedUrls.removeIf { it.startsWith("$tabId|") }
 
@@ -681,9 +718,14 @@ class BrowserViewModel(
             devToolsLogStore.forgetTab(id)
             mediaRequestHeaderStore.clearTab(id)
             bridgeGuard.forgetTab(id)
+            passkeyConsentStore.clearTab(id)
             synchronized(tabMruOrder) { tabMruOrder.remove(id) }
             pendingProbedUrls.removeIf { it.startsWith("$id|") }
         }
+        if (_passkeyPromptRequest.value?.tabId in incognitoIds) {
+            _passkeyPromptRequest.value = null
+        }
+        publishPasskeyState()
         // CAS list replacement, same discipline as closeTab: MutableStateFlow.update{}
         // returns Unit, so the filtered list is captured inside the lambda.
         var freshTab: BrowserTab? = null
@@ -1021,6 +1063,7 @@ class BrowserViewModel(
             }
         }
         webViews[tab.id]?.let { wv ->
+            val nextTab = tab.copy(isDesktopMode = nextDesktop)
             WebViewConfigurator.configure(
                 webView = wv,
                 isIncognito = tab.isIncognito,
@@ -1028,6 +1071,7 @@ class BrowserViewModel(
                 javaScriptEnabled = settings.value.javaScriptEnabled,
                 blockThirdPartyCookiesIncognito = settings.value.blockThirdPartyCookiesIncognito,
                 textZoomPercent = settings.value.textZoomPercent,
+                passkeyEnabledForTab = isPasskeyEnabledForWebView(nextTab),
             )
             if (!tab.isStartPage) wv.reload()
         }
@@ -1120,6 +1164,7 @@ class BrowserViewModel(
                 detectedMedia = emptyList(),
             )
         }
+        reapplyPasskeyPolicyForTab(tabId)
     }
 
     fun onPageProgress(
@@ -1244,6 +1289,9 @@ class BrowserViewModel(
             if (settings.value.antiFingerprintEnabled || isIncognito) {
                 add(com.salisalvia.salviabrowxer.engine.AntiFingerprintEngine.buildScript(antiFpSessionSeed + if (isIncognito) 17 else 0))
             }
+            if (settings.value.passkeysEnabled) {
+                add(PasskeyPolicy.webAuthnObserverScript())
+            }
         }
 
     fun injectStartExtensions(
@@ -1263,6 +1311,9 @@ class BrowserViewModel(
                 com.salisalvia.salviabrowxer.engine.AntiFingerprintEngine.buildScript(antiFpSessionSeed + if (isIncognito) 17 else 0),
                 null,
             )
+        }
+        if (settings.value.passkeysEnabled) {
+            webViews[tabId]?.evaluateJavascript(PasskeyPolicy.webAuthnObserverScript(), null)
         }
         val script = ExtensionEngine.buildInjectionScript(extensions.value, url, "document_start", isIncognito)
         if (script.isNotBlank()) {
@@ -1669,19 +1720,41 @@ class BrowserViewModel(
         val tab = _tabs.value.firstOrNull { it.id == tabId } ?: return
         if (!MediaDetectionPolicy.shouldDetect(settings.value.mediaDetectionEnabled, tab.isIncognito)) return
         val items = mediaSniffer.parseDomMediaPayload(jsonPayload, tab.url, tab.title)
-        if (items.isEmpty()) return
         updateTab(tabId) { current ->
-            var merged = current.detectedMedia
-            for (item in items) {
-                merged = mediaSniffer.mergeAndPrioritize(merged, item)
-            }
-            current.copy(detectedMedia = merged)
+            current.copy(
+                detectedMedia = mediaSniffer.reconcileDomViewportSnapshot(current.detectedMedia, items, tab.url),
+            )
         }
         items.forEach { media ->
             mediaRequestHeaderStore.markMedia(tabId, media.primaryUrl)
             media.qualities.filter { it.isHls || it.isDash }.forEach { streamOpt ->
                 probeAndAttachNetworkMedia(tabId, streamOpt.url, tab.url, media.title)
             }
+        }
+    }
+
+    fun visibleMediaSelectionFor(tab: BrowserTab): VisibleMediaSelection =
+        mediaSniffer.selectVisibleMediaForSheet(tab.detectedMedia, tab.url)
+
+    fun downloadAllCarouselItems(items: List<DetectedMedia>) {
+        if (items.isEmpty()) return
+        items.forEachIndexed { index, media ->
+            val bestQuality = media.downloadableQualities.firstOrNull() ?: return@forEachIndexed
+            val baseName =
+                DownloadFilePolicy.buildTitleWithQuality(
+                    rawTitle = media.title,
+                    qualityLabel = bestQuality.label,
+                    resolutionHeight = bestQuality.resolutionHeight,
+                    format = bestQuality.format,
+                    isAudio = media.isAudioOnly,
+                    isImage = media.isImage,
+                    slideNumber = index + 1,
+                )
+            downloadMedia(
+                fileName = baseName,
+                quality = bestQuality,
+                sourcePageUrl = media.sourcePageUrl,
+            )
         }
     }
 
@@ -2421,6 +2494,9 @@ class BrowserViewModel(
             // Clear newly introduced origin grants and transient observed request metadata too.
             SitePermissionStore(getApplication()).clearAll()
             mediaRequestHeaderStore.clearAll()
+            passkeyConsentStore.clearAll()
+            _passkeyPromptRequest.value = null
+            publishPasskeyState()
             val liveList = webViews.values.toList()
             liveList.forEach { wv ->
                 runCatching { wv.clearCache(true) }
@@ -2465,6 +2541,159 @@ class BrowserViewModel(
     fun setDohProvider(provider: com.salisalvia.salviabrowxer.data.local.DohProvider) =
         viewModelScope.launch { prefsRepository.setDohProvider(provider) }
 
+    // --- Passkey (WebAuthn) controls & ephemeral Incognito consent ---
+
+    private fun publishPasskeyState() {
+        _incognitoPasskeyGrants.value = passkeyConsentStore.snapshotAllowed()
+        _passkeyRevision.update { it + 1 }
+    }
+
+    fun passkeyStatusForTab(tab: BrowserTab): PasskeyTabSnapshot {
+        val origin = PasskeyPolicy.normalizeHttpsOrigin(tab.url)
+        val allowedInIncognito = tab.isIncognito && passkeyConsentStore.isAllowed(tab.id, origin)
+        val requested = passkeyConsentStore.isRequested(tab.id, origin)
+        return PasskeyPolicy.resolveStatus(
+            url = tab.url,
+            isStartPage = tab.isStartPage,
+            isIncognito = tab.isIncognito,
+            passkeysEnabled = settings.value.passkeysEnabled,
+            incognitoAllowedForOrigin = allowedInIncognito,
+            capabilities = passkeyCapabilities,
+            webAuthnRequested = requested,
+        )
+    }
+
+    fun isPasskeyEnabledForWebView(tab: BrowserTab): Boolean = passkeyStatusForTab(tab).isEnabledForWebView
+
+    private fun reapplyPasskeyPolicyForTab(
+        tabId: String,
+        passkeysEnabledOverride: Boolean? = null,
+    ) {
+        val tab = _tabs.value.firstOrNull { it.id == tabId } ?: return
+        val wv = webViews[tabId] ?: return
+        val s = settings.value
+        val origin = PasskeyPolicy.normalizeHttpsOrigin(tab.url)
+        val allowedInIncognito = tab.isIncognito && passkeyConsentStore.isAllowed(tab.id, origin)
+        val requested = passkeyConsentStore.isRequested(tab.id, origin)
+        val enabled =
+            PasskeyPolicy.resolveStatus(
+                url = tab.url,
+                isStartPage = tab.isStartPage,
+                isIncognito = tab.isIncognito,
+                passkeysEnabled = passkeysEnabledOverride ?: s.passkeysEnabled,
+                incognitoAllowedForOrigin = allowedInIncognito,
+                capabilities = passkeyCapabilities,
+                webAuthnRequested = requested,
+            ).isEnabledForWebView
+        viewModelScope.launch(Dispatchers.Main.immediate) {
+            WebViewConfigurator.configure(
+                webView = wv,
+                isIncognito = tab.isIncognito,
+                desktopMode = tab.isDesktopMode,
+                javaScriptEnabled = s.javaScriptEnabled,
+                blockThirdPartyCookiesIncognito = s.blockThirdPartyCookiesIncognito,
+                textZoomPercent = s.textZoomPercent,
+                passkeyEnabledForTab = enabled,
+            )
+        }
+    }
+
+    fun setPasskeysEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            prefsRepository.setPasskeysEnabled(enabled)
+            if (!enabled) {
+                passkeyConsentStore.clearAll()
+                _passkeyPromptRequest.value = null
+            }
+            publishPasskeyState()
+            _tabs.value.forEach { tab ->
+                reapplyPasskeyPolicyForTab(tab.id, passkeysEnabledOverride = enabled)
+            }
+        }
+    }
+
+    fun onWebAuthnRequestDetected(tabId: String) {
+        val tab = _tabs.value.firstOrNull { it.id == tabId } ?: return
+        if (tab.isStartPage || !settings.value.passkeysEnabled) return
+        val origin = PasskeyPolicy.normalizeHttpsOrigin(tab.url) ?: return
+        passkeyConsentStore.markRequested(tabId, origin)
+        publishPasskeyState()
+        if (
+            tab.isIncognito &&
+            passkeyCapabilities.webViewWebAuthnSupported &&
+            !passkeyConsentStore.isAllowed(tabId, origin) &&
+            !passkeyConsentStore.isDismissed(tabId, origin)
+        ) {
+            _passkeyPromptRequest.value = PasskeyPromptRequest(tabId = tabId, origin = origin)
+        }
+    }
+
+    fun requestIncognitoPasskeyPrompt(
+        tabId: String,
+        origin: String,
+    ) {
+        val normalized = PasskeyPolicy.normalizeHttpsOrigin(origin) ?: return
+        _passkeyPromptRequest.value = PasskeyPromptRequest(tabId = tabId, origin = normalized)
+    }
+
+    fun approveIncognitoPasskey(
+        tabId: String,
+        origin: String,
+    ) {
+        val normalized = PasskeyPolicy.normalizeHttpsOrigin(origin) ?: return
+        passkeyConsentStore.allow(tabId, normalized)
+        _passkeyPromptRequest.value = null
+        publishPasskeyState()
+        reapplyPasskeyPolicyForTab(tabId)
+        _statusToast.value =
+            if (s().isPersian) {
+                "کلید عبور فقط برای این تب ناشناس و این دامنه فعال شد"
+            } else {
+                "Passkeys enabled for this Incognito tab & origin"
+            }
+    }
+
+    fun dismissIncognitoPasskey(
+        tabId: String,
+        origin: String,
+    ) {
+        val normalized = PasskeyPolicy.normalizeHttpsOrigin(origin)
+        if (normalized != null) {
+            passkeyConsentStore.dismiss(tabId, normalized)
+        }
+        _passkeyPromptRequest.value = null
+        publishPasskeyState()
+    }
+
+    fun revokeIncognitoPasskey(
+        tabId: String,
+        origin: String,
+    ) {
+        passkeyConsentStore.revoke(tabId, origin)
+        publishPasskeyState()
+        reapplyPasskeyPolicyForTab(tabId)
+        _statusToast.value =
+            if (s().isPersian) {
+                "دسترسی کلید عبور این نشست ناشناس لغو شد"
+            } else {
+                "Incognito Passkey access revoked"
+            }
+    }
+
+    fun revokeAllIncognitoPasskeys() {
+        val impactedTabs = passkeyConsentStore.snapshotAllowed().map { it.tabId }.distinct()
+        passkeyConsentStore.clearAll()
+        _passkeyPromptRequest.value = null
+        publishPasskeyState()
+        impactedTabs.forEach { reapplyPasskeyPolicyForTab(it) }
+        _statusToast.value =
+            if (s().isPersian) {
+                "تمام مجوزهای کلید عبور تب‌های ناشناس لغو شدند"
+            } else {
+                "All Incognito Passkey grants revoked"
+            }
+    }
+
     // --- Undo closed tab & Fire Button ---
 
     fun dismissUndoClosedTab() {
@@ -2487,7 +2716,11 @@ class BrowserViewModel(
                 devToolsLogStore.forgetTab(id)
                 mediaRequestHeaderStore.clearTab(id)
                 bridgeGuard.forgetTab(id)
+                passkeyConsentStore.clearTab(id)
             }
+            passkeyConsentStore.clearAll()
+            _passkeyPromptRequest.value = null
+            publishPasskeyState()
             val fresh = BrowserTab(title = s().startPageTitle, isStartPage = true, isIncognito = false)
             _tabs.value = listOf(fresh)
             _activeTabId.value = fresh.id

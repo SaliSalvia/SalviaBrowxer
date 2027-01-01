@@ -49,6 +49,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
@@ -188,6 +189,9 @@ fun SalviaBrowserApp(viewModel: BrowserViewModel) {
     val sitePolicies by viewModel.sitePolicies.collectAsStateWithLifecycle()
     val filterSubscriptions by viewModel.filterSubscriptions.collectAsStateWithLifecycle()
     val lastClosedTabForUndo by viewModel.lastClosedTabForUndo.collectAsStateWithLifecycle()
+    val passkeyPromptRequest by viewModel.passkeyPromptRequest.collectAsStateWithLifecycle()
+    val incognitoPasskeyGrants by viewModel.incognitoPasskeyGrants.collectAsStateWithLifecycle()
+    val passkeyRevision by viewModel.passkeyRevision.collectAsStateWithLifecycle()
 
     var showFireDialog by remember { mutableStateOf(false) }
     var showBackupDialog by remember { mutableStateOf(false) }
@@ -527,12 +531,15 @@ fun SalviaBrowserApp(viewModel: BrowserViewModel) {
                                 }
                             }
 
-                            // Floating Magnetic Draggable Download Bubble over browser viewport
+                            val visibleMediaSelection =
+                                remember(activeTab.detectedMedia, activeTab.url) {
+                                    viewModel.visibleMediaSelectionFor(activeTab)
+                                }
+
+                            // Floating Magnetic Draggable Download Bubble over browser viewport (no count badge).
                             FloatingDownloadBubble(
-                                hasMedia = activeTab.hasMainMedia,
-                                mediaCount = activeTab.detectedMedia.size,
+                                hasMedia = visibleMediaSelection.primary != null,
                                 onClick = { viewModel.openSheet(ActiveSheet.MEDIA_DOWNLOADER) },
-                                usePersianDigits = settings.persianDigitsEnabled,
                             )
                         }
                     }
@@ -581,10 +588,17 @@ fun SalviaBrowserApp(viewModel: BrowserViewModel) {
                         }
 
                         ActiveSheet.MEDIA_DOWNLOADER -> {
+                            val visibleMediaSelection =
+                                remember(activeTab.detectedMedia, activeTab.url) {
+                                    viewModel.visibleMediaSelectionFor(activeTab)
+                                }
                             MediaDownloaderSheet(
-                                detectedMedia = activeTab.detectedMedia,
+                                selection = visibleMediaSelection,
                                 onStartDownload = { fileName, quality, pageUrl ->
                                     viewModel.downloadMedia(fileName, quality, pageUrl)
+                                },
+                                onDownloadAllCarousel = { carouselItems ->
+                                    viewModel.downloadAllCarouselItems(carouselItems)
                                 },
                                 onRescanMedia = { viewModel.rescanActiveTabMedia() },
                                 onDismiss = { viewModel.closeSheet() },
@@ -684,6 +698,11 @@ fun SalviaBrowserApp(viewModel: BrowserViewModel) {
                                 onToggleBiometric = { viewModel.setVaultBiometricEnabled(it) },
                                 onShowToast = { viewModel.showToast(it) },
                                 onDismiss = { viewModel.closeSheet() },
+                                passkeysEnabled = settings.passkeysEnabled,
+                                passkeyCapabilities = viewModel.passkeyCapabilities,
+                                incognitoPasskeyGrants = incognitoPasskeyGrants,
+                                onRevokeIncognitoPasskey = { tabId, origin -> viewModel.revokeIncognitoPasskey(tabId, origin) },
+                                onRevokeAllIncognitoPasskeys = { viewModel.revokeAllIncognitoPasskeys() },
                             )
                         }
 
@@ -709,6 +728,10 @@ fun SalviaBrowserApp(viewModel: BrowserViewModel) {
                                 }.getOrNull().orEmpty()
                             val policy = sitePolicies.firstOrNull { it.host.equals(currentHost, ignoreCase = true) }
                             val sslCert = remember(activeTab.id, activeTab.url) { viewModel.getSslCertSummary(activeTab.id) }
+                            val passkeySnapshot =
+                                remember(activeTab.id, activeTab.url, activeTab.isIncognito, activeTab.isStartPage, settings.passkeysEnabled, passkeyRevision) {
+                                    viewModel.passkeyStatusForTab(activeTab)
+                                }
                             SiteInfoSheet(
                                 tab = activeTab,
                                 adBlockEnabled = settings.adBlockEnabled,
@@ -721,6 +744,14 @@ fun SalviaBrowserApp(viewModel: BrowserViewModel) {
                                     policy?.let { (it.adsBlockedCount + it.trackersBlockedCount).toInt() }
                                         ?: activeTab.totalBlockedOnTab,
                                 usePersianDigits = settings.persianDigitsEnabled,
+                                passkeyStatus = passkeySnapshot,
+                                onRequestIncognitoPasskey = {
+                                    viewModel.requestIncognitoPasskeyPrompt(activeTab.id, activeTab.url)
+                                },
+                                onRevokeIncognitoPasskey = {
+                                    viewModel.revokeIncognitoPasskey(activeTab.id, activeTab.url)
+                                },
+                                onOpenPasskeySettings = { viewModel.openSheet(ActiveSheet.SETTINGS) },
                             )
                         }
 
@@ -768,6 +799,8 @@ fun SalviaBrowserApp(viewModel: BrowserViewModel) {
                                 },
                                 onOpenFilterSubscriptions = { showFilterSubscriptionsDialog = true },
                                 onReplayOnboarding = { viewModel.setOnboardingCompleted(false) },
+                                onTogglePasskeys = { viewModel.setPasskeysEnabled(it) },
+                                passkeysSupported = viewModel.passkeyCapabilities.webViewWebAuthnSupported,
                             )
                         }
 
@@ -835,6 +868,47 @@ fun SalviaBrowserApp(viewModel: BrowserViewModel) {
                         onRefreshSubscription = { sub -> viewModel.refreshFilterSubscription(sub) },
                         onAddCustomRule = { pat, wl -> viewModel.addCustomAdRule(pat, wl) },
                         onDismiss = { showFilterSubscriptionsDialog = false },
+                    )
+                }
+
+                passkeyPromptRequest?.let { req ->
+                    val displayHost = com.salisalvia.salviabrowxer.engine.PasskeyPolicy.displayHostFor(req.origin)
+                    androidx.compose.material3.AlertDialog(
+                        onDismissRequest = { viewModel.dismissIncognitoPasskey(req.tabId, req.origin) },
+                        title = {
+                            androidx.compose.material3.Text(
+                                if (appStrings.isPersian) "درخواست کلید عبور در تب ناشناس" else "Passkey Request in Incognito",
+                            )
+                        },
+                        text = {
+                            androidx.compose.material3.Text(
+                                if (appStrings.isPersian) {
+                                    "سایت «$displayHost» می‌خواهد از کلید عبور (Passkey) دستگاه شما استفاده کند. این کار ممکن است هویت شما را از طریق سرویس‌دهنده سیستم آشکار کند. آیا فقط برای همین تب و همین دامنه مجوز موقت داده شود؟"
+                                } else {
+                                    "$displayHost wants to use a device Passkey in this Incognito tab. Using a Passkey interacts with your system credential provider. Allow access strictly for this tab & origin?"
+                                },
+                            )
+                        },
+                        confirmButton = {
+                            androidx.compose.material3.Button(
+                                onClick = { viewModel.approveIncognitoPasskey(req.tabId, req.origin) },
+                                modifier = Modifier.testTag("incognito_passkey_allow_button"),
+                            ) {
+                                androidx.compose.material3.Text(
+                                    if (appStrings.isPersian) "اجازه موقت برای این تب" else "Allow for This Tab",
+                                )
+                            }
+                        },
+                        dismissButton = {
+                            androidx.compose.material3.TextButton(
+                                onClick = { viewModel.dismissIncognitoPasskey(req.tabId, req.origin) },
+                                modifier = Modifier.testTag("incognito_passkey_block_button"),
+                            ) {
+                                androidx.compose.material3.Text(
+                                    if (appStrings.isPersian) "مسدود بماند" else "Keep Blocked",
+                                )
+                            }
+                        },
                     )
                 }
             }

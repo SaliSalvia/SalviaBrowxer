@@ -218,7 +218,14 @@ object BrowserScripts {
                     clone.querySelectorAll('*').forEach(function(n) {
                         n.removeAttribute('style');
                         n.removeAttribute('class');
-                        Array.prototype.slice.call(n.attributes).forEach(function(a) { if (/^on/i.test(a.name)) n.removeAttribute(a.name); });
+                        Array.prototype.slice.call(n.attributes).forEach(function(a) {
+                            var nm = a.name.toLowerCase();
+                            if (/^on/.test(nm)) { n.removeAttribute(a.name); return; }
+                            if ((nm === 'href' || nm === 'src' || nm === 'xlink:href' || nm === 'action' || nm === 'formaction') &&
+                                /^\s*(javascript|vbscript|data):/i.test(a.value || '')) {
+                                n.removeAttribute(a.name);
+                            }
+                        });
                     });
                     var dir = /[\u0590-\u08FF]/.test(title + (clone.innerText || '').slice(0, 400)) ? 'rtl' : 'ltr';
                     window.__salviaReaderOriginal = document.documentElement.innerHTML;

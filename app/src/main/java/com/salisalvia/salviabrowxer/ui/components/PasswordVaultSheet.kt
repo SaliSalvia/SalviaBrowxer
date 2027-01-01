@@ -79,9 +79,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.salisalvia.salviabrowxer.data.local.SavedCredentialEntity
+import com.salisalvia.salviabrowxer.engine.IncognitoPasskeyGrant
+import com.salisalvia.salviabrowxer.engine.PasskeyCapabilitySnapshot
+import com.salisalvia.salviabrowxer.engine.PasskeyPolicy
+import com.salisalvia.salviabrowxer.engine.PasskeyWebViewMode
 import com.salisalvia.salviabrowxer.engine.PasswordStrengthAndGenerator
 import com.salisalvia.salviabrowxer.ui.i18n.LocalAppStrings
 import com.salisalvia.salviabrowxer.ui.i18n.UpgradeStrings
+import com.salisalvia.salviabrowxer.ui.theme.EmeraldShield
 import com.salisalvia.salviabrowxer.ui.theme.SalviaTokens
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -97,6 +102,11 @@ fun PasswordVaultSheet(
     onToggleBiometric: (Boolean) -> Unit,
     onShowToast: (String) -> Unit,
     onDismiss: () -> Unit,
+    passkeysEnabled: Boolean = true,
+    passkeyCapabilities: PasskeyCapabilitySnapshot? = null,
+    incognitoPasskeyGrants: List<IncognitoPasskeyGrant> = emptyList(),
+    onRevokeIncognitoPasskey: (tabId: String, origin: String) -> Unit = { _, _ -> },
+    onRevokeAllIncognitoPasskeys: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val appStrings = LocalAppStrings.current
@@ -106,6 +116,7 @@ fun PasswordVaultSheet(
     var searchQuery by remember { mutableStateOf("") }
     var showAddDialog by remember { mutableStateOf(false) }
     var isUnlocked by remember { mutableStateOf(!vaultBiometricEnabled) }
+    var selectedSection by remember { mutableStateOf(0) } // 0 = Passwords, 1 = Passkeys
     val revealedMap = remember { mutableStateMapOf<Long, Boolean>() }
 
     val deviceAuthLauncher =
@@ -204,6 +215,69 @@ fun PasswordVaultSheet(
                     }
                 }
             } else {
+                // Vault section switcher: Passwords | Passkeys
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    FilterChip(
+                        selected = selectedSection == 0,
+                        onClick = { selectedSection = 0 },
+                        label = {
+                            Text(
+                                text = if (appStrings.isPersian) "رمزها (${credentials.size})" else "Passwords (${credentials.size})",
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("vault_tab_passwords"),
+                    )
+                    FilterChip(
+                        selected = selectedSection == 1,
+                        onClick = { selectedSection = 1 },
+                        label = {
+                            Text(
+                                text = if (appStrings.isPersian) "کلیدهای عبور" else "Passkeys",
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("vault_tab_passkeys"),
+                    )
+                }
+
+                if (selectedSection == 1) {
+                    PasskeysVaultSection(
+                        isPersian = appStrings.isPersian,
+                        passkeysEnabled = passkeysEnabled,
+                        capabilities = passkeyCapabilities,
+                        incognitoGrants = incognitoPasskeyGrants,
+                        onRevokeGrant = onRevokeIncognitoPasskey,
+                        onRevokeAll = onRevokeAllIncognitoPasskeys,
+                        onOpenSystemSettings = {
+                            val opened =
+                                runCatching {
+                                    val intent =
+                                        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                                            Intent("android.settings.CREDENTIAL_PROVIDER")
+                                        } else {
+                                            Intent(android.provider.Settings.ACTION_SECURITY_SETTINGS)
+                                        }
+                                    context.startActivity(intent)
+                                    true
+                                }.getOrDefault(false)
+                            if (!opened) {
+                                runCatching {
+                                    context.startActivity(Intent(android.provider.Settings.ACTION_SETTINGS))
+                                }.onFailure {
+                                    onShowToast(
+                                        if (appStrings.isPersian) "باز کردن تنظیمات سیستم ممکن نشد" else "Unable to open system settings",
+                                    )
+                                }
+                            }
+                        },
+                    )
+                } else {
                 // Actions row
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -297,6 +371,7 @@ fun PasswordVaultSheet(
                             )
                         }
                     }
+                }
                 }
             }
         }
@@ -522,4 +597,193 @@ private fun AddCredentialDialog(
             TextButton(onClick = onDismiss) { Text(u.cancel) }
         },
     )
+}
+
+@Composable
+private fun PasskeysVaultSection(
+    isPersian: Boolean,
+    passkeysEnabled: Boolean,
+    capabilities: PasskeyCapabilitySnapshot?,
+    incognitoGrants: List<IncognitoPasskeyGrant>,
+    onRevokeGrant: (tabId: String, origin: String) -> Unit,
+    onRevokeAll: () -> Unit,
+    onOpenSystemSettings: () -> Unit,
+) {
+    val webViewSupported = capabilities?.webViewWebAuthnSupported == true
+    val credMgrReady = capabilities?.credentialManagerAvailable == true
+    val modeLabel =
+        when (capabilities?.preferredWebViewMode) {
+            PasskeyWebViewMode.FOR_BROWSER -> "FOR_BROWSER"
+            PasskeyWebViewMode.FOR_APP -> "FOR_APP"
+            else -> if (isPersian) "ناموجود" else "UNSUPPORTED"
+        }
+
+    Column(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .heightIn(max = 380.dp)
+                .verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = cosmicCardSurfaceColor(elevated = false),
+            border = BorderStroke(1.dp, cosmicHairlineColor()),
+            modifier = Modifier.fillMaxWidth().testTag("vault_passkeys_diagnostics"),
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = if (isPersian) "وضعیت فنی کلید عبور (WebAuthn)" else "Passkey Diagnostics",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                )
+                DiagnosticLine(
+                    label = if (isPersian) "کلید اصلی مرورگر" else "Browser toggle",
+                    value = if (passkeysEnabled) (if (isPersian) "فعال" else "Enabled") else (if (isPersian) "غیرفعال" else "Disabled"),
+                    positive = passkeysEnabled,
+                )
+                DiagnosticLine(
+                    label = if (isPersian) "پشتیبانی WebView" else "WebView WebAuthn",
+                    value = if (webViewSupported) modeLabel else (if (isPersian) "نیاز به آپدیت" else "Unavailable"),
+                    positive = webViewSupported,
+                )
+                DiagnosticLine(
+                    label = "Credential Manager",
+                    value = if (credMgrReady) (if (isPersian) "آماده" else "Available") else (if (isPersian) "ناموجود" else "Unavailable"),
+                    positive = credMgrReady,
+                )
+                DiagnosticLine(
+                    label = "Conditional UI",
+                    value = if (isPersian) "پشتیبانی نمی‌شود (WebView)" else "Not supported in WebView",
+                    positive = false,
+                )
+                Text(
+                    text =
+                        if (isPersian) {
+                            "کلیدهای عبور فقط روی HTTPS کار می‌کنند و در سرویس‌دهنده سیستم (مثل Google Password Manager) ذخیره می‌شوند. برخی سایت‌ها در حالت FOR_APP به تنظیم assetlinks.json نیاز دارند."
+                        } else {
+                            "Passkeys require HTTPS and are stored in your Android credential provider (such as Google Password Manager). Some sites in FOR_APP mode may require Digital Asset Links (assetlinks.json)."
+                        },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+
+        OutlinedButton(
+            onClick = onOpenSystemSettings,
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier.fillMaxWidth().height(48.dp).testTag("vault_open_system_passkeys"),
+        ) {
+            Icon(Icons.Default.Key, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = if (isPersian) "تنظیمات سرویس‌دهنده کلید عبور سیستم" else "System Passkey Provider Settings",
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = cosmicCardSurfaceColor(elevated = false),
+            border = BorderStroke(1.dp, cosmicHairlineColor()),
+            modifier = Modifier.fillMaxWidth().testTag("vault_incognito_passkey_grants"),
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text =
+                            if (isPersian) {
+                                "مجوزهای موقت تب ناشناس (${incognitoGrants.size})"
+                            } else {
+                                "Ephemeral Incognito Grants (${incognitoGrants.size})"
+                            },
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (incognitoGrants.isNotEmpty()) {
+                        TextButton(
+                            onClick = onRevokeAll,
+                            modifier = Modifier.heightIn(min = 48.dp).testTag("vault_revoke_all_incognito_passkeys"),
+                        ) {
+                            Text(if (isPersian) "لغو همه" else "Revoke All")
+                        }
+                    }
+                }
+                if (incognitoGrants.isEmpty()) {
+                    Text(
+                        text =
+                            if (isPersian) {
+                                "هیچ تب ناشناسی مجوز کلید عبور ندارد. تمام مجوزها فقط در حافظه موقت نگه‌داری می‌شوند و با بستن تب پاک می‌شوند."
+                            } else {
+                                "No active Incognito Passkey grants. Consents stay strictly in memory and are cleared when the tab closes."
+                            },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    incognitoGrants.forEach { grant ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                Text(
+                                    text = PasskeyPolicy.displayHostFor(grant.origin),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                            TextButton(
+                                onClick = { onRevokeGrant(grant.tabId, grant.origin) },
+                                modifier = Modifier.heightIn(min = 48.dp),
+                            ) {
+                                Text(if (isPersian) "لغو" else "Revoke", color = MaterialTheme.colorScheme.error)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DiagnosticLine(
+    label: String,
+    value: String,
+    positive: Boolean,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+            color = if (positive) EmeraldShield else MaterialTheme.colorScheme.tertiary,
+        )
+    }
 }

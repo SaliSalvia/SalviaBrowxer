@@ -16,7 +16,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -81,9 +80,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -94,6 +96,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextRange
@@ -162,27 +165,43 @@ fun BrowserTopBar(
     val context = androidx.compose.ui.platform.LocalContext.current
     val reduceMotion = rememberReduceMotion()
     val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val omniboxFocusRequester = remember { FocusRequester() }
     var urlInput by remember(tab.id, tab.url) { mutableStateOf(TextFieldValue(tab.url)) }
     var isFocused by remember { mutableStateOf(false) }
     var menuExpanded by remember { mutableStateOf(false) }
     val omniboxInteractionSource = remember { MutableInteractionSource() }
+    val overlayInteractionSource = remember { MutableInteractionSource() }
+    var pendingSelectAll by remember { mutableStateOf(false) }
     var omniboxEditedDuringFocus by remember { mutableStateOf(false) }
 
-    fun selectAllOmniboxText() {
-        val text = urlInput.text
-        if (text.isNotEmpty() && urlInput.selection.length != text.length) {
-            urlInput = urlInput.copy(selection = TextRange(0, text.length))
-        }
+    fun triggerSelectAllAndKeyboard() {
+        val fullText = urlInput.text
+        omniboxEditedDuringFocus = false
+        pendingSelectAll = true
+        urlInput = urlInput.copy(selection = TextRange(0, fullText.length))
+        omniboxFocusRequester.requestFocus()
+        keyboardController?.show()
     }
 
-    val omniboxPressed by omniboxInteractionSource.collectIsPressedAsState()
-    LaunchedEffect(omniboxPressed) {
-        if (omniboxPressed && !omniboxEditedDuringFocus) selectAllOmniboxText()
+    LaunchedEffect(isFocused, pendingSelectAll) {
+        if (isFocused && pendingSelectAll) {
+            // Wait a frame so BasicTextField finishes attaching its selection state,
+            // then guarantee the entire URL stays highlighted and the IME is visible.
+            withFrameNanos { }
+            if (isFocused && !omniboxEditedDuringFocus && urlInput.text.isNotEmpty()) {
+                urlInput = urlInput.copy(selection = TextRange(0, urlInput.text.length))
+            }
+            keyboardController?.show()
+            pendingSelectAll = false
+        }
     }
 
     LaunchedEffect(tab.url, isFocused) {
         if (!isFocused) {
             urlInput = TextFieldValue(tab.url)
+            pendingSelectAll = false
+            omniboxEditedDuringFocus = false
         }
     }
 
@@ -340,53 +359,82 @@ fun BrowserTopBar(
                         contentAlignment = Alignment.CenterStart,
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                                BasicTextField(
-                                    value = urlInput,
-                                    onValueChange = {
-                                        urlInput = it
-                                        if (isFocused) omniboxEditedDuringFocus = true
-                                    },
-                                    singleLine = true,
-                                    textStyle =
-                                        TextStyle(
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                            fontFamily = JetBrainsMonoFontFamily,
-                                            fontSize = 13.sp,
-                                        ),
-                                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
-                                    keyboardActions =
-                                        KeyboardActions(
-                                            onGo = {
-                                                focusManager.clearFocus()
-                                                onNavigate(urlInput.text)
-                                            },
-                                        ),
-                                    interactionSource = omniboxInteractionSource,
-                                    modifier =
-                                        Modifier
-                                            .weight(1f)
-                                            .onFocusChanged { focusState ->
-                                                isFocused = focusState.isFocused
-                                                if (focusState.isFocused) {
-                                                    omniboxEditedDuringFocus = false
-                                                    selectAllOmniboxText()
-                                                }
-                                            }.testTag("omnibox_input"),
-                                    decorationBox = { innerTextField ->
-                                        if (urlInput.text.isEmpty()) {
-                                            Text(
-                                                text = if (tab.isIncognito) s.searchOrUrlIncognitoHint else s.searchOrUrlHint,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                        }
-                                        innerTextField()
-                                    },
-                                )
+                            Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                    BasicTextField(
+                                        value = urlInput,
+                                        onValueChange = { next ->
+                                            if (isFocused && next.text != urlInput.text) {
+                                                omniboxEditedDuringFocus = true
+                                                pendingSelectAll = false
+                                            }
+                                            urlInput = next
+                                        },
+                                        singleLine = true,
+                                        textStyle =
+                                            TextStyle(
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                                fontFamily = JetBrainsMonoFontFamily,
+                                                fontSize = 13.sp,
+                                            ),
+                                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
+                                        keyboardActions =
+                                            KeyboardActions(
+                                                onGo = {
+                                                    focusManager.clearFocus()
+                                                    onNavigate(urlInput.text)
+                                                },
+                                            ),
+                                        interactionSource = omniboxInteractionSource,
+                                        modifier =
+                                            Modifier
+                                                .fillMaxWidth()
+                                                .focusRequester(omniboxFocusRequester)
+                                                .onFocusChanged { focusState ->
+                                                    val wasFocused = isFocused
+                                                    isFocused = focusState.isFocused
+                                                    if (focusState.isFocused && !wasFocused) {
+                                                        omniboxEditedDuringFocus = false
+                                                        pendingSelectAll = true
+                                                        val fullText = urlInput.text
+                                                        if (fullText.isNotEmpty()) {
+                                                            urlInput = urlInput.copy(selection = TextRange(0, fullText.length))
+                                                        }
+                                                    } else if (!focusState.isFocused) {
+                                                        pendingSelectAll = false
+                                                    }
+                                                }.testTag("omnibox_input"),
+                                        decorationBox = { innerTextField ->
+                                            if (urlInput.text.isEmpty()) {
+                                                Text(
+                                                    text = if (tab.isIncognito) s.searchOrUrlIncognitoHint else s.searchOrUrlHint,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                            }
+                                            innerTextField()
+                                        },
+                                    )
+                                }
+                                // Intercept the very first tap while browsing so Compose's pointer-up
+                                // event never collapses the Select-All highlight into a mid-URL caret.
+                                // Once focused, subsequent taps fall through for natural cursor editing.
+                                if (!isFocused) {
+                                    Box(
+                                        modifier =
+                                            Modifier
+                                                .matchParentSize()
+                                                .clickable(
+                                                    interactionSource = overlayInteractionSource,
+                                                    indication = null,
+                                                    onClickLabel = s.searchOrUrlHint,
+                                                    onClick = { triggerSelectAllAndKeyboard() },
+                                                ),
+                                    )
+                                }
                             }
 
                             if (isFocused && urlInput.text.isNotEmpty()) {

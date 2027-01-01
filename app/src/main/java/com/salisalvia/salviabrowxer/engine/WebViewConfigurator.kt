@@ -68,9 +68,10 @@ object WebViewConfigurator {
         javaScriptEnabled: Boolean,
         blockThirdPartyCookiesIncognito: Boolean,
         textZoomPercent: Int = 100,
+        passkeyEnabledForTab: Boolean = false,
     ): Boolean {
         val zoom = textZoomPercent.coerceIn(MIN_TEXT_ZOOM_PERCENT, MAX_TEXT_ZOOM_PERCENT)
-        val signature = "$isIncognito|$desktopMode|$javaScriptEnabled|$blockThirdPartyCookiesIncognito|$zoom"
+        val signature = "$isIncognito|$desktopMode|$javaScriptEnabled|$blockThirdPartyCookiesIncognito|$zoom|$passkeyEnabledForTab"
         var isFirstConfigure = false
         val isolated =
             synchronized(lastAppliedConfigs) {
@@ -140,6 +141,7 @@ object WebViewConfigurator {
             val allowThirdParty = if (isIncognito) !blockThirdPartyCookiesIncognito else true
             cookieManager.setAcceptThirdPartyCookies(webView, allowThirdParty)
         }
+        PasskeyPolicy.applyToWebView(webView, enabledForTab = passkeyEnabledForTab)
         val isolationReady = !isIncognito || (isolated && cookieManager != null)
         synchronized(lastAppliedConfigs) {
             isolatedIncognitoWebViews[webView] = isolationReady

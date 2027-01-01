@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -960,6 +961,10 @@ fun SiteInfoSheet(
     sslCert: SslCertSummary? = null,
     siteTotalBlocked: Int = 0,
     usePersianDigits: Boolean = false,
+    passkeyStatus: com.salisalvia.salviabrowxer.engine.PasskeyTabSnapshot? = null,
+    onRequestIncognitoPasskey: () -> Unit = {},
+    onRevokeIncognitoPasskey: () -> Unit = {},
+    onOpenPasskeySettings: () -> Unit = {},
 ) {
     BackHandler(onBack = onDismiss)
     val s = LocalAppStrings.current
@@ -978,6 +983,7 @@ fun SiteInfoSheet(
             modifier =
                 Modifier
                     .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
                     .padding(horizontal = 20.dp)
                     .padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -1138,6 +1144,149 @@ fun SiteInfoSheet(
                 )
             }
 
+            if (passkeyStatus != null && !tab.isStartPage) {
+                val pkColor =
+                    when (passkeyStatus.status) {
+                        com.salisalvia.salviabrowxer.engine.PasskeyTabStatus.READY,
+                        com.salisalvia.salviabrowxer.engine.PasskeyTabStatus.INCOGNITO_ALLOWED_SESSION,
+                        -> EmeraldShield
+
+                        com.salisalvia.salviabrowxer.engine.PasskeyTabStatus.INCOGNITO_APPROVAL_REQUIRED,
+                        com.salisalvia.salviabrowxer.engine.PasskeyTabStatus.BLOCKED_INSECURE_HTTP,
+                        -> MaterialTheme.colorScheme.tertiary
+
+                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                    }
+                val pkTitle =
+                    if (s.isPersian) "کلید عبور (Passkey / WebAuthn)" else "Passkeys (WebAuthn)"
+                val pkSubtitle =
+                    when (passkeyStatus.status) {
+                        com.salisalvia.salviabrowxer.engine.PasskeyTabStatus.READY -> {
+                            val modeLabel = passkeyStatus.effectiveMode?.name ?: "BROWSER"
+                            if (s.isPersian) {
+                                "فعال روی HTTPS • حالت WebView: $modeLabel"
+                            } else {
+                                "Ready on HTTPS • WebView mode: $modeLabel"
+                            }
+                        }
+
+                        com.salisalvia.salviabrowxer.engine.PasskeyTabStatus.INCOGNITO_ALLOWED_SESSION -> {
+                            if (s.isPersian) {
+                                "مجاز فقط برای همین تب ناشناس و این دامنه (موقت)"
+                            } else {
+                                "Allowed for this Incognito tab & origin only (ephemeral)"
+                            }
+                        }
+
+                        com.salisalvia.salviabrowxer.engine.PasskeyTabStatus.INCOGNITO_APPROVAL_REQUIRED -> {
+                            if (s.isPersian) {
+                                "در تب ناشناس مسدود است — نیازمند تایید صریح شما"
+                            } else {
+                                "Blocked in Incognito until you explicitly approve"
+                            }
+                        }
+
+                        com.salisalvia.salviabrowxer.engine.PasskeyTabStatus.BLOCKED_INSECURE_HTTP -> {
+                            if (s.isPersian) {
+                                "مسدود به‌دلیل اتصال ناامن HTTP (فقط HTTPS)"
+                            } else {
+                                "Blocked on insecure HTTP (HTTPS required)"
+                            }
+                        }
+
+                        com.salisalvia.salviabrowxer.engine.PasskeyTabStatus.DISABLED_BY_USER -> {
+                            if (s.isPersian) {
+                                "در تنظیمات مرورگر غیرفعال شده است"
+                            } else {
+                                "Disabled in browser settings"
+                            }
+                        }
+
+                        com.salisalvia.salviabrowxer.engine.PasskeyTabStatus.WEBVIEW_UNSUPPORTED -> {
+                            if (s.isPersian) {
+                                "نسخه WebView دستگاه از WebAuthn پشتیبانی نمی‌کند"
+                            } else {
+                                "Device WebView does not support WebAuthn"
+                            }
+                        }
+
+                        com.salisalvia.salviabrowxer.engine.PasskeyTabStatus.START_PAGE -> ""
+                    }
+                Surface(
+                    shape = SalviaTokens.Shapes.Tile,
+                    color = cosmicCardSurfaceColor(isIncognito = tab.isIncognito, elevated = false),
+                    border = BorderStroke(1.dp, cosmicHairlineColor(tab.isIncognito)),
+                    modifier = Modifier.fillMaxWidth().testTag("site_passkey_card"),
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Key,
+                                contentDescription = pkTitle,
+                                tint = pkColor,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = pkTitle,
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                                )
+                                Text(
+                                    text = pkSubtitle,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = pkColor,
+                                )
+                            }
+                        }
+                        when (passkeyStatus.status) {
+                            com.salisalvia.salviabrowxer.engine.PasskeyTabStatus.INCOGNITO_APPROVAL_REQUIRED -> {
+                                OutlinedButton(
+                                    onClick = {
+                                        onDismiss()
+                                        onRequestIncognitoPasskey()
+                                    },
+                                    modifier = Modifier.fillMaxWidth().height(48.dp).testTag("site_passkey_enable_incognito"),
+                                ) {
+                                    Text(if (s.isPersian) "فعال‌سازی موقت در این تب" else "Enable for This Session")
+                                }
+                            }
+
+                            com.salisalvia.salviabrowxer.engine.PasskeyTabStatus.INCOGNITO_ALLOWED_SESSION -> {
+                                OutlinedButton(
+                                    onClick = {
+                                        onRevokeIncognitoPasskey()
+                                        onDismiss()
+                                    },
+                                    modifier = Modifier.fillMaxWidth().height(48.dp).testTag("site_passkey_revoke_incognito"),
+                                ) {
+                                    Text(if (s.isPersian) "لغو دسترسی این نشست" else "Revoke Session Access")
+                                }
+                            }
+
+                            com.salisalvia.salviabrowxer.engine.PasskeyTabStatus.DISABLED_BY_USER -> {
+                                TextButton(
+                                    onClick = {
+                                        onDismiss()
+                                        onOpenPasskeySettings()
+                                    },
+                                    modifier = Modifier.heightIn(min = 48.dp),
+                                ) {
+                                    Text(if (s.isPersian) "مدیریت در تنظیمات" else "Open Settings")
+                                }
+                            }
+
+                            else -> Unit
+                        }
+                    }
+                }
+            }
+
             if (!tab.isStartPage && host.isNotBlank() && shieldActiveForSite) {
                 OutlinedButton(
                     onClick = {
@@ -1206,6 +1355,8 @@ fun SettingsSheet(
     onOpenEncryptedBackup: () -> Unit = {},
     onOpenFilterSubscriptions: () -> Unit = {},
     onReplayOnboarding: () -> Unit = {},
+    onTogglePasskeys: (Boolean) -> Unit = {},
+    passkeysSupported: Boolean = false,
 ) {
     BackHandler(onBack = onDismiss)
     val s = LocalAppStrings.current
@@ -1279,6 +1430,10 @@ fun SettingsSheet(
                     "persian",
                     "bottom",
                     "biometric",
+                    "passkey",
+                    "webauthn",
+                    "کلید عبور",
+                    "پسکی",
                 )
             val showLanguage =
                 matches(
@@ -1433,6 +1588,23 @@ fun SettingsSheet(
                 SettingsSwitchRow(u.settingHttpsOnly, if (u.isFa) "مسدودسازی بازگشت بی‌صدا به HTTP ناامن" else "Block silent fallback to unencrypted HTTP", settings.httpsOnlyMode, onToggleHttpsOnly)
                 SettingsSwitchRow(u.settingAntiFp, if (u.isFa) "افزودن نویز کنترل‌شده به Canvas/Audio و نرمال‌سازی navigator" else "Per-session Canvas/Audio farbling & navigator normalization", settings.antiFingerprintEnabled, onToggleAntiFingerprint)
                 SettingsSwitchRow(u.vaultBiometricToggle, if (u.isFa) "درخواست رمز دستگاه پیش از نمایش خزانه" else "Require device lock before opening vault", settings.vaultBiometricEnabled, onToggleVaultBiometric)
+                SettingsSwitchRow(
+                    title = if (u.isFa) "پشتیبانی از کلید عبور (Passkeys)" else "Passkeys (WebAuthn)",
+                    subtitle =
+                        when {
+                            !settings.passkeysEnabled ->
+                                if (u.isFa) "غیرفعال — درخواست‌های ورود بدون رمز مسدود می‌شوند" else "Disabled — WebAuthn requests are blocked"
+
+                            passkeysSupported ->
+                                if (u.isFa) "آماده روی HTTPS (در تب ناشناس فقط با تایید صریح)" else "Ready on HTTPS (Incognito requires consent)"
+
+                            else ->
+                                if (u.isFa) "نیازمند به‌روزرسانی Android System WebView" else "Requires an updated Android System WebView"
+                        },
+                    checked = settings.passkeysEnabled,
+                    onCheckedChange = onTogglePasskeys,
+                    switchTestTag = "settings_passkeys_switch",
+                )
                 SettingsSwitchRow(u.settingBgMedia, if (u.isFa) "ادامه پخش صدا/ویدیو پس از خروج از صفحه" else "Keep audio/video playing when app stops", settings.mediaBackgroundPlayback, onToggleBackgroundMedia)
                 SettingsSwitchRow(u.settingPersianDigits, if (u.isFa) "نمایش اعداد ۰ تا ۹ به‌صورت فارسی" else "Render counters and dates with Persian digits", settings.persianDigitsEnabled, onTogglePersianDigits)
                 SettingsSwitchRow(u.settingJalaliDates, if (u.isFa) "نمایش تاریخ شمسی در تاریخچه و فهرست مطالعه" else "Use Jalali calendar in history & reading list", settings.jalaliDatesEnabled, onToggleJalaliDates)
@@ -1894,6 +2066,7 @@ private fun SettingsSwitchRow(
     subtitle: String,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
+    switchTestTag: String? = null,
 ) {
     Row(
         modifier =
@@ -1907,6 +2080,10 @@ private fun SettingsSwitchRow(
             Text(title, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium))
             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        SalviaSwitch(checked = checked, onCheckedChange = onCheckedChange)
+        SalviaSwitch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            modifier = if (switchTestTag != null) Modifier.testTag(switchTestTag) else Modifier,
+        )
     }
 }

@@ -215,6 +215,75 @@ object DownloadFilePolicy {
         return "$base.$ext"
     }
 
+    /**
+     * Builds the default output base name in the format `Original Title_Quality`
+     * (plus an optional 1-based `_slideNumber` suffix for carousel "Download All").
+     * Avoids duplicating the quality tag when the user or title already includes it.
+     */
+    fun buildTitleWithQuality(
+        rawTitle: String,
+        qualityLabel: String,
+        resolutionHeight: Int,
+        format: String = "",
+        isAudio: Boolean = false,
+        isImage: Boolean = false,
+        slideNumber: Int = 0,
+    ): String {
+        val cleanTitle =
+            rawTitle
+                .replace(Regex("[\\u0000-\\u001F\\u007F]"), " ")
+                .replace(Regex("\\s+"), " ")
+                .trim(' ', '.', '_', '-')
+                .ifBlank {
+                    when {
+                        isAudio -> "Salvia Audio"
+                        isImage -> "Salvia Photo"
+                        else -> "Salvia Video"
+                    }
+                }
+        val qualityTag =
+            when {
+                isImage -> {
+                    if (resolutionHeight >= 1080) "${resolutionHeight}p" else "HD"
+                }
+
+                resolutionHeight >= 2160 -> "2160p"
+                resolutionHeight >= 1440 -> "1440p"
+                resolutionHeight >= 1080 -> "1080p"
+                resolutionHeight >= 720 -> "720p"
+                resolutionHeight >= 480 -> "480p"
+                resolutionHeight > 0 -> "${resolutionHeight}p"
+                isAudio && format.isNotBlank() -> format.uppercase()
+                qualityLabel.contains("4k", ignoreCase = true) -> "4K"
+                qualityLabel.contains("1080", ignoreCase = true) -> "1080p"
+                qualityLabel.contains("720", ignoreCase = true) -> "720p"
+                qualityLabel.contains("480", ignoreCase = true) -> "480p"
+                qualityLabel.contains("360", ignoreCase = true) -> "360p"
+                format.isNotBlank() && !format.equals("MP4", true) && !format.equals("HLS", true) && !format.equals("DASH", true) ->
+                    format.uppercase()
+                else -> "Original"
+            }
+        val withSlide =
+            if (slideNumber > 0) {
+                "${cleanTitle}_$slideNumber"
+            } else {
+                cleanTitle
+            }
+        val alreadyTagged =
+            qualityTag.isNotBlank() &&
+                withSlide.contains(Regex("(^|[\\s_\\-\\[(])${Regex.escape(qualityTag)}($|[\\s_\\-\\])])", RegexOption.IGNORE_CASE))
+        val trimmedBase =
+            withSlide
+                .take((78 - qualityTag.length - 1).coerceAtLeast(24))
+                .trim(' ', '.', '_', '-')
+                .ifBlank { "salvia_media" }
+        return if (alreadyTagged || qualityTag.isBlank()) {
+            trimmedBase
+        } else {
+            "${trimmedBase}_$qualityTag"
+        }
+    }
+
     /** Replaces the extension of [fileName] with [extension]. */
     fun withExtension(
         fileName: String,
@@ -262,6 +331,10 @@ object DownloadFilePolicy {
             ext == "ts" -> "video/mp2t"
             ext == "webm" -> if (lower.startsWith("audio/")) "audio/webm" else "video/webm"
             ext == "mp3" -> "audio/mpeg"
+            ext == "jpg" || ext == "jpeg" -> "image/jpeg"
+            ext == "png" -> "image/png"
+            ext == "webp" -> "image/webp"
+            ext == "gif" -> "image/gif"
             lower.contains("mpegurl") || lower.contains("dash+xml") -> "video/mp4"
             lower.isBlank() -> "*/*"
             else -> lower

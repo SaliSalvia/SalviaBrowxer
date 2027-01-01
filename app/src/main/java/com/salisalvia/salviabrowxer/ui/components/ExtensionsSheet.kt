@@ -296,7 +296,6 @@ fun ExtensionsSheet(
 }
 
 @OptIn(ExperimentalLayoutApi::class)
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ExtensionCard(
     extension: ExtensionEntity,

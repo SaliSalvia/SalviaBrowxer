@@ -2685,6 +2685,22 @@ class MediaDownloadManager(
                     "mp3"
                 }
 
+                quality.format.equals("JPG", true) || quality.format.equals("JPEG", true) || quality.mimeType.equals("image/jpeg", true) -> {
+                    "jpg"
+                }
+
+                quality.format.equals("PNG", true) || quality.mimeType.equals("image/png", true) -> {
+                    "png"
+                }
+
+                quality.format.equals("WEBP", true) || quality.mimeType.equals("image/webp", true) -> {
+                    "webp"
+                }
+
+                quality.format.equals("GIF", true) || quality.mimeType.equals("image/gif", true) -> {
+                    "gif"
+                }
+
                 quality.format.equals("MP4", true) || quality.mimeType.startsWith("video/") -> {
                     "mp4"
                 }

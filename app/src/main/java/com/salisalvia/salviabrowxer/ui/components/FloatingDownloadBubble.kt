@@ -22,7 +22,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -43,17 +42,13 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.salisalvia.salviabrowxer.engine.LocaleFormatting
 import com.salisalvia.salviabrowxer.ui.i18n.LocalAppStrings
 import com.salisalvia.salviabrowxer.ui.theme.ChromeSilver
 import com.salisalvia.salviabrowxer.ui.theme.CosmicViolet
 import com.salisalvia.salviabrowxer.ui.theme.ElectricCyan
-import com.salisalvia.salviabrowxer.ui.theme.JetBrainsMonoFontFamily
 import com.salisalvia.salviabrowxer.ui.theme.NebulaMagenta
 import com.salisalvia.salviabrowxer.ui.theme.ObsidianElevated
 import com.salisalvia.salviabrowxer.ui.theme.ObsidianSurface
@@ -75,10 +70,8 @@ import kotlin.math.roundToInt
 @Composable
 fun FloatingDownloadBubble(
     hasMedia: Boolean,
-    mediaCount: Int,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    usePersianDigits: Boolean = false,
 ) {
     val s = LocalAppStrings.current
     val density = LocalDensity.current
@@ -254,26 +247,6 @@ fun FloatingDownloadBubble(
                     tint = if (hasMedia) StarlightWhite else ChromeSilver.copy(alpha = 0.8f),
                     modifier = Modifier.size(26.dp),
                 )
-            }
-
-            if (hasMedia && mediaCount > 0) {
-                Box(
-                    modifier =
-                        Modifier
-                            .align(Alignment.TopEnd)
-                            .clip(CircleShape)
-                            .background(ElectricCyan)
-                            .border(1.dp, StarlightWhite.copy(alpha = 0.85f), CircleShape)
-                            .padding(horizontal = 5.dp, vertical = 1.dp),
-                ) {
-                    Text(
-                        text = LocaleFormatting.formatNumber(mediaCount, usePersianDigits),
-                        color = Color(0xFF021024),
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        fontFamily = JetBrainsMonoFontFamily,
-                    )
-                }
             }
         }
     }

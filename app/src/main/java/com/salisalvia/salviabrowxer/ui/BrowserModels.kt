@@ -82,6 +82,14 @@ data class DetectedMedia(
     val viewportIntersectionRatio: Double = 0.0,
     /** Distance in px from the element center to the viewport center (0 = dead center). */
     val viewportCenterOffsetPx: Long = 0L,
+    /** Shared identifier for slides belonging to the same visible multi-media post/carousel. */
+    val carouselGroupId: String = "",
+    /** True for the currently active carousel slide or any standalone media item. */
+    val isActiveSlide: Boolean = true,
+    /** True for multi-photo carousel images offered via the visible post sheet. */
+    val isImage: Boolean = false,
+    /** 0-based slide position within a carousel post for clean Download-All naming. */
+    val slideIndex: Int = 0,
 ) {
     val downloadableQualities: List<MediaQualityOption>
         get() =
@@ -100,7 +108,21 @@ data class DetectedMedia(
             isPlaying &&
                 !isMuted &&
                 !isAudioOnly &&
+                !isImage &&
                 viewportIntersectionRatio > 0.0
+}
+
+/**
+ * InShot-style viewport selection displayed inside the Media Quality & Download sheet:
+ * shows ONLY [primary] (the single visible/active video or carousel slide), while exposing
+ * [carouselItems] (> 1 item) exclusively to power the "Download All" button for that post.
+ */
+data class VisibleMediaSelection(
+    val primary: DetectedMedia? = null,
+    val carouselItems: List<DetectedMedia> = emptyList(),
+) {
+    val hasDownloadAll: Boolean
+        get() = carouselItems.size > 1 && carouselItems.all { it.isDownloadable }
 }
 
 data class ConsoleLogEntry(

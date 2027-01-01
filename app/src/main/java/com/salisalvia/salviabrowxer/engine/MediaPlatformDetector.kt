@@ -77,6 +77,16 @@ object MediaPlatformDetector {
                 hosts = setOf("soundcloud.com", "sndcdn.com", "soundcloud.app.goo.gl"),
             ),
             Rule(
+                id = "spotify",
+                label = "Spotify",
+                hosts = setOf("spotify.com", "scdn.co", "spotify.link"),
+            ),
+            Rule(
+                id = "suno",
+                label = "Suno",
+                hosts = setOf("suno.com", "suno.ai", "cdn1.suno.ai", "cdn2.suno.ai"),
+            ),
+            Rule(
                 id = "bandcamp",
                 label = "Bandcamp",
                 hosts = setOf("bandcamp.com", "bcbits.com"),
@@ -177,6 +187,37 @@ object MediaPlatformDetector {
 
         return Match(id = "web", label = "Web", confidenceBonus = 0)
     }
+
+    private val audioAllowedPlatformIds = setOf("soundcloud", "spotify", "suno")
+
+    private val socialFeedHosts =
+        setOf(
+            "x.com",
+            "twitter.com",
+            "reddit.com",
+            "redd.it",
+            "instagram.com",
+            "instagr.am",
+            "tiktok.com",
+            "facebook.com",
+            "fb.watch",
+            "threads.net",
+        )
+
+    /**
+     * Standalone audio/music auto-detection is intentionally restricted exclusively to
+     * SoundCloud, Spotify, and Suno. On all other websites, audio-only items are ignored.
+     */
+    fun isAudioDetectionAllowed(
+        pageUrl: String,
+        mediaUrl: String = "",
+    ): Boolean {
+        val match = detect(pageUrl, mediaUrl)
+        return match.id in audioAllowedPlatformIds
+    }
+
+    /** True for scrollable social feeds where only the currently visible post/video should be offered. */
+    fun isSocialFeedHost(pageUrl: String): Boolean = hostOf(pageUrl).matchesAny(socialFeedHosts)
 
     private fun hostOf(value: String): String =
         runCatching {

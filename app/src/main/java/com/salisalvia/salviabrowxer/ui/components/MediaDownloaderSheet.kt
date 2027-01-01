@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -20,14 +19,14 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Collections
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.HighQuality
+import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Refresh
@@ -61,9 +60,13 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import coil.compose.AsyncImage
+import com.salisalvia.salviabrowxer.engine.DownloadFilePolicy
 import com.salisalvia.salviabrowxer.ui.DetectedMedia
 import com.salisalvia.salviabrowxer.ui.MediaQualityOption
+import com.salisalvia.salviabrowxer.ui.VisibleMediaSelection
 import com.salisalvia.salviabrowxer.ui.i18n.LocalAppStrings
 import com.salisalvia.salviabrowxer.ui.theme.ElectricCyan
 import com.salisalvia.salviabrowxer.ui.theme.EmeraldShield
@@ -77,14 +80,18 @@ import java.util.Locale
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun MediaDownloaderSheet(
-    detectedMedia: List<DetectedMedia>,
+    selection: VisibleMediaSelection,
     onStartDownload: (fileName: String, quality: MediaQualityOption, sourcePageUrl: String) -> Unit,
+    onDownloadAllCarousel: (List<DetectedMedia>) -> Unit = {},
     onRescanMedia: () -> Unit = {},
     onDismiss: () -> Unit,
 ) {
     BackHandler(onBack = onDismiss)
     val s = LocalAppStrings.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val primaryMedia = selection.primary
+    val carouselCount = selection.carouselItems.size
+    val showDownloadAll = selection.hasDownloadAll
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -153,7 +160,7 @@ fun MediaDownloaderSheet(
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            if (detectedMedia.isEmpty()) {
+            if (primaryMedia == null) {
                 Surface(
                     shape = RoundedCornerShape(18.dp),
                     color = cosmicCardSurfaceColor(elevated = false),
@@ -196,19 +203,52 @@ fun MediaDownloaderSheet(
                     }
                 }
             } else {
-                LazyColumn(
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
-                    contentPadding = PaddingValues(bottom = 8.dp),
-                    modifier = Modifier.fillMaxWidth(),
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState()),
                 ) {
-                    items(detectedMedia, key = { it.id }) { media ->
-                        DetectedMediaCard(
-                            media = media,
-                            onDownload = { fileName, quality ->
-                                onStartDownload(fileName, quality, media.sourcePageUrl)
+                    DetectedMediaCard(
+                        media = primaryMedia,
+                        carouselTotalCount = if (showDownloadAll) carouselCount else 0,
+                        onDownload = { fileName, quality ->
+                            onStartDownload(fileName, quality, primaryMedia.sourcePageUrl)
+                            onDismiss()
+                        },
+                    )
+                    if (showDownloadAll) {
+                        val downloadAllLabel =
+                            if (s.isPersian) {
+                                "دانلود همه ($carouselCount مورد این پست)"
+                            } else {
+                                "Download All ($carouselCount items in post)"
+                            }
+                        OutlinedButton(
+                            onClick = {
+                                onDownloadAllCarousel(selection.carouselItems)
                                 onDismiss()
                             },
-                        )
+                            shape = RoundedCornerShape(14.dp),
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                                    .testTag("download_all_carousel_button"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Collections,
+                                contentDescription = downloadAllLabel,
+                                tint = ElectricCyan,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = downloadAllLabel,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
                     }
                 }
             }
@@ -220,6 +260,7 @@ fun MediaDownloaderSheet(
 @Composable
 private fun DetectedMediaCard(
     media: DetectedMedia,
+    carouselTotalCount: Int = 0,
     onDownload: (String, MediaQualityOption) -> Unit,
 ) {
     val s = LocalAppStrings.current
@@ -248,8 +289,8 @@ private fun DetectedMediaCard(
     var selectedQuality by remember(media.id, downloadableQualities) {
         mutableStateOf(downloadableQualities.firstOrNull())
     }
-    var customFileName by remember(media.id) {
-        mutableStateOf(media.title.take(48))
+    var customFileName by remember(media.id, media.title) {
+        mutableStateOf(media.title.take(68))
     }
 
     Surface(
@@ -278,27 +319,63 @@ private fun DetectedMediaCard(
                     .padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            if (media.isMainVideo) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier =
-                        Modifier
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(EmeraldShield.copy(alpha = 0.16f))
-                            .padding(horizontal = 10.dp, vertical = 4.dp),
+            if (media.isMainVideo || carouselTotalCount > 1) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.Star,
-                        contentDescription = s.mainVideoBadge,
-                        tint = EmeraldShield,
-                        modifier = Modifier.size(15.dp),
-                    )
-                    Text(
-                        text = s.mainVideoBadge,
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                        color = EmeraldShield,
-                    )
+                    if (media.isMainVideo) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier =
+                                Modifier
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(EmeraldShield.copy(alpha = 0.16f))
+                                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Star,
+                                contentDescription = s.mainVideoBadge,
+                                tint = EmeraldShield,
+                                modifier = Modifier.size(15.dp),
+                            )
+                            Text(
+                                text = s.mainVideoBadge,
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                color = EmeraldShield,
+                            )
+                        }
+                    }
+                    if (carouselTotalCount > 1) {
+                        val slideBadge =
+                            if (s.isPersian) {
+                                "اسلاید ${media.slideIndex + 1} از $carouselTotalCount"
+                            } else {
+                                "Slide ${media.slideIndex + 1} of $carouselTotalCount"
+                            }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            modifier =
+                                Modifier
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(ElectricCyan.copy(alpha = 0.15f))
+                                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Collections,
+                                contentDescription = slideBadge,
+                                tint = ElectricCyan,
+                                modifier = Modifier.size(14.dp),
+                            )
+                            Text(
+                                text = slideBadge,
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = ElectricCyan,
+                            )
+                        }
+                    }
                 }
             }
 
@@ -323,7 +400,12 @@ private fun DetectedMediaCard(
                         )
                     } else {
                         Icon(
-                            imageVector = if (media.isAudioOnly) Icons.Default.MusicNote else Icons.Default.Movie,
+                            imageVector =
+                                when {
+                                    media.isImage -> Icons.Default.Image
+                                    media.isAudioOnly -> Icons.Default.MusicNote
+                                    else -> Icons.Default.Movie
+                                },
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(28.dp),
@@ -465,7 +547,16 @@ private fun DetectedMediaCard(
                     onClick = {
                         val chosen = selectedQuality ?: downloadableQualities.firstOrNull()
                         if (chosen != null) {
-                            onDownload(customFileName.ifBlank { media.title }, chosen)
+                            val finalTitle =
+                                DownloadFilePolicy.buildTitleWithQuality(
+                                    rawTitle = customFileName.ifBlank { media.title },
+                                    qualityLabel = chosen.label,
+                                    resolutionHeight = chosen.resolutionHeight,
+                                    format = chosen.format,
+                                    isAudio = media.isAudioOnly,
+                                    isImage = media.isImage,
+                                )
+                            onDownload(finalTitle, chosen)
                         }
                     },
                     enabled = selectedQuality != null,

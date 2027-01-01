@@ -640,6 +640,7 @@ fun WebViewContainer(
                     javaScriptEnabled = settings.javaScriptEnabled,
                     blockThirdPartyCookiesIncognito = settings.blockThirdPartyCookiesIncognito,
                     textZoomPercent = settings.textZoomPercent,
+                    passkeyEnabledForTab = viewModel.isPasskeyEnabledForWebView(tab),
                 )
             },
         )
@@ -1008,6 +1009,7 @@ private fun createConfiguredWebView(
                 javaScriptEnabled = settings.javaScriptEnabled,
                 blockThirdPartyCookiesIncognito = settings.blockThirdPartyCookiesIncognito,
                 textZoomPercent = settings.textZoomPercent,
+                passkeyEnabledForTab = viewModel.isPasskeyEnabledForWebView(tab),
             )
         if (tab.isIncognito && !privateProfileReady) {
             viewModel.onIncognitoIsolationUnavailable()
@@ -1142,6 +1144,12 @@ private fun createConfiguredWebView(
                         responseStatus = responseStatus,
                         contentRange = BridgeGuard.clip(contentRange, 128),
                     )
+                }
+
+                @JavascriptInterface
+                fun onPasskeyRequest() {
+                    if (!viewModel.allowBridgeCall(tabId, "passkey")) return
+                    viewModel.onWebAuthnRequestDetected(tabId)
                 }
             }
         BridgeContracts.MEDIA_BRIDGE_NAMES.forEach { addJavascriptInterface(mediaBridge, it) }
@@ -1500,6 +1508,7 @@ private fun createPopupWebView(config: PopupWebViewConfig): WebView {
                 javaScriptEnabled = settings.javaScriptEnabled,
                 blockThirdPartyCookiesIncognito = settings.blockThirdPartyCookiesIncognito,
                 textZoomPercent = settings.textZoomPercent,
+                passkeyEnabledForTab = viewModel.isPasskeyEnabledForWebView(tab),
             )
         if (tab.isIncognito && !privateProfileReady) {
             viewModel.onIncognitoIsolationUnavailable()

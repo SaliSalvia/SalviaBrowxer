@@ -264,8 +264,14 @@ object ExtensionEngine {
                                     document.body.style.color = '#E2E8F0';
                                     document.body.style.fontFamily = 'monospace';
                                     document.body.style.padding = '16px';
-                                    document.body.innerHTML = '<pre style="white-space:pre-wrap;word-break:break-word;line-height:1.5;color:#38BDF8;">' +
-                                        JSON.stringify(parsed, null, 2).replace(/</g, '&lt;') + '</pre>';
+                                    document.body.textContent = '';
+                                    const pre = document.createElement('pre');
+                                    pre.style.whiteSpace = 'pre-wrap';
+                                    pre.style.wordBreak = 'break-word';
+                                    pre.style.lineHeight = '1.5';
+                                    pre.style.color = '#38BDF8';
+                                    pre.textContent = JSON.stringify(parsed, null, 2);
+                                    document.body.appendChild(pre);
                                 }
                             }
                         } catch (e) { console.error('[Salvia JSON Formatter]', e && e.message); }
