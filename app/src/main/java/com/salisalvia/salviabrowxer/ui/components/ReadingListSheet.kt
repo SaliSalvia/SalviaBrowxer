@@ -162,7 +162,10 @@ fun ReadingListSheet(
                                             overflow = TextOverflow.Ellipsis,
                                         )
                                     }
-                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
                                         Text(
                                             text = LocaleFormatting.formatDate(item.addedAt, useJalali, usePersianDigits),
                                             style = MaterialTheme.typography.labelSmall,

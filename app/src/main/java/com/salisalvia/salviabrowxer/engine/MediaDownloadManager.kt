@@ -2685,7 +2685,10 @@ class MediaDownloadManager(
                     "mp3"
                 }
 
-                quality.format.equals("JPG", true) || quality.format.equals("JPEG", true) || quality.mimeType.equals("image/jpeg", true) -> {
+                quality.format.equals(
+                    "JPG",
+                    true,
+                ) || quality.format.equals("JPEG", true) || quality.mimeType.equals("image/jpeg", true) -> {
                     "jpg"
                 }
 

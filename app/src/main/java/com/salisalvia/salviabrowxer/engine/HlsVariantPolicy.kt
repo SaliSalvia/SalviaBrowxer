@@ -26,18 +26,37 @@ object HlsVariantPolicy {
     private val heightLabelPattern = Regex("(\\d{3,4})p?")
 
     fun nameValue(attributes: String): String? =
-        namePattern.find(attributes)?.groupValues?.getOrNull(1)?.trim()?.takeIf { it.isNotEmpty() }
+        namePattern
+            .find(attributes)
+            ?.groupValues
+            ?.getOrNull(1)
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
 
     fun bandwidthFor(attributes: String): Long =
-        bandwidthPattern.find(attributes)?.groupValues?.getOrNull(1)?.toLongOrNull() ?: 0L
+        bandwidthPattern
+            .find(attributes)
+            ?.groupValues
+            ?.getOrNull(1)
+            ?.toLongOrNull() ?: 0L
 
     fun resolutionHeightFor(attributes: String): Int =
-        resolutionPattern.find(attributes)?.groupValues?.getOrNull(2)?.toIntOrNull()?.takeIf { it > 0 } ?: 0
+        resolutionPattern
+            .find(attributes)
+            ?.groupValues
+            ?.getOrNull(2)
+            ?.toIntOrNull()
+            ?.takeIf { it > 0 } ?: 0
 
     private fun namedHeight(attributes: String): Int? =
         nameValue(attributes)
-            ?.let { digitsPattern.matchEntire(it)?.groupValues?.getOrNull(1)?.toIntOrNull() }
-            ?.takeIf { it >= MIN_MEANINGFUL_HEIGHT }
+            ?.let {
+                digitsPattern
+                    .matchEntire(it)
+                    ?.groupValues
+                    ?.getOrNull(1)
+                    ?.toIntOrNull()
+            }?.takeIf { it >= MIN_MEANINGFUL_HEIGHT }
 
     fun heightForAttributes(
         attributes: String,
@@ -51,16 +70,26 @@ object HlsVariantPolicy {
     fun heightForLabel(label: String): Int {
         val lower = label.trim().lowercase()
         return when {
-            lower.isEmpty() -> 0
-            lower.contains("4k") || lower.contains("2160") -> HEIGHT_4K
-            lower.contains("source") || lower.contains("original") -> SOURCE_HEIGHT
-            else ->
+            lower.isEmpty() -> {
+                0
+            }
+
+            lower.contains("4k") || lower.contains("2160") -> {
+                HEIGHT_4K
+            }
+
+            lower.contains("source") || lower.contains("original") -> {
+                SOURCE_HEIGHT
+            }
+
+            else -> {
                 heightLabelPattern
                     .find(lower)
                     ?.groupValues
                     ?.getOrNull(1)
                     ?.toIntOrNull()
                     ?.takeIf { it >= MIN_MEANINGFUL_HEIGHT } ?: 0
+            }
         }
     }
 

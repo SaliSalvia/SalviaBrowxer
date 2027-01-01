@@ -40,50 +40,54 @@ class PasskeyPolicyTest {
     fun `resolveStatus enforces fail-closed precedence`() {
         assertEquals(
             PasskeyTabStatus.START_PAGE,
-            PasskeyPolicy.resolveStatus(
-                url = "",
-                isStartPage = true,
-                isIncognito = false,
-                passkeysEnabled = true,
-                incognitoAllowedForOrigin = false,
-                capabilities = supportedCaps,
-            ).status,
+            PasskeyPolicy
+                .resolveStatus(
+                    url = "",
+                    isStartPage = true,
+                    isIncognito = false,
+                    passkeysEnabled = true,
+                    incognitoAllowedForOrigin = false,
+                    capabilities = supportedCaps,
+                ).status,
         )
 
         assertEquals(
             PasskeyTabStatus.DISABLED_BY_USER,
-            PasskeyPolicy.resolveStatus(
-                url = "https://github.com/login",
-                isStartPage = false,
-                isIncognito = false,
-                passkeysEnabled = false,
-                incognitoAllowedForOrigin = true,
-                capabilities = supportedCaps,
-            ).status,
+            PasskeyPolicy
+                .resolveStatus(
+                    url = "https://github.com/login",
+                    isStartPage = false,
+                    isIncognito = false,
+                    passkeysEnabled = false,
+                    incognitoAllowedForOrigin = true,
+                    capabilities = supportedCaps,
+                ).status,
         )
 
         assertEquals(
             PasskeyTabStatus.BLOCKED_INSECURE_HTTP,
-            PasskeyPolicy.resolveStatus(
-                url = "http://insecure.example/login",
-                isStartPage = false,
-                isIncognito = false,
-                passkeysEnabled = true,
-                incognitoAllowedForOrigin = false,
-                capabilities = supportedCaps,
-            ).status,
+            PasskeyPolicy
+                .resolveStatus(
+                    url = "http://insecure.example/login",
+                    isStartPage = false,
+                    isIncognito = false,
+                    passkeysEnabled = true,
+                    incognitoAllowedForOrigin = false,
+                    capabilities = supportedCaps,
+                ).status,
         )
 
         assertEquals(
             PasskeyTabStatus.WEBVIEW_UNSUPPORTED,
-            PasskeyPolicy.resolveStatus(
-                url = "https://github.com/login",
-                isStartPage = false,
-                isIncognito = false,
-                passkeysEnabled = true,
-                incognitoAllowedForOrigin = false,
-                capabilities = unsupportedCaps,
-            ).status,
+            PasskeyPolicy
+                .resolveStatus(
+                    url = "https://github.com/login",
+                    isStartPage = false,
+                    isIncognito = false,
+                    passkeysEnabled = true,
+                    incognitoAllowedForOrigin = false,
+                    capabilities = unsupportedCaps,
+                ).status,
         )
 
         val incognitoBlocked =

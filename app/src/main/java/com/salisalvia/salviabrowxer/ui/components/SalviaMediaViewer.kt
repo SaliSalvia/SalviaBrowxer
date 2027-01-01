@@ -273,7 +273,10 @@ private fun SalviaVideoPlayer(
             if (pickedUri != null) {
                 val raw =
                     runCatching {
-                        context.contentResolver.openInputStream(pickedUri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                        context.contentResolver
+                            .openInputStream(pickedUri)
+                            ?.bufferedReader(Charsets.UTF_8)
+                            ?.use { it.readText() }
                     }.getOrNull().orEmpty()
                 subtitleCues = parseSrtOrVtt(raw)
                 subtitlesEnabled = subtitleCues.isNotEmpty()

@@ -681,7 +681,12 @@ fun SalviaBrowserApp(viewModel: BrowserViewModel) {
                         ActiveSheet.PASSWORDS -> {
                             val currentHost =
                                 remember(activeTab.url) {
-                                    runCatching { android.net.Uri.parse(activeTab.url).host.orEmpty() }.getOrDefault("")
+                                    runCatching {
+                                        android.net.Uri
+                                            .parse(activeTab.url)
+                                            .host
+                                            .orEmpty()
+                                    }.getOrDefault("")
                                 }
                             PasswordVaultSheet(
                                 credentials = credentials,
@@ -729,7 +734,14 @@ fun SalviaBrowserApp(viewModel: BrowserViewModel) {
                             val policy = sitePolicies.firstOrNull { it.host.equals(currentHost, ignoreCase = true) }
                             val sslCert = remember(activeTab.id, activeTab.url) { viewModel.getSslCertSummary(activeTab.id) }
                             val passkeySnapshot =
-                                remember(activeTab.id, activeTab.url, activeTab.isIncognito, activeTab.isStartPage, settings.passkeysEnabled, passkeyRevision) {
+                                remember(
+                                    activeTab.id,
+                                    activeTab.url,
+                                    activeTab.isIncognito,
+                                    activeTab.isStartPage,
+                                    settings.passkeysEnabled,
+                                    passkeyRevision,
+                                ) {
                                     viewModel.passkeyStatusForTab(activeTab)
                                 }
                             SiteInfoSheet(
@@ -872,7 +884,9 @@ fun SalviaBrowserApp(viewModel: BrowserViewModel) {
                 }
 
                 passkeyPromptRequest?.let { req ->
-                    val displayHost = com.salisalvia.salviabrowxer.engine.PasskeyPolicy.displayHostFor(req.origin)
+                    val displayHost =
+                        com.salisalvia.salviabrowxer.engine.PasskeyPolicy
+                            .displayHostFor(req.origin)
                     androidx.compose.material3.AlertDialog(
                         onDismissRequest = { viewModel.dismissIncognitoPasskey(req.tabId, req.origin) },
                         title = {

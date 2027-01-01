@@ -67,7 +67,16 @@ class InShotMediaPolicyTest {
                 viewportCenterOffsetPx = 20L,
                 detectionSource = MediaDetectionSource.HTML5_ELEMENT,
                 captureStatus = MediaCaptureStatus.DOWNLOADABLE,
-                qualities = listOf(MediaQualityOption(label = "720p (MP4)", resolutionHeight = 720, url = "https://video.twimg.com/a.mp4", format = "MP4", mimeType = "video/mp4")),
+                qualities =
+                    listOf(
+                        MediaQualityOption(
+                            label = "720p (MP4)",
+                            resolutionHeight = 720,
+                            url = "https://video.twimg.com/a.mp4",
+                            format = "MP4",
+                            mimeType = "video/mp4",
+                        ),
+                    ),
             )
         val videoB =
             DetectedMedia(
@@ -80,7 +89,16 @@ class InShotMediaPolicyTest {
                 viewportCenterOffsetPx = 10L,
                 detectionSource = MediaDetectionSource.HTML5_ELEMENT,
                 captureStatus = MediaCaptureStatus.DOWNLOADABLE,
-                qualities = listOf(MediaQualityOption(label = "1080p (MP4)", resolutionHeight = 1080, url = "https://video.twimg.com/b.mp4", format = "MP4", mimeType = "video/mp4")),
+                qualities =
+                    listOf(
+                        MediaQualityOption(
+                            label = "1080p (MP4)",
+                            resolutionHeight = 1080,
+                            url = "https://video.twimg.com/b.mp4",
+                            format = "MP4",
+                            mimeType = "video/mp4",
+                        ),
+                    ),
             )
 
         // Initially video A is visible.
@@ -111,8 +129,22 @@ class InShotMediaPolicyTest {
                 captureStatus = MediaCaptureStatus.DOWNLOADABLE,
                 qualities =
                     listOf(
-                        MediaQualityOption(label = "1080p Full HD (MP4)", resolutionHeight = 1080, url = "https://cdn.example.com/1080.m3u8", format = "HLS", mimeType = "video/mp4", isHls = true),
-                        MediaQualityOption(label = "Audio Only (M4A)", resolutionHeight = 0, url = "https://cdn.example.com/audio.m3u8", format = "M4A", mimeType = "audio/mp4", isHls = true),
+                        MediaQualityOption(
+                            label = "1080p Full HD (MP4)",
+                            resolutionHeight = 1080,
+                            url = "https://cdn.example.com/1080.m3u8",
+                            format = "HLS",
+                            mimeType = "video/mp4",
+                            isHls = true,
+                        ),
+                        MediaQualityOption(
+                            label = "Audio Only (M4A)",
+                            resolutionHeight = 0,
+                            url = "https://cdn.example.com/audio.m3u8",
+                            format = "M4A",
+                            mimeType = "audio/mp4",
+                            isHls = true,
+                        ),
                     ),
             )
         val selection = sniffer.selectVisibleMediaForSheet(listOf(video), "https://example.com/watch")
@@ -136,7 +168,16 @@ class InShotMediaPolicyTest {
                 viewportIntersectionRatio = 0.0,
                 detectionSource = MediaDetectionSource.HTML5_ELEMENT,
                 captureStatus = MediaCaptureStatus.DOWNLOADABLE,
-                qualities = listOf(MediaQualityOption(label = "Original Photo (JPG)", resolutionHeight = 1080, url = "https://cdninstagram.com/1.jpg", format = "JPG", mimeType = "image/jpeg")),
+                qualities =
+                    listOf(
+                        MediaQualityOption(
+                            label = "Original Photo (JPG)",
+                            resolutionHeight = 1080,
+                            url = "https://cdninstagram.com/1.jpg",
+                            format = "JPG",
+                            mimeType = "image/jpeg",
+                        ),
+                    ),
             )
         val slide2 =
             slide1.copy(
@@ -145,7 +186,16 @@ class InShotMediaPolicyTest {
                 isActiveSlide = true,
                 slideIndex = 1,
                 viewportIntersectionRatio = 0.95,
-                qualities = listOf(MediaQualityOption(label = "Original Photo (JPG)", resolutionHeight = 1080, url = "https://cdninstagram.com/2.jpg", format = "JPG", mimeType = "image/jpeg")),
+                qualities =
+                    listOf(
+                        MediaQualityOption(
+                            label = "Original Photo (JPG)",
+                            resolutionHeight = 1080,
+                            url = "https://cdninstagram.com/2.jpg",
+                            format = "JPG",
+                            mimeType = "image/jpeg",
+                        ),
+                    ),
             )
 
         val selection = sniffer.selectVisibleMediaForSheet(listOf(slide1, slide2), "https://www.instagram.com/p/abc/")

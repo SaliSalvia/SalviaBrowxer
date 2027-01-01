@@ -159,7 +159,12 @@ object CredentialCsvCodec {
     )
 
     fun parse(csvText: String): List<ImportedCredential> {
-        val lines = csvText.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList()
+        val lines =
+            csvText
+                .lineSequence()
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .toList()
         if (lines.isEmpty()) return emptyList()
         val header = parseCsvRow(lines.first()).map { it.lowercase().trim() }
         val urlIdx = header.indexOfFirst { it == "url" || it == "origin" }.takeIf { it >= 0 } ?: 1

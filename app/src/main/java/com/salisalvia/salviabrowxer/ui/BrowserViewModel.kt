@@ -44,6 +44,7 @@ import com.salisalvia.salviabrowxer.engine.DownloadRuntime
 import com.salisalvia.salviabrowxer.engine.ExtensionEngine
 import com.salisalvia.salviabrowxer.engine.FlatBookmark
 import com.salisalvia.salviabrowxer.engine.HttpsUpgradePolicy
+import com.salisalvia.salviabrowxer.engine.IncognitoPasskeyGrant
 import com.salisalvia.salviabrowxer.engine.MediaDetectionPolicy
 import com.salisalvia.salviabrowxer.engine.MediaManifestProxy
 import com.salisalvia.salviabrowxer.engine.MediaProxyPolicy
@@ -51,7 +52,6 @@ import com.salisalvia.salviabrowxer.engine.MediaRequestHeaderPolicy
 import com.salisalvia.salviabrowxer.engine.MediaRequestHeaderStore
 import com.salisalvia.salviabrowxer.engine.MediaSnifferEngine
 import com.salisalvia.salviabrowxer.engine.MseNetworkAttributionPolicy
-import com.salisalvia.salviabrowxer.engine.IncognitoPasskeyGrant
 import com.salisalvia.salviabrowxer.engine.PasskeyCapabilitySnapshot
 import com.salisalvia.salviabrowxer.engine.PasskeyPolicy
 import com.salisalvia.salviabrowxer.engine.PasskeyPromptRequest
@@ -228,7 +228,8 @@ class BrowserViewModel(
             // is still running while this ViewModel is being recreated.
             repository.ensureSeeded()
             repository.ensureDefaultFilterSubscriptions(
-                com.salisalvia.salviabrowxer.engine.FilterSubscriptionsCatalog.defaults(),
+                com.salisalvia.salviabrowxer.engine.FilterSubscriptionsCatalog
+                    .defaults(),
             )
             try {
                 // Read the persisted behaviour instead of `settings.value`: the DataStore emission
@@ -873,7 +874,7 @@ class BrowserViewModel(
         url: String,
     ) {
         val safeHost = runCatching { Uri.parse(url).host.orEmpty() }.getOrDefault("").ifBlank { "unknown" }
-        android.util.Log.w("SalviaSafeBrowsing", "Blocked navigation to host=$safeHost")
+        android.util.Log.w("SalviaSafeBrowsing", "Blocked navigation to host=$safeHost in tab=$tabId")
         _statusToast.value = s().toastSafeBrowsingBlocked
     }
 
@@ -1288,7 +1289,10 @@ class BrowserViewModel(
             }
             if (settings.value.doNotTrackEnabled) add(BrowserScripts.privacySignalsScript())
             if (settings.value.antiFingerprintEnabled || isIncognito) {
-                add(com.salisalvia.salviabrowxer.engine.AntiFingerprintEngine.buildScript(antiFpSessionSeed + if (isIncognito) 17 else 0))
+                add(
+                    com.salisalvia.salviabrowxer.engine.AntiFingerprintEngine
+                        .buildScript(antiFpSessionSeed + if (isIncognito) 17 else 0),
+                )
             }
             if (settings.value.passkeysEnabled) {
                 add(PasskeyPolicy.webAuthnObserverScript())
@@ -1309,7 +1313,8 @@ class BrowserViewModel(
         }
         if (settings.value.antiFingerprintEnabled || isIncognito) {
             webViews[tabId]?.evaluateJavascript(
-                com.salisalvia.salviabrowxer.engine.AntiFingerprintEngine.buildScript(antiFpSessionSeed + if (isIncognito) 17 else 0),
+                com.salisalvia.salviabrowxer.engine.AntiFingerprintEngine
+                    .buildScript(antiFpSessionSeed + if (isIncognito) 17 else 0),
                 null,
             )
         }
@@ -2577,15 +2582,16 @@ class BrowserViewModel(
         val allowedInIncognito = tab.isIncognito && passkeyConsentStore.isAllowed(tab.id, origin)
         val requested = passkeyConsentStore.isRequested(tab.id, origin)
         val enabled =
-            PasskeyPolicy.resolveStatus(
-                url = tab.url,
-                isStartPage = tab.isStartPage,
-                isIncognito = tab.isIncognito,
-                passkeysEnabled = passkeysEnabledOverride ?: s.passkeysEnabled,
-                incognitoAllowedForOrigin = allowedInIncognito,
-                capabilities = passkeyCapabilities,
-                webAuthnRequested = requested,
-            ).isEnabledForWebView
+            PasskeyPolicy
+                .resolveStatus(
+                    url = tab.url,
+                    isStartPage = tab.isStartPage,
+                    isIncognito = tab.isIncognito,
+                    passkeysEnabled = passkeysEnabledOverride ?: s.passkeysEnabled,
+                    incognitoAllowedForOrigin = allowedInIncognito,
+                    capabilities = passkeyCapabilities,
+                    webAuthnRequested = requested,
+                ).isEnabledForWebView
         viewModelScope.launch(Dispatchers.Main.immediate) {
             WebViewConfigurator.configure(
                 webView = wv,
@@ -2763,7 +2769,10 @@ class BrowserViewModel(
         tabIdToAssign: String? = null,
     ) {
         val cleanTitle = title.trim().ifBlank { if (s().isPersian) "گروه جدید" else "New Group" }
-        val groupId = java.util.UUID.randomUUID().toString()
+        val groupId =
+            java.util.UUID
+                .randomUUID()
+                .toString()
         val order = tabGroups.value.size
         viewModelScope.launch(Dispatchers.IO) {
             repository.saveTabGroup(
@@ -2810,13 +2819,21 @@ class BrowserViewModel(
         note: String = "",
     ) {
         val cleanOrigin = origin.trim()
-        val host = com.salisalvia.salviabrowxer.engine.CredentialCsvCodec.extractHost(cleanOrigin)
+        val host =
+            com.salisalvia.salviabrowxer.engine.CredentialCsvCodec
+                .extractHost(cleanOrigin)
         if (host.isBlank() || plainPassword.isEmpty()) return
         viewModelScope.launch(Dispatchers.IO) {
             runCatching {
-                val encPass = com.salisalvia.salviabrowxer.engine.CredentialVaultCrypto.encrypt(plainPassword)
-                val encNote = com.salisalvia.salviabrowxer.engine.CredentialVaultCrypto.encrypt(note)
-                val score = com.salisalvia.salviabrowxer.engine.PasswordStrengthAndGenerator.score(plainPassword)
+                val encPass =
+                    com.salisalvia.salviabrowxer.engine.CredentialVaultCrypto
+                        .encrypt(plainPassword)
+                val encNote =
+                    com.salisalvia.salviabrowxer.engine.CredentialVaultCrypto
+                        .encrypt(note)
+                val score =
+                    com.salisalvia.salviabrowxer.engine.PasswordStrengthAndGenerator
+                        .score(plainPassword)
                 repository.saveCredential(
                     com.salisalvia.salviabrowxer.data.local.SavedCredentialEntity(
                         origin = if (cleanOrigin.contains("://")) cleanOrigin else "https://$cleanOrigin",
@@ -2857,11 +2874,22 @@ class BrowserViewModel(
     ) {
         viewModelScope.launch(Dispatchers.IO) {
             runCatching {
-                val csvText = resolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
-                val items = com.salisalvia.salviabrowxer.engine.CredentialCsvCodec.parse(csvText)
+                val csvText =
+                    resolver
+                        .openInputStream(uri)
+                        ?.bufferedReader(Charsets.UTF_8)
+                        ?.use { it.readText() }
+                        .orEmpty()
+                val items =
+                    com.salisalvia.salviabrowxer.engine.CredentialCsvCodec
+                        .parse(csvText)
                 items.forEach { item ->
-                    val encPass = com.salisalvia.salviabrowxer.engine.CredentialVaultCrypto.encrypt(item.password)
-                    val encNote = com.salisalvia.salviabrowxer.engine.CredentialVaultCrypto.encrypt(item.note)
+                    val encPass =
+                        com.salisalvia.salviabrowxer.engine.CredentialVaultCrypto
+                            .encrypt(item.password)
+                    val encNote =
+                        com.salisalvia.salviabrowxer.engine.CredentialVaultCrypto
+                            .encrypt(item.note)
                     repository.saveCredential(
                         com.salisalvia.salviabrowxer.data.local.SavedCredentialEntity(
                             origin = item.origin,
@@ -2871,7 +2899,9 @@ class BrowserViewModel(
                             passwordIv = encPass.ivBase64,
                             encryptedNote = encNote.ciphertextBase64,
                             noteIv = encNote.ivBase64,
-                            strengthScore = com.salisalvia.salviabrowxer.engine.PasswordStrengthAndGenerator.score(item.password),
+                            strengthScore =
+                                com.salisalvia.salviabrowxer.engine.PasswordStrengthAndGenerator
+                                    .score(item.password),
                         ),
                     )
                 }
@@ -2941,14 +2971,23 @@ class BrowserViewModel(
         viewModelScope.launch(Dispatchers.IO) {
             runCatching {
                 val client = okhttp3.OkHttpClient.Builder().build()
-                val req = okhttp3.Request.Builder().url(sub.url).build()
-                val body = client.newCall(req).execute().use { resp ->
-                    check(resp.isSuccessful) { "HTTP ${resp.code}" }
-                    resp.body?.string().orEmpty()
-                }
-                val engine = com.salisalvia.salviabrowxer.engine.FilterListEngine.parse(body)
+                val req =
+                    okhttp3.Request
+                        .Builder()
+                        .url(sub.url)
+                        .build()
+                val body =
+                    client.newCall(req).execute().use { resp ->
+                        check(resp.isSuccessful) { "HTTP ${resp.code}" }
+                        resp.body?.string().orEmpty()
+                    }
+                val engine =
+                    com.salisalvia.salviabrowxer.engine.FilterListEngine
+                        .parse(body)
                 AdBlockerEngine.filterListEngine = engine
-                val hash = com.salisalvia.salviabrowxer.engine.FilterSubscriptionsCatalog.sha256Hex(body)
+                val hash =
+                    com.salisalvia.salviabrowxer.engine.FilterSubscriptionsCatalog
+                        .sha256Hex(body)
                 repository.saveFilterSubscription(
                     sub.copy(
                         isEnabled = true,
@@ -3066,8 +3105,15 @@ class BrowserViewModel(
     ) {
         viewModelScope.launch(Dispatchers.IO) {
             runCatching {
-                val text = resolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
-                val payload = com.salisalvia.salviabrowxer.engine.EncryptedBackupEngine.decryptBackup(text, passphrase)
+                val text =
+                    resolver
+                        .openInputStream(uri)
+                        ?.bufferedReader(Charsets.UTF_8)
+                        ?.use { it.readText() }
+                        .orEmpty()
+                val payload =
+                    com.salisalvia.salviabrowxer.engine.EncryptedBackupEngine
+                        .decryptBackup(text, passphrase)
                 payload.bookmarks.forEach {
                     repository.addBookmark(it.title, it.url, it.category, it.isPinnedSpeedDial)
                 }
@@ -3085,8 +3131,12 @@ class BrowserViewModel(
                     )
                 }
                 payload.credentials.forEach { cred ->
-                    val encPass = com.salisalvia.salviabrowxer.engine.CredentialVaultCrypto.encrypt(cred.password)
-                    val encNote = com.salisalvia.salviabrowxer.engine.CredentialVaultCrypto.encrypt(cred.note)
+                    val encPass =
+                        com.salisalvia.salviabrowxer.engine.CredentialVaultCrypto
+                            .encrypt(cred.password)
+                    val encNote =
+                        com.salisalvia.salviabrowxer.engine.CredentialVaultCrypto
+                            .encrypt(cred.note)
                     repository.saveCredential(
                         com.salisalvia.salviabrowxer.data.local.SavedCredentialEntity(
                             origin = cred.origin,
@@ -3096,7 +3146,9 @@ class BrowserViewModel(
                             passwordIv = encPass.ivBase64,
                             encryptedNote = encNote.ciphertextBase64,
                             noteIv = encNote.ivBase64,
-                            strengthScore = com.salisalvia.salviabrowxer.engine.PasswordStrengthAndGenerator.score(cred.password),
+                            strengthScore =
+                                com.salisalvia.salviabrowxer.engine.PasswordStrengthAndGenerator
+                                    .score(cred.password),
                         ),
                     )
                 }

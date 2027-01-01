@@ -242,4 +242,3 @@ data class SslCertSummary(
     val validTo: String = "",
     val isTrusted: Boolean = false,
 )
-

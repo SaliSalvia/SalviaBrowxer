@@ -772,21 +772,42 @@ class MediaSnifferEngine {
         return current.copy(
             title =
                 when {
-                    incomingIsLiveDom && incoming.title.isNotBlank() && !incoming.title.equals("Video", true) ->
+                    incomingIsLiveDom && incoming.title.isNotBlank() && !incoming.title.equals("Video", true) -> {
                         incoming.title
-                    incoming.title.length > current.title.length -> incoming.title
-                    else -> current.title
+                    }
+
+                    incoming.title.length > current.title.length -> {
+                        incoming.title
+                    }
+
+                    else -> {
+                        current.title
+                    }
                 },
             thumbnailUrl = current.thumbnailUrl.ifBlank { incoming.thumbnailUrl },
             durationSeconds = maxOf(current.durationSeconds, incoming.durationSeconds),
             width = maxOf(current.width, incoming.width),
             height = maxOf(current.height, incoming.height),
-            domAreaPx = if (incomingIsLiveDom && incoming.domAreaPx > 0L) incoming.domAreaPx else maxOf(current.domAreaPx, incoming.domAreaPx),
+            domAreaPx =
+                if (incomingIsLiveDom &&
+                    incoming.domAreaPx > 0L
+                ) {
+                    incoming.domAreaPx
+                } else {
+                    maxOf(current.domAreaPx, incoming.domAreaPx)
+                },
             // Live DOM scans reflect what is ACTUALLY playing & visible right now; never latch
             // true or old viewport ratios forever once the user scrolls past a video in a feed.
             isPlaying = if (incomingIsLiveDom) incoming.isPlaying else (current.isPlaying || incoming.isPlaying),
             playedSeconds = maxOf(current.playedSeconds, incoming.playedSeconds),
-            isMuted = if (incomingIsLiveDom) incoming.isMuted else if (incoming.isPlaying) incoming.isMuted else current.isMuted,
+            isMuted =
+                if (incomingIsLiveDom) {
+                    incoming.isMuted
+                } else if (incoming.isPlaying) {
+                    incoming.isMuted
+                } else {
+                    current.isMuted
+                },
             viewportIntersectionRatio =
                 if (incomingIsLiveDom) {
                     incoming.viewportIntersectionRatio
@@ -799,7 +820,14 @@ class MediaSnifferEngine {
                 } else {
                     current.viewportCenterOffsetPx
                 },
-            carouselGroupId = if (incomingIsLiveDom) incoming.carouselGroupId else current.carouselGroupId.ifBlank { incoming.carouselGroupId },
+            carouselGroupId =
+                if (incomingIsLiveDom) {
+                    incoming.carouselGroupId
+                } else {
+                    current.carouselGroupId.ifBlank {
+                        incoming.carouselGroupId
+                    }
+                },
             isActiveSlide = if (incomingIsLiveDom) incoming.isActiveSlide else current.isActiveSlide,
             isImage = current.isImage || incoming.isImage,
             slideIndex = if (incomingIsLiveDom) incoming.slideIndex else current.slideIndex,

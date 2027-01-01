@@ -247,21 +247,61 @@ object DownloadFilePolicy {
                     if (resolutionHeight >= 1080) "${resolutionHeight}p" else "HD"
                 }
 
-                resolutionHeight >= 2160 -> "2160p"
-                resolutionHeight >= 1440 -> "1440p"
-                resolutionHeight >= 1080 -> "1080p"
-                resolutionHeight >= 720 -> "720p"
-                resolutionHeight >= 480 -> "480p"
-                resolutionHeight > 0 -> "${resolutionHeight}p"
-                isAudio && format.isNotBlank() -> format.uppercase()
-                qualityLabel.contains("4k", ignoreCase = true) -> "4K"
-                qualityLabel.contains("1080", ignoreCase = true) -> "1080p"
-                qualityLabel.contains("720", ignoreCase = true) -> "720p"
-                qualityLabel.contains("480", ignoreCase = true) -> "480p"
-                qualityLabel.contains("360", ignoreCase = true) -> "360p"
-                format.isNotBlank() && !format.equals("MP4", true) && !format.equals("HLS", true) && !format.equals("DASH", true) ->
+                resolutionHeight >= 2160 -> {
+                    "2160p"
+                }
+
+                resolutionHeight >= 1440 -> {
+                    "1440p"
+                }
+
+                resolutionHeight >= 1080 -> {
+                    "1080p"
+                }
+
+                resolutionHeight >= 720 -> {
+                    "720p"
+                }
+
+                resolutionHeight >= 480 -> {
+                    "480p"
+                }
+
+                resolutionHeight > 0 -> {
+                    "${resolutionHeight}p"
+                }
+
+                isAudio && format.isNotBlank() -> {
                     format.uppercase()
-                else -> "Original"
+                }
+
+                qualityLabel.contains("4k", ignoreCase = true) -> {
+                    "4K"
+                }
+
+                qualityLabel.contains("1080", ignoreCase = true) -> {
+                    "1080p"
+                }
+
+                qualityLabel.contains("720", ignoreCase = true) -> {
+                    "720p"
+                }
+
+                qualityLabel.contains("480", ignoreCase = true) -> {
+                    "480p"
+                }
+
+                qualityLabel.contains("360", ignoreCase = true) -> {
+                    "360p"
+                }
+
+                format.isNotBlank() && !format.equals("MP4", true) && !format.equals("HLS", true) && !format.equals("DASH", true) -> {
+                    format.uppercase()
+                }
+
+                else -> {
+                    "Original"
+                }
             }
         val withSlide =
             if (slideNumber > 0) {

@@ -79,7 +79,11 @@ object PasskeyPolicy {
         if (trimmed.isEmpty()) return null
         val parsed = runCatching { URI(trimmed) }.getOrNull() ?: return null
         if (!parsed.scheme.equals("https", ignoreCase = true)) return null
-        val host = parsed.host?.trim()?.lowercase()?.takeIf { it.isNotEmpty() } ?: return null
+        val host =
+            parsed.host
+                ?.trim()
+                ?.lowercase()
+                ?.takeIf { it.isNotEmpty() } ?: return null
         val port = parsed.port
         val formattedHost = if (host.contains(':') && !host.startsWith('[')) "[$host]" else host
         return if (port > 0 && port != 443) {
@@ -271,8 +275,7 @@ object PasskeyPolicy {
         """.trimIndent()
 
     /** Safe host helper for UI badges without throwing on malformed URLs. */
-    fun displayHostFor(origin: String): String =
-        runCatching { Uri.parse(origin).host.orEmpty() }.getOrDefault(origin).ifBlank { origin }
+    fun displayHostFor(origin: String): String = runCatching { Uri.parse(origin).host.orEmpty() }.getOrDefault(origin).ifBlank { origin }
 }
 
 /**

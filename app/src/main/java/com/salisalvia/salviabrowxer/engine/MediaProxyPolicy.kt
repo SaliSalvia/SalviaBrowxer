@@ -74,8 +74,7 @@ object MediaProxyPolicy {
             !AdBlockerEngine.isAdOrPreRollMediaUrl(url)
 
     /** True for HLS/DASH segment requests, which are evidence but never proxied. */
-    fun isMediaSegmentUrl(url: String): Boolean =
-        segmentPattern.containsMatchIn(url.trim().substringBefore('#'))
+    fun isMediaSegmentUrl(url: String): Boolean = segmentPattern.containsMatchIn(url.trim().substringBefore('#'))
 
     /**
      * Copies the request headers that can be replayed to the same URL. Host, length,

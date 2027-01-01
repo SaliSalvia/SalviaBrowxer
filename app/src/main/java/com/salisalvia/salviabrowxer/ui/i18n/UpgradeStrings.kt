@@ -4,7 +4,9 @@ package com.salisalvia.salviabrowxer.ui.i18n
  * Bilingual (Persian / English) strings for SalviaBrowxer's upgraded world-class features.
  * Kept separate from the legacy 241-parameter [AppStrings] constructor for maintainability.
  */
-class UpgradeStrings(val isFa: Boolean) {
+class UpgradeStrings(
+    val isFa: Boolean,
+) {
     // Password Vault
     val vaultTitle = if (isFa) "خزانه رمزهای رمزنگاری‌شده" else "Encrypted Password Vault"
     val vaultSubtitle = if (isFa) "کلید سخت‌افزاری AES-256-GCM محلی — بدون ارسال به ابر" else "Local AES-256-GCM Keystore — zero cloud uploads"
@@ -31,6 +33,7 @@ class UpgradeStrings(val isFa: Boolean) {
     val vaultLockedTitle = if (isFa) "خزانه قفل است" else "Vault is locked"
     val vaultUnlock = if (isFa) "بازگشایی با اثر انگشت / رمز دستگاه" else "Unlock with biometrics / device PIN"
     val vaultNoDeviceAuth = if (isFa) "قفل دستگاه در تنظیمات اندروید فعال نیست." else "No device lock is configured."
+
     fun strengthLabel(score: Int): String =
         if (isFa) {
             when (score) {
@@ -101,6 +104,7 @@ class UpgradeStrings(val isFa: Boolean) {
     val filtersRefresh = if (isFa) "به‌روزرسانی" else "Refresh"
     val filtersRuleHint = if (isFa) "مثال: ||ads.example.com^ یا @@||safe.example.com^" else "e.g. ||ads.example.com^ or @@||safe.example.com^"
     val filtersAddRule = if (isFa) "افزودن قاعده" else "Add rule"
+
     fun rulesCount(n: Int): String = if (isFa) "$n قاعده" else "$n rules"
 
     // Tab Groups & Undo

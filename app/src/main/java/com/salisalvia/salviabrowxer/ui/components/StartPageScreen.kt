@@ -189,7 +189,14 @@ fun StartPageScreen(
                 null
             } else {
                 val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                val raw = cm?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString()?.trim().orEmpty()
+                val raw =
+                    cm
+                        ?.primaryClip
+                        ?.getItemAt(0)
+                        ?.coerceToText(context)
+                        ?.toString()
+                        ?.trim()
+                        .orEmpty()
                 if (raw.startsWith("https://", ignoreCase = true) || raw.startsWith("http://", ignoreCase = true)) {
                     raw
                 } else {
@@ -338,7 +345,10 @@ fun StartPageScreen(
                                 ) {
                                     Text(
                                         text =
-                                            "${LocaleFormatting.formatNumber(activeExtensionsCount, usePersianDigits)} ${s.quickExtensions}",
+                                            "${LocaleFormatting.formatNumber(
+                                                activeExtensionsCount,
+                                                usePersianDigits,
+                                            )} ${s.quickExtensions}",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = if (isDark) Color(0xFFD8B4FE) else MaterialTheme.colorScheme.secondary,
                                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
@@ -696,11 +706,29 @@ private fun StartSearchField(
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.25f
     val borderBrush =
         when {
-            focused && isIncognito -> Brush.horizontalGradient(listOf(StealthViolet, NebulaMagenta, ChromeTint))
-            focused -> Brush.horizontalGradient(listOf(ElectricCyan, SapphireGlow, NebulaMagenta))
-            isIncognito -> Brush.horizontalGradient(listOf(StealthViolet.copy(alpha = 0.40f), NebulaMagenta.copy(alpha = 0.28f)))
-            isDark -> Brush.horizontalGradient(listOf(SapphireGlow.copy(alpha = 0.36f), ElectricCyan.copy(alpha = 0.22f), CosmicViolet.copy(alpha = 0.30f)))
-            else -> Brush.horizontalGradient(listOf(MaterialTheme.colorScheme.outline.copy(alpha = 0.55f), MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)))
+            focused && isIncognito -> {
+                Brush.horizontalGradient(listOf(StealthViolet, NebulaMagenta, ChromeTint))
+            }
+
+            focused -> {
+                Brush.horizontalGradient(listOf(ElectricCyan, SapphireGlow, NebulaMagenta))
+            }
+
+            isIncognito -> {
+                Brush.horizontalGradient(listOf(StealthViolet.copy(alpha = 0.40f), NebulaMagenta.copy(alpha = 0.28f)))
+            }
+
+            isDark -> {
+                Brush.horizontalGradient(
+                    listOf(SapphireGlow.copy(alpha = 0.36f), ElectricCyan.copy(alpha = 0.22f), CosmicViolet.copy(alpha = 0.30f)),
+                )
+            }
+
+            else -> {
+                Brush.horizontalGradient(
+                    listOf(MaterialTheme.colorScheme.outline.copy(alpha = 0.55f), MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)),
+                )
+            }
         }
     val submitGradient =
         if (isIncognito) {
@@ -889,16 +917,37 @@ private fun StartSpeedDialTile(
     val source = remember(bookmark.id) { MutableInteractionSource() }
     val host =
         remember(bookmark.url) {
-            runCatching { Uri.parse(bookmark.url).host?.removePrefix("www.").orEmpty() }.getOrDefault("")
+            runCatching {
+                Uri
+                    .parse(bookmark.url)
+                    .host
+                    ?.removePrefix("www.")
+                    .orEmpty()
+            }.getOrDefault("")
         }
     val accent =
         remember(bookmark.url) {
             when {
-                bookmark.url.contains("youtube", ignoreCase = true) -> SalviaTokens.Colors.Rose
-                bookmark.url.contains("mail.google", ignoreCase = true) -> SalviaTokens.Colors.Amber
-                bookmark.url.contains("github", ignoreCase = true) -> ElectricCyan
-                bookmark.url.contains("telegram", ignoreCase = true) -> SalviaTokens.Colors.Cyan
-                bookmark.url.contains("wikipedia", ignoreCase = true) -> Color(0xFF94A3B8)
+                bookmark.url.contains("youtube", ignoreCase = true) -> {
+                    SalviaTokens.Colors.Rose
+                }
+
+                bookmark.url.contains("mail.google", ignoreCase = true) -> {
+                    SalviaTokens.Colors.Amber
+                }
+
+                bookmark.url.contains("github", ignoreCase = true) -> {
+                    ElectricCyan
+                }
+
+                bookmark.url.contains("telegram", ignoreCase = true) -> {
+                    SalviaTokens.Colors.Cyan
+                }
+
+                bookmark.url.contains("wikipedia", ignoreCase = true) -> {
+                    Color(0xFF94A3B8)
+                }
+
                 else -> {
                     val palette =
                         listOf(
@@ -915,10 +964,17 @@ private fun StartSpeedDialTile(
         }
     val specialIcon =
         when {
-            bookmark.url.contains("mail.google", ignoreCase = true) -> Icons.Default.Mail
-            bookmark.url.contains("youtube", ignoreCase = true) || bookmark.url.contains("aparat", ignoreCase = true) ->
+            bookmark.url.contains("mail.google", ignoreCase = true) -> {
+                Icons.Default.Mail
+            }
+
+            bookmark.url.contains("youtube", ignoreCase = true) || bookmark.url.contains("aparat", ignoreCase = true) -> {
                 Icons.Default.PlayCircle
-            else -> null
+            }
+
+            else -> {
+                null
+            }
         }
     val monogram =
         remember(host, bookmark.title) {

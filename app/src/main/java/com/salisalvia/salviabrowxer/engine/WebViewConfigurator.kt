@@ -304,14 +304,14 @@ object UserAgentPolicy {
      * probe is a cheap package-manager read; failures keep the cache as-is.
      */
     private fun invalidateCacheIfWebViewUpdated(context: Context) {
-        val cached = cachedMobileUa ?: return
-        val cachedVersion = cachedWebViewVersionName
-        if (cachedVersion == null) return
+        if (cachedMobileUa == null) return
+        val cachedVersion = cachedWebViewVersionName ?: return
         val currentVersion =
             runCatching { WebViewCompat.getCurrentWebViewPackage(context)?.versionName }.getOrNull()
                 ?: return
         if (currentVersion != cachedVersion) {
             cachedMobileUa = null
+            cachedWebViewVersionName = null
         }
     }
 

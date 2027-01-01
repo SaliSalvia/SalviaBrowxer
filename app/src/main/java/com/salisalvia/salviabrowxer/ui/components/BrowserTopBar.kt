@@ -73,6 +73,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -117,7 +118,6 @@ import com.salisalvia.salviabrowxer.ui.BrowserTab
 import com.salisalvia.salviabrowxer.ui.FindInPageState
 import com.salisalvia.salviabrowxer.ui.i18n.LocalAppStrings
 import com.salisalvia.salviabrowxer.ui.i18n.UpgradeStrings
-import androidx.compose.material3.ripple
 import com.salisalvia.salviabrowxer.ui.theme.CosmicViolet
 import com.salisalvia.salviabrowxer.ui.theme.ElectricCyan
 import com.salisalvia.salviabrowxer.ui.theme.JetBrainsMonoFontFamily
@@ -218,7 +218,14 @@ fun BrowserTopBar(
                 null
             } else {
                 val cm = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
-                val raw = cm?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString()?.trim().orEmpty()
+                val raw =
+                    cm
+                        ?.primaryClip
+                        ?.getItemAt(0)
+                        ?.coerceToText(context)
+                        ?.toString()
+                        ?.trim()
+                        .orEmpty()
                 if (raw.startsWith("https://", ignoreCase = true) || raw.startsWith("http://", ignoreCase = true)) {
                     raw
                 } else {
@@ -328,21 +335,30 @@ fun BrowserTopBar(
 
                     val omniboxBorderBrush =
                         when {
-                            isFocused && tab.isIncognito ->
+                            isFocused && tab.isIncognito -> {
                                 Brush.horizontalGradient(listOf(StealthViolet, NebulaMagenta))
-                            isFocused ->
+                            }
+
+                            isFocused -> {
                                 Brush.horizontalGradient(listOf(ElectricCyan, SapphireGlow, NebulaMagenta))
-                            !isDark ->
+                            }
+
+                            !isDark -> {
                                 Brush.horizontalGradient(
                                     listOf(
                                         MaterialTheme.colorScheme.outline.copy(alpha = 0.55f),
                                         MaterialTheme.colorScheme.outline.copy(alpha = 0.40f),
                                     ),
                                 )
-                            tab.isIncognito ->
+                            }
+
+                            tab.isIncognito -> {
                                 Brush.horizontalGradient(listOf(StealthViolet.copy(alpha = 0.42f), NebulaMagenta.copy(alpha = 0.25f)))
-                            else ->
+                            }
+
+                            else -> {
                                 Brush.horizontalGradient(listOf(SapphireGlow.copy(alpha = 0.42f), ElectricCyan.copy(alpha = 0.26f)))
+                            }
                         }
                     Box(
                         modifier =
@@ -800,8 +816,18 @@ private fun BrowserMenuSheet(
             add(tile(Icons.Default.Bookmark, s.menuBookmarks, SalviaTokens.Colors.Blue) { onOpenSheet(ActiveSheet.BOOKMARKS) })
             add(tile(Icons.Default.History, s.menuHistory, SalviaTokens.Colors.Cyan) { onOpenSheet(ActiveSheet.HISTORY) })
             add(tile(Icons.Default.Download, s.menuDownloads, ElectricCyan) { onOpenSheet(ActiveSheet.DOWNLOADS) })
-            add(tile(Icons.Default.Key, if (u.isFa) "رمزها" else "Passwords", SalviaTokens.Colors.Green) { onOpenSheet(ActiveSheet.PASSWORDS) })
-            add(tile(Icons.AutoMirrored.Filled.MenuBook, if (u.isFa) "مطالعه" else "Reading", SalviaTokens.Colors.Amber) { onOpenSheet(ActiveSheet.READING_LIST) })
+            add(
+                tile(
+                    Icons.Default.Key,
+                    if (u.isFa) "رمزها" else "Passwords",
+                    SalviaTokens.Colors.Green,
+                ) { onOpenSheet(ActiveSheet.PASSWORDS) },
+            )
+            add(
+                tile(Icons.AutoMirrored.Filled.MenuBook, if (u.isFa) "مطالعه" else "Reading", SalviaTokens.Colors.Amber) {
+                    onOpenSheet(ActiveSheet.READING_LIST)
+                },
+            )
             add(tile(Icons.Default.Extension, s.extensionsDesc, SalviaTokens.Colors.Violet) { onOpenSheet(ActiveSheet.EXTENSIONS) })
             add(tile(Icons.Default.DeveloperMode, s.menuDevTools, SalviaTokens.Colors.Green) { onOpenSheet(ActiveSheet.DEVTOOLS) })
             add(

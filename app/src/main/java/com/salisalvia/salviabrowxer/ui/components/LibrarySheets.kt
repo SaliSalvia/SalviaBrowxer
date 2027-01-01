@@ -890,14 +890,21 @@ fun HistorySheet(
                             Text(
                                 text =
                                     when {
-                                        section.isToday -> s.historyTodayLabel
-                                        section.isYesterday -> s.historyYesterdayLabel
-                                        else ->
+                                        section.isToday -> {
+                                            s.historyTodayLabel
+                                        }
+
+                                        section.isYesterday -> {
+                                            s.historyYesterdayLabel
+                                        }
+
+                                        else -> {
                                             LocaleFormatting.formatDate(
                                                 section.dayStartMillis,
                                                 useJalali = useJalaliDates,
                                                 usePersianDigits = usePersianDigits,
                                             )
+                                        }
                                     },
                                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                                 color = ElectricCyan,
@@ -1116,7 +1123,12 @@ fun SiteInfoSheet(
                         modifier = Modifier.fillMaxWidth().padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        Text(u.sslCertSection, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = EmeraldShield)
+                        Text(
+                            u.sslCertSection,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = EmeraldShield,
+                        )
                         if (sslCert.issuedTo.isNotBlank()) {
                             Text("${u.sslIssuedTo}: ${sslCert.issuedTo}", style = MaterialTheme.typography.bodySmall)
                         }
@@ -1210,7 +1222,9 @@ fun SiteInfoSheet(
                             }
                         }
 
-                        com.salisalvia.salviabrowxer.engine.PasskeyTabStatus.START_PAGE -> ""
+                        com.salisalvia.salviabrowxer.engine.PasskeyTabStatus.START_PAGE -> {
+                            ""
+                        }
                     }
                 Surface(
                     shape = SalviaTokens.Shapes.Tile,
@@ -1281,7 +1295,9 @@ fun SiteInfoSheet(
                                 }
                             }
 
-                            else -> Unit
+                            else -> {
+                                Unit
+                            }
                         }
                     }
                 }
@@ -1584,30 +1600,68 @@ fun SettingsSheet(
                     Spacer(Modifier.width(8.dp))
                     Text(u.filtersTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                SettingsSwitchRow(u.settingBottomBar, if (u.isFa) "قرارگیری نوار آدرس برای استفاده یک‌دستی" else "Move address bar for one-handed reach", settings.bottomAddressBar, onToggleBottomAddressBar)
-                SettingsSwitchRow(u.settingHttpsOnly, if (u.isFa) "مسدودسازی بازگشت بی‌صدا به HTTP ناامن" else "Block silent fallback to unencrypted HTTP", settings.httpsOnlyMode, onToggleHttpsOnly)
-                SettingsSwitchRow(u.settingAntiFp, if (u.isFa) "افزودن نویز کنترل‌شده به Canvas/Audio و نرمال‌سازی navigator" else "Per-session Canvas/Audio farbling & navigator normalization", settings.antiFingerprintEnabled, onToggleAntiFingerprint)
-                SettingsSwitchRow(u.vaultBiometricToggle, if (u.isFa) "درخواست رمز دستگاه پیش از نمایش خزانه" else "Require device lock before opening vault", settings.vaultBiometricEnabled, onToggleVaultBiometric)
+                SettingsSwitchRow(
+                    u.settingBottomBar,
+                    if (u.isFa) "قرارگیری نوار آدرس برای استفاده یک‌دستی" else "Move address bar for one-handed reach",
+                    settings.bottomAddressBar,
+                    onToggleBottomAddressBar,
+                )
+                SettingsSwitchRow(
+                    u.settingHttpsOnly,
+                    if (u.isFa) "مسدودسازی بازگشت بی‌صدا به HTTP ناامن" else "Block silent fallback to unencrypted HTTP",
+                    settings.httpsOnlyMode,
+                    onToggleHttpsOnly,
+                )
+                SettingsSwitchRow(
+                    u.settingAntiFp,
+                    if (u.isFa) "افزودن نویز کنترل‌شده به Canvas/Audio و نرمال‌سازی navigator" else "Per-session Canvas/Audio farbling & navigator normalization",
+                    settings.antiFingerprintEnabled,
+                    onToggleAntiFingerprint,
+                )
+                SettingsSwitchRow(
+                    u.vaultBiometricToggle,
+                    if (u.isFa) "درخواست رمز دستگاه پیش از نمایش خزانه" else "Require device lock before opening vault",
+                    settings.vaultBiometricEnabled,
+                    onToggleVaultBiometric,
+                )
                 SettingsSwitchRow(
                     title = if (u.isFa) "پشتیبانی از کلید عبور (Passkeys)" else "Passkeys (WebAuthn)",
                     subtitle =
                         when {
-                            !settings.passkeysEnabled ->
+                            !settings.passkeysEnabled -> {
                                 if (u.isFa) "غیرفعال — درخواست‌های ورود بدون رمز مسدود می‌شوند" else "Disabled — WebAuthn requests are blocked"
+                            }
 
-                            passkeysSupported ->
+                            passkeysSupported -> {
                                 if (u.isFa) "آماده روی HTTPS (در تب ناشناس فقط با تایید صریح)" else "Ready on HTTPS (Incognito requires consent)"
+                            }
 
-                            else ->
+                            else -> {
                                 if (u.isFa) "نیازمند به‌روزرسانی Android System WebView" else "Requires an updated Android System WebView"
+                            }
                         },
                     checked = settings.passkeysEnabled,
                     onCheckedChange = onTogglePasskeys,
                     switchTestTag = "settings_passkeys_switch",
                 )
-                SettingsSwitchRow(u.settingBgMedia, if (u.isFa) "ادامه پخش صدا/ویدیو پس از خروج از صفحه" else "Keep audio/video playing when app stops", settings.mediaBackgroundPlayback, onToggleBackgroundMedia)
-                SettingsSwitchRow(u.settingPersianDigits, if (u.isFa) "نمایش اعداد ۰ تا ۹ به‌صورت فارسی" else "Render counters and dates with Persian digits", settings.persianDigitsEnabled, onTogglePersianDigits)
-                SettingsSwitchRow(u.settingJalaliDates, if (u.isFa) "نمایش تاریخ شمسی در تاریخچه و فهرست مطالعه" else "Use Jalali calendar in history & reading list", settings.jalaliDatesEnabled, onToggleJalaliDates)
+                SettingsSwitchRow(
+                    u.settingBgMedia,
+                    if (u.isFa) "ادامه پخش صدا/ویدیو پس از خروج از صفحه" else "Keep audio/video playing when app stops",
+                    settings.mediaBackgroundPlayback,
+                    onToggleBackgroundMedia,
+                )
+                SettingsSwitchRow(
+                    u.settingPersianDigits,
+                    if (u.isFa) "نمایش اعداد ۰ تا ۹ به‌صورت فارسی" else "Render counters and dates with Persian digits",
+                    settings.persianDigitsEnabled,
+                    onTogglePersianDigits,
+                )
+                SettingsSwitchRow(
+                    u.settingJalaliDates,
+                    if (u.isFa) "نمایش تاریخ شمسی در تاریخچه و فهرست مطالعه" else "Use Jalali calendar in history & reading list",
+                    settings.jalaliDatesEnabled,
+                    onToggleJalaliDates,
+                )
                 Text(u.settingDoh, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                 DohProvider.entries.forEach { provider ->
                     Row(
@@ -1707,7 +1761,12 @@ fun SettingsSheet(
                     onToggleMediaDetection,
                 )
                 SettingsSwitchRow(s.settingJsTitle, s.settingJsSub, settings.javaScriptEnabled, onToggleJavaScript)
-                SettingsSwitchRow(s.settingPullToRefreshTitle, s.settingPullToRefreshSub, settings.pullToRefreshEnabled, onTogglePullToRefresh)
+                SettingsSwitchRow(
+                    s.settingPullToRefreshTitle,
+                    s.settingPullToRefreshSub,
+                    settings.pullToRefreshEnabled,
+                    onTogglePullToRefresh,
+                )
                 PrismHairline(height = 1.dp, alpha = 0.35f)
             }
 

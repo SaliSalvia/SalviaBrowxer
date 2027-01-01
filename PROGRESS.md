@@ -1,9 +1,29 @@
 # SalviaBrowxer — وضعیت پیشرفت (Progress)
 
-**آخرین به‌روزرسانی:** 2026-12-29 (پچ v2.5.1: شش اصلاحیهٔ live-HLS/اعلان + کلید تشخیص رسانه + سخت‌سازی‌های بازبینی عمیق — پیاده‌سازی روی کد؛ تست/بیلد بر عهدهٔ CI و توسعه‌دهنده)
-**مبنا:** `main@5555313` (2.5.0، versionCode 13 — پس از ادغام PR #69)
+**آخرین به‌روزرسانی:** 2027-01-01 (ریلیز v2.6.1: رفع شکست بیلد، رفع باگ‌های کش UA و لاگ Safe Browsing، پاک‌سازی نام و ردپاهای دارایی‌های قدیمی — تست/بیلد/تحلیل استاتیک سبز محلی)
+**مبنا:** `main@38a06d8` (2.6.0، versionCode 15)
 
 راهنما: ✅ انجام و **تأییدشده با شاهد** · 🟡 ناقص/محدود · ❌ شروع نشده
+
+---
+
+## ریلیز v2.6.1 — 2027-01-01 (versionCode 16)
+
+| مورد | تغییر | شاهد |
+|---|---|---|
+| بیلد CI شکست می‌خورد (detekt: ۳۹۸ مورد وزن‌دار، ktlint: ۶۶۱ خطا) | ریشه: تغییرات بزرگ 2.6.0 (Passkey + UI + DB) baselineهای `config/detekt/baseline.xml` و `config/ktlint/baseline.xml` را کهنه کرده بودند؛ کل کد جدید با `:app:ktlintFormat` قالب‌بندی شد، IRهای واقعی رفع و هر دو baseline بازتولید شدند | `:app:detekt :app:ktlintCheck` → BUILD SUCCESSFUL |
+| باگ کش UA: پس از آپدیت WebView نسخهٔ کش‌شده پاک نمی‌شد | `UserAgentPolicy.invalidateCacheIfWebViewUpdated` هر دو `cachedMobileUa` و `cachedWebViewVersionName` را پاک می‌کند (قبلاً فقط اولی؛ متغیر `cached` هم بی‌استفاده بود) | `WebViewConfigurator.kt`؛ `UserAgentCharacterizationTest` |
+| پارامتر بی‌استفاده در لاگ Safe Browsing | `tabId` به لاگ `onSafeBrowsingBlocked` اضافه شد | `BrowserViewModel.kt` |
+| طرح Room v11 در git نبود | `app/schemas/com.salisalvia.salviabrowxer.data.local.BrowserDatabase/11.json` تولید و اضافه شد | KSP build؛ `BrowserDatabaseMigrationTest` سبز |
+| پاک‌سازی نام و ردپاهای کدینگ | پوشهٔ قدیمی دارایی‌ها `public/assets/aistudio/` (۱۵ تصویر + PDF، ۱۶ فایل) حذف شد؛ متادیتای C2PA/EXIF/XMP از `bg_cosmic_space.jpg` و ۱۳ تصویر `docs/screenshots` پاک شد (بدون تغییر پیکسل‌ها) | `strings` روی همهٔ تصاویر/PDFهای مخزن → هیچ نشانهٔ Google/C2PA/AI باقی نمانده |
+| تست‌های واحد | ۴۳۷ تست سبز | `:app:testDebugUnitTest` → `tests=437 failures=0 errors=0 skipped=0` |
+| تحلیل استاتیک | detekt + ktlint سبز | `:app:detekt :app:ktlintCheck` → BUILD SUCCESSFUL |
+| Android Lint | ۰ خطا / ۱۰۲ هشدار / ۱ hint | `:app:lintDebug` → BUILD SUCCESSFUL |
+| APK دیباگ | ۲۸٬۶۹۶٬۱۵۴ بایت | `:app:assembleDebug`؛ `aapt2 dump badging` → `versionCode='16' versionName='2.6.1'` |
+| APK ریلیز (R8 + lintVital) | ۵٬۴۷۵٬۳۷۳ بایت با کلید موقت در `/tmp` (خارج از مخزن)؛ mapping ۶۶٬۶۰۲٬۳۵۲ بایت | `:app:assembleRelease` → BUILD SUCCESSFUL؛ `aapt2 dump badging` → `versionCode='16' versionName='2.6.1'`؛ `apksigner verify` → OK |
+| گزارش پوشش Kover | XML + HTML تولید شد | `:app:koverXmlReportDebug :app:koverHtmlReportDebug` → BUILD SUCCESSFUL |
+
+**محدودیت صداقت:** تست روی دستگاه/امولاتور انجام نشد؛ انتشار Release امضاشده به secretهای CI وابسته است و بیلد محلی ریلیز فقط با کلید موقت `/tmp` مسیر R8/امضا را تأیید کرد. تاریخچهٔ git بازنویسی نشد، پس مسیرهای قدیمی حذف‌شده در کامیت‌های قبلی باقی‌اند.
 
 ---
 

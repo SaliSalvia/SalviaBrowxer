@@ -18,7 +18,12 @@ object DownloadIdentityPolicy {
 
     fun alternateUserAgent(current: String?): String? {
         if (current.isNullOrBlank()) return null
-        val major = chromeMajorPattern.find(current)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: FALLBACK_CHROME_MAJOR
+        val major =
+            chromeMajorPattern
+                .find(current)
+                ?.groupValues
+                ?.getOrNull(1)
+                ?.toIntOrNull() ?: FALLBACK_CHROME_MAJOR
         return if (current.contains("Mobile", ignoreCase = true) || current.contains("Android", ignoreCase = true)) {
             DESKTOP_UA_TEMPLATE.format(major)
         } else {

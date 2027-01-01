@@ -81,8 +81,10 @@ object PlatformAuthHeaderPolicy {
     ): Boolean =
         when (name) {
             "x-ig-app-id", "x-asbd-id" -> numericPattern.matches(value)
+
             // Only the public guest bearer is replayed; user session tokens are never captured.
             "authorization" -> value.startsWith("Bearer AAAA") && guestBearerPattern.matches(value)
+
             else -> tokenPattern.matches(value)
         }
 

@@ -80,7 +80,8 @@ internal object UniversalPlayerConfigs {
 
     private val kalturaPartnerRegex = Regex("""["']?wid["']?\s*:\s*["']_?(\d+)["']""", RegexOption.IGNORE_CASE)
 
-    private val heightKeyRegex = Regex("""["']?(?:height|resolution|quality|label)["']?\s*:\s*["']?(\d{3,4})p?["']?""", RegexOption.IGNORE_CASE)
+    private val heightKeyRegex =
+        Regex("""["']?(?:height|resolution|quality|label)["']?\s*:\s*["']?(\d{3,4})p?["']?""", RegexOption.IGNORE_CASE)
 
     private val heightLabelRegex = Regex("""(\d{3,4})\s*[pP]""")
 
@@ -228,14 +229,20 @@ internal object UniversalPlayerConfigs {
             } ?: return
         val url = sanitize(urlValue) ?: return
         val height = heightFromEntry(entry)
-        val type = entry.optString("type").substringBefore(';').trim().lowercase()
+        val type =
+            entry
+                .optString("type")
+                .substringBefore(';')
+                .trim()
+                .lowercase()
         val isHls = type.contains("mpegurl") || url.contains(".m3u8", ignoreCase = true)
         val isDash = type.contains("dash+xml") || url.contains(".mpd", ignoreCase = true)
         found.putIfAbsent(url, FoundSource(url, height, isHls, isDash, "Player config"))
     }
 
     private fun heightFromEntry(entry: JSONObject): Int {
-        entry.optInt("height", 0)
+        entry
+            .optInt("height", 0)
             .takeIf { it > 0 }
             ?.let { return it }
         val label = entry.optString("label")
@@ -284,7 +291,11 @@ internal object UniversalPlayerConfigs {
                 // Height labels frequently sit beside the URL entry (e.g. video_versions).
                 val localHeight =
                     node.optInt("height", 0).takeIf { it > 0 }
-                        ?: heightKeyRegex.find(node.toString())?.groupValues?.getOrNull(1)?.toIntOrNull()
+                        ?: heightKeyRegex
+                            .find(node.toString())
+                            ?.groupValues
+                            ?.getOrNull(1)
+                            ?.toIntOrNull()
                         ?: 0
                 val keys = node.keys()
                 while (keys.hasNext() && found.size < MAX_RETURNED_SOURCES) {
@@ -399,7 +410,8 @@ internal object UniversalPlayerConfigs {
     ): Int {
         val windowStart = (fromIndex - HEIGHT_HINT_BACK_CHARS).coerceAtLeast(0)
         val window = html.substring(windowStart, (fromIndex + HEIGHT_HINT_FORWARD_CHARS).coerceAtMost(html.length))
-        return heightLabelRegex.findAll(window)
+        return heightLabelRegex
+            .findAll(window)
             .mapNotNull { it.groupValues.getOrNull(1)?.toIntOrNull() }
             .firstOrNull() ?: 0
     }

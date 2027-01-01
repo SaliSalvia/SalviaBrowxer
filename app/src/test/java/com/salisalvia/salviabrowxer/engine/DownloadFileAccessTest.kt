@@ -27,7 +27,10 @@ class DownloadFileAccessTest {
             DownloadFileAccess.DOWNLOAD_FOLDER,
         ).apply { mkdirs() }
 
-    private fun publishedFile(name: String, content: String = "payload-$name"): File {
+    private fun publishedFile(
+        name: String,
+        content: String = "payload-$name",
+    ): File {
         downloadDir.mkdirs()
         return File(downloadDir, name).apply { writeText(content) }
     }

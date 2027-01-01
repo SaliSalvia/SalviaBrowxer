@@ -47,7 +47,9 @@ class DownloadActionReceiver : BroadcastReceiver() {
                 when (action) {
                     // The coordinator has just posted the paused notification on its own id;
                     // the foreground notification is removed by the job-end policy.
-                    ACTION_PAUSE -> Unit
+                    ACTION_PAUSE -> {
+                        Unit
+                    }
 
                     // Resume re-arms the platform scheduler, which posts its own foreground
                     // notification; cancelling the running id here could race that fresh one.

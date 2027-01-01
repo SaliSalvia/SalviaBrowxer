@@ -126,13 +126,25 @@ fun NavaBrowserTheme(
     val context = LocalContext.current
     val colorScheme =
         when {
-            isIncognito -> SalviaIncognitoColorScheme
+            isIncognito -> {
+                SalviaIncognitoColorScheme
+            }
+
             useDynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
                 if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
             }
-            useAmoled && darkTheme -> SalviaAmoledColorScheme
-            darkTheme -> SalviaDarkColorScheme
-            else -> SalviaLightColorScheme
+
+            useAmoled && darkTheme -> {
+                SalviaAmoledColorScheme
+            }
+
+            darkTheme -> {
+                SalviaDarkColorScheme
+            }
+
+            else -> {
+                SalviaLightColorScheme
+            }
         }
 
     MaterialTheme(

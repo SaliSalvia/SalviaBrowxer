@@ -70,12 +70,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.salisalvia.salviabrowxer.data.local.SavedCredentialEntity
@@ -199,6 +199,7 @@ fun PasswordVaultSheet(
                         Button(
                             onClick = {
                                 val km = context.getSystemService(Context.KEYGUARD_SERVICE) as? android.app.KeyguardManager
+
                                 @Suppress("DEPRECATION")
                                 val authIntent: Intent? = km?.createConfirmDeviceCredentialIntent(u.vaultTitle, u.vaultSubtitle)
                                 if (authIntent != null) {
@@ -278,100 +279,105 @@ fun PasswordVaultSheet(
                         },
                     )
                 } else {
-                // Actions row
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Button(
-                        onClick = { showAddDialog = true },
-                        modifier = Modifier.weight(1f).testTag("vault_add_button"),
+                    // Actions row
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(u.vaultAdd, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                    OutlinedButton(
-                        onClick = {
-                            onShowToast(u.vaultImportWarning)
-                            onImportCsv()
-                        },
-                        modifier = Modifier.weight(1f).testTag("vault_import_csv_button"),
-                    ) {
-                        Icon(Icons.Default.FileUpload, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(u.vaultImportCsv, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                }
-
-                // Biometric toggle
-                Row(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 48.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(cosmicCardSurfaceColor(elevated = false))
-                            .border(1.dp, cosmicHairlineColor(), RoundedCornerShape(12.dp))
-                            .clickable { onToggleBiometric(!vaultBiometricEnabled) }
-                            .padding(horizontal = 12.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(Icons.Default.Lock, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(10.dp))
-                    Text(u.vaultBiometricToggle, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                    Switch(
-                        checked = vaultBiometricEnabled,
-                        onCheckedChange = onToggleBiometric,
-                        modifier = Modifier.testTag("vault_biometric_switch"),
-                    )
-                }
-
-                OutlinedTextField(
-                    value = searchQuery,
-                    onValueChange = { searchQuery = it },
-                    placeholder = { Text(u.vaultSearchHint) },
-                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth().testTag("vault_search_input"),
-                    shape = RoundedCornerShape(14.dp),
-                )
-
-                if (filtered.isEmpty()) {
-                    Box(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 28.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(u.vaultEmpty, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                } else {
-                    LazyColumn(
-                        modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        items(filtered, key = { it.id }) { item ->
-                            val isRevealed = revealedMap[item.id] == true
-                            val plainPass =
-                                remember(item.id, item.encryptedPassword, isRevealed) {
-                                    if (isRevealed) decryptPassword(item) else ""
-                                }
-                            CredentialRow(
-                                entity = item,
-                                isRevealed = isRevealed,
-                                revealedPassword = plainPass,
-                                u = u,
-                                onToggleReveal = { revealedMap[item.id] = !isRevealed },
-                                onCopy = {
-                                    val decrypted = decryptPassword(item)
-                                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                                    cm?.setPrimaryClip(ClipData.newPlainText("password", decrypted))
-                                    onShowToast(u.vaultCopied)
-                                },
-                                onDelete = { onDeleteCredential(item.id) },
-                            )
+                        Button(
+                            onClick = { showAddDialog = true },
+                            modifier = Modifier.weight(1f).testTag("vault_add_button"),
+                        ) {
+                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(u.vaultAdd, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                onShowToast(u.vaultImportWarning)
+                                onImportCsv()
+                            },
+                            modifier = Modifier.weight(1f).testTag("vault_import_csv_button"),
+                        ) {
+                            Icon(Icons.Default.FileUpload, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(u.vaultImportCsv, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
-                }
+
+                    // Biometric toggle
+                    Row(
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(cosmicCardSurfaceColor(elevated = false))
+                                .border(1.dp, cosmicHairlineColor(), RoundedCornerShape(12.dp))
+                                .clickable { onToggleBiometric(!vaultBiometricEnabled) }
+                                .padding(horizontal = 12.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            Icons.Default.Lock,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Text(u.vaultBiometricToggle, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                        Switch(
+                            checked = vaultBiometricEnabled,
+                            onCheckedChange = onToggleBiometric,
+                            modifier = Modifier.testTag("vault_biometric_switch"),
+                        )
+                    }
+
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        placeholder = { Text(u.vaultSearchHint) },
+                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().testTag("vault_search_input"),
+                        shape = RoundedCornerShape(14.dp),
+                    )
+
+                    if (filtered.isEmpty()) {
+                        Box(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 28.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(u.vaultEmpty, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    } else {
+                        LazyColumn(
+                            modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            items(filtered, key = { it.id }) { item ->
+                                val isRevealed = revealedMap[item.id] == true
+                                val plainPass =
+                                    remember(item.id, item.encryptedPassword, isRevealed) {
+                                        if (isRevealed) decryptPassword(item) else ""
+                                    }
+                                CredentialRow(
+                                    entity = item,
+                                    isRevealed = isRevealed,
+                                    revealedPassword = plainPass,
+                                    u = u,
+                                    onToggleReveal = { revealedMap[item.id] = !isRevealed },
+                                    onCopy = {
+                                        val decrypted = decryptPassword(item)
+                                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                        cm?.setPrimaryClip(ClipData.newPlainText("password", decrypted))
+                                        onShowToast(u.vaultCopied)
+                                    },
+                                    onDelete = { onDeleteCredential(item.id) },
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }

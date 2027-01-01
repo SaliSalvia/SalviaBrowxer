@@ -382,27 +382,32 @@ fun PrismHairline(
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.25f
     val colors =
         when {
-            !isDark ->
+            !isDark -> {
                 listOf(
                     MaterialTheme.colorScheme.primary.copy(alpha = alpha * 0.28f),
                     MaterialTheme.colorScheme.primary.copy(alpha = alpha * 0.60f),
                     MaterialTheme.colorScheme.secondary.copy(alpha = alpha * 0.45f),
                     MaterialTheme.colorScheme.primary.copy(alpha = alpha * 0.22f),
                 )
-            isIncognito ->
+            }
+
+            isIncognito -> {
                 listOf(
                     StealthViolet.copy(alpha = alpha * 0.55f),
                     NebulaMagenta.copy(alpha = alpha),
                     ChromeSilver.copy(alpha = alpha * 0.65f),
                     StealthViolet.copy(alpha = alpha * 0.55f),
                 )
-            else ->
+            }
+
+            else -> {
                 listOf(
                     SapphireBlue.copy(alpha = alpha * 0.55f),
                     ElectricCyan.copy(alpha = alpha),
                     NebulaMagenta.copy(alpha = alpha * 0.82f),
                     CosmicViolet.copy(alpha = alpha * 0.6f),
                 )
+            }
         }
     Box(
         modifier =
@@ -425,61 +430,80 @@ fun glassCardModifier(
     val shape = RoundedCornerShape(cornerRadius)
     val bgBrush =
         when {
-            !isDark ->
+            !isDark -> {
                 Brush.verticalGradient(
                     listOf(
                         MaterialTheme.colorScheme.surface,
                         MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
                     ),
                 )
-            isIncognito ->
+            }
+
+            isIncognito -> {
                 Brush.verticalGradient(
                     listOf(
                         Color(0xFF1A1038).copy(alpha = if (isActive) 0.90f else 0.78f),
                         IncognitoSurface.copy(alpha = if (isActive) 0.92f else 0.82f),
                     ),
                 )
-            isPureAmoled ->
+            }
+
+            isPureAmoled -> {
                 Brush.verticalGradient(
                     listOf(
                         if (isActive) Color(0xFF111827) else Color(0xFF0A0D14),
                         Color(0xFF05070B),
                     ),
                 )
-            isCosmicDark ->
+            }
+
+            isCosmicDark -> {
                 Brush.verticalGradient(
                     listOf(
                         Color(0xFF0E1A3E).copy(alpha = if (isActive) 0.86f else 0.72f),
                         ObsidianSurface.copy(alpha = if (isActive) 0.90f else 0.76f),
                     ),
                 )
-            else ->
+            }
+
+            else -> {
                 Brush.verticalGradient(
                     listOf(
                         MaterialTheme.colorScheme.surfaceVariant,
                         MaterialTheme.colorScheme.surface,
                     ),
                 )
+            }
         }
 
     val borderBrush =
         when {
-            !isDark ->
+            !isDark -> {
                 Brush.linearGradient(
                     listOf(
                         if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.5f),
                         if (isActive) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.outline.copy(alpha = 0.35f),
                     ),
                 )
-            isActive && isIncognito ->
+            }
+
+            isActive && isIncognito -> {
                 Brush.linearGradient(listOf(StealthViolet, NebulaMagenta, ChromeSilver.copy(alpha = 0.75f)))
-            isActive ->
+            }
+
+            isActive -> {
                 Brush.linearGradient(listOf(ElectricCyan, SapphireGlow, NebulaMagenta, ChromeSilver.copy(alpha = 0.72f)))
-            isIncognito ->
+            }
+
+            isIncognito -> {
                 Brush.linearGradient(listOf(StealthViolet.copy(alpha = 0.42f), NebulaMagenta.copy(alpha = 0.26f)))
-            isPureAmoled ->
+            }
+
+            isPureAmoled -> {
                 Brush.linearGradient(listOf(Color.White.copy(alpha = 0.14f), Color.White.copy(alpha = 0.06f)))
-            else ->
+            }
+
+            else -> {
                 Brush.linearGradient(
                     listOf(
                         SapphireGlow.copy(alpha = 0.40f),
@@ -487,6 +511,7 @@ fun glassCardModifier(
                         CosmicViolet.copy(alpha = 0.30f),
                     ),
                 )
+            }
         }
 
     return Modifier

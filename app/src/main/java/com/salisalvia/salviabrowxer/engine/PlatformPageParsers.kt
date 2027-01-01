@@ -177,8 +177,20 @@ internal object PlatformPageParsers {
 
     fun parseEpornerVars(html: String): EpornerVars? {
         val bounded = bounded(html)
-        val hash = epornerHashRegex.find(bounded)?.groupValues?.getOrNull(1)?.trim().orEmpty()
-        val videoId = epornerVidRegex.find(bounded)?.groupValues?.getOrNull(1)?.trim().orEmpty()
+        val hash =
+            epornerHashRegex
+                .find(bounded)
+                ?.groupValues
+                ?.getOrNull(1)
+                ?.trim()
+                .orEmpty()
+        val videoId =
+            epornerVidRegex
+                .find(bounded)
+                ?.groupValues
+                ?.getOrNull(1)
+                ?.trim()
+                .orEmpty()
         if (hash.isBlank() || videoId.isBlank()) return null
         return EpornerVars(hash, videoId)
     }
@@ -330,7 +342,12 @@ internal object PlatformPageParsers {
     fun qualityToHeight(label: String): Int {
         val trimmed = label.trim().uppercase()
         if (trimmed.isEmpty()) return 0
-        heightDigitsRegex.find(trimmed)?.groupValues?.getOrNull(1)?.toIntOrNull()?.let { return it }
+        heightDigitsRegex
+            .find(trimmed)
+            ?.groupValues
+            ?.getOrNull(1)
+            ?.toIntOrNull()
+            ?.let { return it }
         return when (trimmed) {
             "4K", "UHD" -> HEIGHT_4K
             "2K", "QHD" -> HEIGHT_2K
@@ -343,8 +360,7 @@ internal object PlatformPageParsers {
         }
     }
 
-    private fun bounded(html: String): String =
-        if (html.length > MAX_SCAN_CHARS) html.substring(0, MAX_SCAN_CHARS) else html
+    private fun bounded(html: String): String = if (html.length > MAX_SCAN_CHARS) html.substring(0, MAX_SCAN_CHARS) else html
 
     /** Extracts the balanced `[...]` literal starting at [openIndex] (string-aware). */
     private fun extractBalancedArray(
@@ -370,8 +386,14 @@ internal object PlatformPageParsers {
                 continue
             }
             when (c) {
-                '"', '\'' -> quote = c
-                '[' -> depth++
+                '"', '\'' -> {
+                    quote = c
+                }
+
+                '[' -> {
+                    depth++
+                }
+
                 ']' -> {
                     depth--
                     if (depth == 0) return html.substring(openIndex, i + 1)

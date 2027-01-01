@@ -431,4 +431,3 @@ interface MediaPlaylistDao {
     @Query("DELETE FROM media_playlist_items")
     suspend fun clearAll()
 }
-

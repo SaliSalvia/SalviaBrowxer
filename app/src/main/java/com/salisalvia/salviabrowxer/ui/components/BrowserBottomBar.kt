@@ -73,7 +73,7 @@ fun BrowserBottomBar(
     val pillAccent = if (tab.isIncognito) StealthViolet else MaterialTheme.colorScheme.primary
     val borderBrush =
         when {
-            !isDark ->
+            !isDark -> {
                 Brush.horizontalGradient(
                     listOf(
                         MaterialTheme.colorScheme.outline.copy(alpha = 0.45f),
@@ -81,7 +81,9 @@ fun BrowserBottomBar(
                         MaterialTheme.colorScheme.outline.copy(alpha = 0.45f),
                     ),
                 )
-            tab.isIncognito ->
+            }
+
+            tab.isIncognito -> {
                 Brush.horizontalGradient(
                     listOf(
                         StealthViolet.copy(alpha = 0.42f),
@@ -89,7 +91,9 @@ fun BrowserBottomBar(
                         StealthViolet.copy(alpha = 0.28f),
                     ),
                 )
-            else ->
+            }
+
+            else -> {
                 Brush.horizontalGradient(
                     listOf(
                         ElectricCyan.copy(alpha = 0.32f),
@@ -97,6 +101,7 @@ fun BrowserBottomBar(
                         NebulaMagenta.copy(alpha = 0.24f),
                     ),
                 )
+            }
         }
 
     Box(
@@ -198,7 +203,13 @@ fun BrowserBottomBar(
                                 .size(26.dp)
                                 .border(
                                     1.8.dp,
-                                    if (tab.isIncognito) StealthViolet.copy(alpha = 0.85f) else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
+                                    if (tab.isIncognito) {
+                                        StealthViolet.copy(
+                                            alpha = 0.85f,
+                                        )
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f)
+                                    },
                                     RoundedCornerShape(8.dp),
                                 ),
                         contentAlignment = Alignment.Center,
